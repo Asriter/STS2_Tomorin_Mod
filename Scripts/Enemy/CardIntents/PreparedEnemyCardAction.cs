@@ -211,9 +211,9 @@ public sealed record EnemySoftLockDiagnostic
         }
 
         EnemyCandidateRejection[] copiedRejections = (rejections ?? []).ToArray();
-        if (copiedRejections.Any(rejection => rejection is null || rejection.Attempt >= candidateAttemptCount))
+        if (copiedRejections.Any(rejection => rejection is null || rejection.Attempt > candidateAttemptCount))
         {
-            throw new ArgumentException("拒绝历史只能包含最终提交尝试之前的有效候选。", nameof(rejections));
+            throw new ArgumentException("拒绝历史只能包含本轮已执行的有效候选次数。", nameof(rejections));
         }
 
         string[] copiedProjectionDiagnostics = (projectionDiagnostics ?? []).ToArray();

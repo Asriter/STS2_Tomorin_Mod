@@ -1,8 +1,10 @@
 using BaseLib.Utils;
+using HarmonyLib;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Localization.DynamicVars;
 using MegaCrit.Sts2.Core.ValueProps;
 using STS2_Tomorin_Mod.CardPools;
@@ -27,6 +29,16 @@ public class PrideManSaki : BaseCardModel
 
     // protected override int CanonicalEnergyCost => IsUpgraded ? 0 : 1;
 
+    protected override IEnumerable<IHoverTip> ExtraHoverTips
+    {
+        get
+        {
+            var list = base.ExtraHoverTips.ToList();
+            list.AddItem(HoverTipFactory.FromCard<NamelessPaper>());
+            return list;
+        }
+    }
+
     public PrideManSaki() :
         base(1, CardType.Attack, CardRarity.Token, TargetType.AnyEnemy)
     {
@@ -41,6 +53,16 @@ public class PrideManSaki : BaseCardModel
             .Targeting(cardPlay.Target)
             .WithHitCount(HitCount)
             .Execute(choiceContext);
+        
+        //生成一张无名文稿到弃牌堆
+        var newCard = CombatState.CreateCard<NamelessPaper>(Owner);
+        if (IsUpgraded)
+            CardCmd.Upgrade(newCard);
+
+        await CardPileCmd.AddGeneratedCardToCombat(
+            newCard,
+            PileType.Discard,
+            Owner);
     }
 
     protected override void OnUpgrade()

@@ -36,5 +36,19 @@ public enum EnemyCardTokenTiming
     Immediate,
 
     /// <summary>结果进入保留区并在下一回合作为强制前缀。</summary>
-    RetainedNextTurn
+    RetainedNextTurn,
+
+    /// <summary>直接生成一个新实例到弃牌堆；不增层、不触发作词钩子。</summary>
+    GeneratedToDiscard
+}
+
+public static class EnemyCardTokenTimingExtensions
+{
+    public static EnemyCardZone Destination(this EnemyCardTokenTiming timing) => timing switch
+    {
+        EnemyCardTokenTiming.Immediate => EnemyCardZone.Current,
+        EnemyCardTokenTiming.RetainedNextTurn => EnemyCardZone.Retained,
+        EnemyCardTokenTiming.GeneratedToDiscard => EnemyCardZone.Discard,
+        _ => throw new ArgumentOutOfRangeException(nameof(timing))
+    };
 }

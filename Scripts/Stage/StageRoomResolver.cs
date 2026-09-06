@@ -46,7 +46,7 @@ public static class StageRoomResolver
             StageRouteNodeKind.FirstEvent => ModelDb.Event<StageSupplyEvent>(),
             StageRouteNodeKind.FateGuidance => ModelDb.Event<FateGuidance>(),
             StageRouteNodeKind.Elite => ModelDb.Encounter<BandMemberEncounter>().ToMutable(),
-            StageRouteNodeKind.Boss => runState.Act.BossEncounter?.ToMutable()
+            StageRouteNodeKind.Boss => runState.Act.BossEncounter
                 ?? throw new InvalidOperationException(
                     $"[Stage] 章节 {runState.Act.Id} 到达 Boss 节点时缺少第一 Boss；" +
                     $"地图节点={runState.CurrentMapPoint}，路线节点={node.Kind}。"),
@@ -54,15 +54,21 @@ public static class StageRoomResolver
             _ => throw new InvalidOperationException($"[Stage] 未预期的舞台路线节点：{node.Kind}"),
         };
 
+        // 读档恢复的 Boss 槽位可能引用 canonical；已有战斗实例保持原样。
+        if (model is EncounterModel { IsCanonical: true } encounter)
+        {
+            model = encounter.ToMutable();
+        }
+
         return true;
     }
 
     /// <summary>
-    /// 按已完成的舞台房间数解析即将进入或读档重建的固定问号事件。
+    /// 按当前目标坐标解析即将进入或读档重建的固定问号事件。
     /// </summary>
     /// <remarks>
-    /// 运行存档不会保存正在进行中的房间。读档重建房间时，目标坐标不保证已经反映在
-    /// <see cref="IRunState.CurrentMapPoint"/> 中；已完成房间历史在该时点仍然稳定。
+    /// 正常移动先记录目标坐标，读档则恢复 VisitedMapCoords 后重建房间。
+    /// 历史可能包含额外的 Neow 或调试房间，不能作为固定路线下标。
     /// </remarks>
     public static EventModel ResolveEventForCurrentProgress(IRunState runState)
     {
@@ -72,25 +78,18 @@ public static class StageRoomResolver
             throw new InvalidOperationException("只有舞台章节可以解析舞台固定事件。");
         }
 
-        if (runState.CurrentActIndex < 0 || runState.CurrentActIndex >= runState.MapPointHistory.Count)
+        if (!StageActMap.TryGetNode(runState.Map, runState.CurrentMapPoint, out var node))
         {
             throw new InvalidOperationException(
-                $"舞台事件解析缺少当前章节历史：章节索引={runState.CurrentActIndex}，历史数={runState.MapPointHistory.Count}。");
+                $"舞台事件解析缺少有效的固定路线节点：坐标={runState.CurrentMapCoord}，地图类型={runState.Map?.GetType().Name}。");
         }
 
-        int completedRoomCount = runState.MapPointHistory[runState.CurrentActIndex].Count;
-        if (completedRoomCount < 0 || completedRoomCount >= StageRouteDefinition.Nodes.Count)
-        {
-            throw new InvalidOperationException(
-                $"舞台事件解析遇到越界进度：已完成房间数={completedRoomCount}。");
-        }
-
-        return StageRouteDefinition.Nodes[completedRoomCount].Kind switch
+        return node.Kind switch
         {
             StageRouteNodeKind.FirstEvent => ModelDb.Event<StageSupplyEvent>(),
             StageRouteNodeKind.FateGuidance => ModelDb.Event<FateGuidance>(),
             var kind => throw new InvalidOperationException(
-                $"舞台进度 {completedRoomCount} 对应 {kind}，不是固定问号事件。"),
+                $"舞台坐标 {runState.CurrentMapCoord} 对应 {kind}，不是固定问号事件。"),
         };
     }
 }

@@ -1,0 +1,146 @@
+using System.Reflection;
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.MonsterMoves.MonsterMoveStateMachine;
+using STS2_Tomorin_Mod.Enemy.CardIntents;
+using STS2_Tomorin_Mod.Powers;
+using Xunit;
+
+namespace CardIntentHarness;
+
+public sealed class ShadowTomorinComposeRegressionTests
+{
+    [Theory]
+    [InlineData(20, 20, 10)]
+    [InlineData(20, 24, 6)]
+    [InlineData(20, 30, 0)]
+    [InlineData(20, 35, 0)]
+    [InlineData(20, 15, 15)]
+    public void PhaseTwoHeartWallFloorCoversFallbackWithoutDoublingSufficientGain(int before, int after, int expected)
+    {
+        decimal topUp = ShadowTomoriFormPower.RequiredHeartWallTopUp(before, after);
+        Assert.Equal(expected, topUp);
+        Assert.True(after + topUp - before >= 10m);
+    }
+
+    [Fact]
+    public async Task PrideCreatesFreshDiscardManuscriptPerReplayAndRoundTripsWithoutComposeHooks()
+    {
+        ShadowTomorinDeck.EnsureRegistered();
+        HarnessMonster owner = new();
+        CardIntentMoveState move = CardIntentMoveState.Create("SHADOW_COMPOSE_REGRESSION", owner,
+            ShadowTomorinDeck.DeckId, ShadowTomorinBalance.MaxEffectiveCards);
+        EnemyCardCombatState state = move.CombatState;
+        foreach (BaseEnemyCard card in state.DrawPile.ToArray())
+            state.MoveCard(card.InstanceKey, EnemyCardZone.Exhaust);
+        BaseEnemyCard existing = ShadowTomorinCardCatalog.Create(ShadowTomorinCardCatalog.CardId("NAMELESS_PAPER"));
+        state.AddGeneratedCard(existing, EnemyCardZone.Discard);
+        // Existing manuscripts must not be upgraded or reused by Pride's ordinary generation.
+        BaseEnemyCard pride = ShadowTomorinCardCatalog.Create(ShadowTomorinCardCatalog.CardId("PRIDE_MAN_SAKI"));
+        state.AddGeneratedCard(pride, EnemyCardZone.Draw);
+        pride.IncreaseReplayCount();
+        EnemyPlanningContext planning = new(new EnemyCardRandomSource(_ => 0));
+        PreparedEnemyCardAction action = new EnemyActionMetricPlanner(SingleSlotRules(), new()).Prepare(state, planning);
+        PreparedComposeResultStep[] generated = action.Sources.SelectMany(source => source.Units)
+            .SelectMany(unit => unit.OrderedSteps).OfType<PreparedComposeResultStep>().ToArray();
+        Assert.Equal(2, generated.Length);
+        Assert.All(generated, step =>
+        {
+            Assert.Equal(EnemyCardTokenTiming.GeneratedToDiscard, step.Timing);
+            Assert.False(step.IncreasesExistingReplay);
+            Assert.Null(step.ImmediateChild);
+        });
+        Assert.NotEqual(generated[0].ResultInstanceKey, generated[1].ResultInstanceKey);
+        Assert.Equal(100m, EnemyActionDamageRange.Measure(action, planning.AcceptedProjection!, false));
+        Assert.Equal(3, planning.AcceptedProjection!.EndState.Cards.Count(card => card.Zone == EnemyCardZone.Discard));
+
+        EnemyCardRuntimeSyncState sync = EnemyCardRuntimeSynchronizer.Capture("SHADOW_COMPOSE_REGRESSION", state, null);
+        Assert.True(EnemyCardRuntimeSynchronizer.TryRestore(sync, ShadowTomorinDeck.DeckId,
+            ShadowTomorinCardCatalog.AllDefinitions, ShadowTomorinCollectionCatalog.Catalog,
+            out EnemyCardCombatState? restored, out _, out string reason), reason);
+        Assert.Equal(generated.Select(step => step.ResultInstanceKey), restored!.PreparedAction!.Sources
+            .SelectMany(source => source.Units).SelectMany(unit => unit.OrderedSteps)
+            .OfType<PreparedComposeResultStep>().Select(step => step.ResultInstanceKey));
+
+        CountingHooks hooks = new();
+        new EnemyActionProjectionService(hooks).Project(action, new EnemyActionProjectionInput(
+            [new EnemySimulationTarget("PLAYER", 1m, 1m)], 256,
+            initialState: EnemyProjectionInitialState.FromCombatState(state),
+            contentDirectory: EnemyCardDeckRegistry.GetContentDirectory(state.DeckId)));
+        Assert.Equal(0, hooks.SimulatedComposeCalls);
+        List<decimal> attacks = [];
+        EnemyCardExecutionContext execution = new(owner, move, new ThrowingPlayerChoiceContext(), [],
+            DispatchProxy.Create<ICombatState, NullCombatStateProxy>(), shouldStopExecution: () => false,
+            attackAllExecutor: (damage, hits) => { attacks.Add(damage * hits); return Task.CompletedTask; },
+            collectionPowerExecutor: _ => Task.CompletedTask);
+        await new EnemyCardExecutionEngine(abilityHooks: hooks, delayExecutor: (_, _) => Task.CompletedTask)
+            .ExecutePreparedActionAsync(state, execution, new EnemyCardRandomSource(_ => throw new Exception("Execution used RNG")), 256);
+        Assert.Equal(EnemyCardRuntimePhase.Idle, state.RuntimePhase);
+        Assert.Equal(new[] { 50m, 50m }, attacks);
+        Assert.Equal(0, hooks.ComposeCalls);
+        Assert.Equal(3, state.DiscardPile.Count);
+        Assert.All(state.DiscardPile, card =>
+        {
+            Assert.Equal(ShadowTomorinCardCatalog.CardId("NAMELESS_PAPER"), card.CardId);
+            Assert.Equal(0, card.ReplayCount);
+        });
+        Assert.Contains(pride, state.ExhaustPile);
+        Assert.Equal(0, existing.ReplayCount);
+    }
+
+    [Theory]
+    [InlineData(false, 1, 5)]
+    [InlineData(true, 0, 6)]
+    public void RetainedPrefixExecutesButCanBeExcludedFromDamageAndEffectiveCount(bool exclude, int n, int x)
+    {
+        ShadowTomorinDeck.EnsureRegistered();
+        EnemyCardCombatState state = EnemyCardDeckRegistry.CreateCombatState(ShadowTomorinDeck.DeckId);
+        foreach (BaseEnemyCard card in state.DrawPile.ToArray())
+            state.MoveCard(card.InstanceKey, EnemyCardZone.Exhaust);
+        BaseEnemyCard prefix = ShadowTomorinCardCatalog.Create(ShadowTomorinCardCatalog.CardId("PRIDE_MAN_SAKI"));
+        BaseEnemyCard token = ShadowTomorinCardCatalog.Create(ShadowTomorinCardCatalog.CardId("SENZAIHYOUMEI_TOKEN"));
+        state.AddGeneratedCard(prefix, EnemyCardZone.Retained);
+        state.AddGeneratedCard(token, EnemyCardZone.Draw);
+        EnemyPlanningContext planning = new(new EnemyCardRandomSource(_ => 0));
+        PreparedEnemyCardAction action = new EnemyActionMetricPlanner(SingleSlotRules(exclude), new()).Prepare(state, planning);
+        Assert.Equal(n, action.EffectiveCardStates[token.InstanceKey].FrozenN);
+        Assert.Equal(x * 2, action.EffectiveCardStates[token.InstanceKey].FrozenX);
+        LiveActionProjection projection = planning.AcceptedProjection!;
+        Assert.Equal(50m, EnemyActionDamageRange.Measure(action, projection, false) -
+                          EnemyActionDamageRange.Measure(action, projection, true));
+        Assert.Contains(projection.Units, unit => unit.ExecutingCardKey == prefix.InstanceKey);
+        Assert.True(projection.IsComplete);
+        EnemyCardRuntimeSyncState sync = EnemyCardRuntimeSynchronizer.Capture("RETAINED_COUNT", state, null);
+        Assert.True(EnemyCardRuntimeSynchronizer.TryRestore(sync, ShadowTomorinDeck.DeckId,
+            ShadowTomorinCardCatalog.AllDefinitions, ShadowTomorinCollectionCatalog.Catalog,
+            out _, out _, out string reason), reason);
+    }
+
+    private static EnemyCardPlanningRules SingleSlotRules(bool excludeRetained = false) => new(
+        new(10000m, 10000m), new(10000m, 10000m), 1, 256,
+        [new(new EnemyActionRecipe(EnemyActionMetric.Attack, new EnemyCardTag?[] { null }), 1)],
+        excludeRetainedFromLimits: excludeRetained);
+
+    private sealed class CountingHooks : IEnemyAbilityHookDispatcher
+    {
+        public int ComposeCalls { get; private set; }
+        public int SimulatedComposeCalls { get; private set; }
+        public Task AfterComposeAsync(EnemyCardExecutionContext context) { ComposeCalls++; return Task.CompletedTask; }
+        public void SimulateAfterCompose(EnemyCardSimulationContext context) => SimulatedComposeCalls++;
+    }
+
+    private sealed class HarnessMonster : BaseCardIntentMonsterModel
+    {
+        public override int MinInitialHp => 1;
+        public override int MaxInitialHp => 1;
+        public override string? CustomVisualPath => null;
+        protected override MonsterMoveStateMachine GenerateMoveStateMachine() => null!;
+        protected override void LogCardIntentError(string message) => throw new Xunit.Sdk.XunitException(message);
+    }
+
+    public class NullCombatStateProxy : DispatchProxy
+    {
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) =>
+            targetMethod?.ReturnType.IsValueType == true ? Activator.CreateInstance(targetMethod.ReturnType) : null;
+    }
+}

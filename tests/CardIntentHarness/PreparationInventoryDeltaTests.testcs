@@ -34,7 +34,7 @@ public sealed class PreparationInventoryDeltaTests
     }
 
     /// <summary>
-    /// 所有候选都无法填满配方时进入故障诊断，但冻结增量不能提前进入权威库存。
+    /// 卡组已空时进入故障诊断，但冻结增量不能提前进入权威库存。
     /// </summary>
     [Fact]
     public void FailedPreparationKeepsFrozenDiagnosticButDoesNotMutateInventory()
@@ -283,9 +283,9 @@ public sealed class PreparationInventoryDeltaTests
         Assert.Equal(before.NextSequence, state.CollectionInventory.NextSequence);
     }
 
-    /// <summary>候选同时包含超锁与结构不完整时必须 Fault，并在重试前拒绝而不再次选择收藏品。</summary>
+    /// <summary>类型未匹配的后续候选仍随机抽牌，且多次超锁尝试只冻结一次收藏品。</summary>
     [Fact]
-    public void MixedOverLockAndIncompleteAttemptsFaultAndCannotRestartPreparationCycle()
+    public void TypeFallbackAndOverLockAttemptsDoNotRestartPreparationCycle()
     {
         BaseEnemyCard overLock = new HarnessEnemyCard(new EnemyCardDefinition(
             new EnemyCardId("STS2_TOMORIN_MOD:PREPARATION_MIXED_OVER_LOCK"),
@@ -308,7 +308,7 @@ public sealed class PreparationInventoryDeltaTests
                 new EnemyWeightedActionRecipe(incomplete, 1),
                 new EnemyWeightedActionRecipe(new EnemyActionRecipe(EnemyActionMetric.Attack, [null]), 1)
             ]);
-        PreparationRandomSource random = new([1, 0, 0]);
+        PreparationRandomSource random = new([1, 0, 0, 0]);
         int factoryCalls = 0;
         EnemyPlanningContext context = new(
             random,
@@ -322,12 +322,14 @@ public sealed class PreparationInventoryDeltaTests
             });
         EnemyActionMetricPlanner planner = new(rules, new());
 
-        EnemyCandidatePlanningException exception = Assert.Throws<EnemyCandidatePlanningException>(() =>
-            planner.Prepare(state, context));
-        Assert.Contains("超锁", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("不完整", exception.Message, StringComparison.Ordinal);
-        Assert.Equal(EnemyCardRuntimePhase.Faulted, state.RuntimePhase);
-        Assert.Empty(state.CollectionInventory.Available);
+        PreparedEnemyCardAction action = planner.Prepare(state, context);
+
+        Assert.Equal(EnemyCandidateCommitMode.ForcedOverLock, action.SoftLockDiagnostic.CommitMode);
+        Assert.Equal(rules.MaxCandidateAttempts, action.SoftLockDiagnostic.CandidateAttemptCount);
+        Assert.Equal(EnemyCandidateRejectionReason.StaticOverLock,
+            Assert.Single(action.SoftLockDiagnostic.Rejections).Reason);
+        Assert.Equal(EnemyCardRuntimePhase.Prepared, state.RuntimePhase);
+        Assert.Single(state.CollectionInventory.Available);
         Assert.Equal(1, factoryCalls);
 
         Assert.Throws<InvalidOperationException>(() => planner.Prepare(state, context));
@@ -376,6 +378,7 @@ public sealed class PreparationInventoryDeltaTests
         {
             BaseEnemyCard onlyCard = CreateCard("DELTA_INCOMPLETE", EnemyCardTag.Attack);
             EnemyCardCombatState state = CreateState("DELTA_ALL_INCOMPLETE", [onlyCard]);
+            state.MoveCard(state.DrawPile[0].InstanceKey, EnemyCardZone.Exhaust);
             EnemyActionRecipe recipe = new(
                 EnemyActionMetric.Attack,
                 [new EnemyActionSlotRule(

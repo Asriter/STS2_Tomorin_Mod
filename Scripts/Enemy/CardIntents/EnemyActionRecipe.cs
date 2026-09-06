@@ -3,7 +3,7 @@ using System.Collections.Frozen;
 namespace STS2_Tomorin_Mod.Enemy.CardIntents;
 
 /// <summary>
-/// 描述一个配方槽位的软 Tag 偏好与不可绕过的稳定资格条件。
+/// 描述配方槽位的标签、定义与素材偏好；无匹配时从抽牌堆随机兜底。
 /// </summary>
 public sealed record EnemyActionSlotRule
 {
@@ -39,7 +39,7 @@ public sealed record EnemyActionSlotRule
 }
 
 /// <summary>
-/// 保存一个候选中 Compose 来源及其即时攻击组合的硬上限。
+/// 保存优先匹配时 Compose 来源及其即时攻击组合的数量偏好。
 /// </summary>
 public sealed record EnemyCandidateConstraints
 {
@@ -77,7 +77,7 @@ public sealed record EnemyCandidateConstraints
 }
 
 /// <summary>
-/// 保存一个行动指标从左到右的固定槽位配方及候选硬约束。
+/// 保存一个行动指标从左到右的槽位配方；没有可抽牌时允许省略槽位。
 /// </summary>
 public sealed class EnemyActionRecipe
 {
@@ -130,7 +130,7 @@ public sealed class EnemyActionRecipe
     public EnemyCandidateConstraints Constraints { get; }
 
     /// <summary>
-    /// 新式正式配方登记并完整绑定 Compose request；旧 Tag 构造器只保留开发目录兼容。
+    /// 新式配方按 Compose request 指导素材槽偏好；实际素材校验由结算规划器完成。
     /// </summary>
     internal bool EnforceComposeMaterialBindings { get; }
 

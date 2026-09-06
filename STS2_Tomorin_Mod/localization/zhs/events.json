@@ -50,14 +50,14 @@
   "STS2_TOMORIN_MOD-STAGE_SUPPLY_EVENT.pages.RELIC.options.ClaimRelic.title": "领取一件随机遗物。",
   "STS2_TOMORIN_MOD-STAGE_SUPPLY_EVENT.pages.RELIC.options.ClaimRelic.description": "从标准奖励池中获得下一件可用遗物。",
   "STS2_TOMORIN_MOD-FATE_GUIDANCE.title": "命运所指",
-  "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.description": "舞台灯光之下，三条道路在你们面前展开。选择将在终点等待你们的命运。",
+  "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.description": "恭喜你。\n选拔的合格者是你，高松灯。\n\n成为Top Star的你，所期望的命运之舞台是什么？",
   "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.options.ChooseCrychic.title": "重组乐队。",
   "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.options.ChooseCrychic.description": "我只希望...能够回到那段美好的时光，那段我们曾一起度过的时光...",
   "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.options.ChooseOblivionis.title": "直面未来。",
   "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.options.ChooseOblivionis.description": "不需要选拔，不需要星冠，我会用自己的力量和朋友们走向未来！",
   "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.options.ChooseTaki.title": "皆杀。",
   "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.options.ChooseTaki.description": "乐队只是累赘，只有我才是唯一的Star！",
-  "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.CRYCHIC.description": "灯光渐暗。内心的倒影已在舞台的终点就位。",
-  "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.OBLIVIONIS.description": "歌声归于寂静。Oblivionis已在命运所指的终点等待。",
-  "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.TAKI.description": "急促的节奏回应了你们的选择。椎名立希已在命运所指的终点等待。"
+  "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.NORMAL.description": "好吧。\n\n无法触及，因而闪耀。\n\n[我知道的。]",
+  "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.OBLIVIONIS.description": "我想看的就是这个！\n\n无法预测的命运舞台！",
+  "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.TAKI.description": "好吧。\n\n那便将众人的闪耀作为燃料，摘下Top Star的星冠————\n\n成为超越时间一直闪耀的永恒主角吧！\n\n[我知道的。]"
 }

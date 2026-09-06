@@ -16,3 +16,6 @@ build/STS2_Tomorin_Mod.pck
 /local-tests/Stage.Tests/
 /tests/CardIntentHarness/bin/
 /tests/CardIntentHarness/obj/
+TestResults/
+*.TMP
+poetry-publish.log

@@ -29,6 +29,9 @@ namespace STS2_Tomorin_Mod.Relics;
 [Pool(typeof(EventRelicPool))]
 public sealed class ReproductionStageDevice : GiraffeStageDeviceRelic
 {
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => new[]
+        { HoverTipFactory.FromKeyword(CustomKeyWord.Epiphany) };
+
     /// <summary>
     /// 创建遗物并登记“牌组非空”的先古选项出现条件。
     /// </summary>
@@ -154,7 +157,8 @@ public sealed class DesireStageDevice : GiraffeStageDeviceRelic
 {
     protected override IEnumerable<IHoverTip> ExtraHoverTips => new[]
     {
-        HoverTipFactory.FromCard<StageTomato>()
+        HoverTipFactory.FromCard<StageTomato>(),
+        HoverTipFactory.FromKeyword(CustomKeyWord.Epiphany)
     };
 
     /// <summary>

@@ -1,4 +1,7 @@
 {
+  "STS2_TOMORIN_MOD-CANNOT_BEING_HUMAN.enemyDescription": "Gain [blue]1[/blue] [gold]Dexterity[/gold] and [blue]10[/blue] [gold]Heart Wall[/gold].",
+  "STS2_TOMORIN_MOD-HITOSHIZUKU.enemyDescription": "[gold]Compose[/gold]: Exhaust [blue]1[/blue] Attack to create and immediately play Hitoshizuku's token, or add [blue]1[/blue] replay to an existing token. Deal [blue]14[/blue] damage to ALL players. Exhaust.",
+  "STS2_TOMORIN_MOD-MAYOIUTA.enemyDescription": "[gold]Compose[/gold]: Exhaust [blue]1[/blue] Attack to create and immediately play Mayoiuta's token, or add [blue]1[/blue] replay to an existing token. Deal [blue]18[/blue] damage and apply [blue]2[/blue] [gold]Vulnerable[/gold] to ALL players. Exhaust.",
   "STS2_TOMORIN_MOD-STRIKE_TOMORIN.title": "Strike",
   "STS2_TOMORIN_MOD-STRIKE_TOMORIN.description": "Deal {Damage:diff()} damage.",
   "STS2_TOMORIN_MOD-STRIKE_TOMORIN.upgrade_description": "Deal {Damage:diff()} damage.",
@@ -92,7 +95,7 @@
   "STS2_TOMORIN_MOD-ONCE_HOME.title": "Former Home",
   "STS2_TOMORIN_MOD-ONCE_HOME.description": "{IfUpgraded:show:Gain [blue]2[/blue] [gold]atField[/gold].\n}At the start of your turn, [gold]atField[/gold] no longer decreases automatically.\nAdd a [gold]Scratched Notebook[/gold] to your discard pile.",
   "STS2_TOMORIN_MOD-POETRY_OR_LYRICS.title": "Poetry and Song",
-  "STS2_TOMORIN_MOD-POETRY_OR_LYRICS.description": "Exhaust all [gold]Collectibles[/gold] from your hand, draw pile, and discard pile.\nFor each [gold]Collectible[/gold] in your Exhaust pile, gain [blue]{DexterityPower}[/blue] [gold]Dexterity[/gold] and [blue]{AtFieldPower}[/blue] [gold]atField[/gold].",
+  "STS2_TOMORIN_MOD-POETRY_OR_LYRICS.description": "Exhaust all [gold]Collectibles[/gold] from your hand, draw pile, and discard pile.\nFor each [gold]Collectible[/gold] in your Exhaust pile, gain [blue]{DexterityPower}[/blue] [gold]Dexterity[/gold] and [blue]{AtFieldPower}[/blue] [gold]atField[/gold].\n(Current Collectibles: {CollectionNum})",
   "STS2_TOMORIN_MOD-AT_FIELD.title": "AT Field",
   "STS2_TOMORIN_MOD-AT_FIELD.description": "Exhaust a [gold]Status[/gold] card.\nGain [blue]{Block:diff()}[/blue] [gold]Block[/gold].\nGain [blue]{AtFieldPower}[/blue] [gold]atField[/gold].",
   "STS2_TOMORIN_MOD-AT_FIELD.upgrade_description": "Exhaust a [gold]Status[/gold] card.\nGain [blue]{Block:diff()}[/blue] [gold]Block[/gold].\nGain [blue]{AtFieldPower}[/blue] [gold]atField[/gold].",

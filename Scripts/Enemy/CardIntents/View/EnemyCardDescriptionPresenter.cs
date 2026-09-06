@@ -1,3 +1,5 @@
+using MegaCrit.Sts2.Core.Localization;
+
 namespace STS2_Tomorin_Mod.Enemy.CardIntents.View;
 
 /// <summary>
@@ -13,6 +15,10 @@ public static class EnemyCardDescriptionPresenter
     public static string? BuildOverrideText(string descriptionOverride)
     {
         ArgumentNullException.ThrowIfNull(descriptionOverride);
+        if (descriptionOverride.StartsWith("loc:cards:", StringComparison.Ordinal))
+        {
+            descriptionOverride = new LocString("cards", descriptionOverride[10..]).GetFormattedText();
+        }
         return descriptionOverride.Length == 0
             ? null
             : $"[center]{descriptionOverride}[/center]";

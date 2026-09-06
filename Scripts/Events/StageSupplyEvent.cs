@@ -4,9 +4,12 @@ using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.Factories;
+using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Runs.History;
 
 namespace STS2_Tomorin_Mod.Events;
 
@@ -28,6 +31,9 @@ public sealed class StageSupplyEvent : CustomEventModel
 
     /// <summary>本事件仅由第四幕固定路线直接指定，不加入任何随机事件池。</summary>
     public override bool IsAllowed(IRunState runState) => false;
+
+    /// <summary>初始页直接显示金币补给说明，而非引擎默认查找的 INITIAL 页。</summary>
+    public override LocString InitialDescription => PageDescription(GoldPage);
 
     /// <summary>从发放 100 金币的第一页开始。</summary>
     protected override IReadOnlyList<EventOption> GenerateInitialOptions() =>
@@ -52,25 +58,28 @@ public sealed class StageSupplyEvent : CustomEventModel
         {
             return;
         }
-
+        
+        //获取卡牌
         var options = new CardCreationOptions(
             [Owner.Character.CardPool],
             CardCreationSource.Other,
             CardRarityOddsType.Uniform,
             card => card.Rarity == CardRarity.Rare);
+        
 
-        List<CardCreationResult> cards = CardFactory.CreateForReward(Owner, 3, options).ToList();
-        if (cards.Count > 0)
+        List<CardModel> cards = CardFactory.CreateForReward(Owner, 3, options).Select<CardCreationResult, CardModel>((Func<CardCreationResult, CardModel>) (r => r.Card)).ToList<CardModel>();
+        
+        CardModel? chosenCard = await CardSelectCmd.FromChooseACardScreen(
+            new BlockingPlayerChoiceContext(),
+            cards,
+            Owner,
+            canSkip: true);
+        if (chosenCard != null)
+            CardCmd.PreviewCardPileAdd(await CardPileCmd.Add(chosenCard, PileType.Deck));
+        foreach (CardModel card in cards)
         {
-            var prompt = new LocString(
-                LocTable,
-                $"{Id.Entry}.pages.{RareCardPage}.cardSelectionPrompt");
-            var prefs = new CardSelectorPrefs(prompt, 0, 1)
-            {
-                Cancelable = true,
-                RequireManualConfirmation = true,
-            };
-            await SelectCardsToAddToDeckFromGrid(cards, prefs);
+            if (card != chosenCard)
+                Owner.RunState.CurrentMapPointHistoryEntry?.GetEntry(Owner.NetId).CardChoices.Add(new CardChoiceHistoryEntry(card, false));
         }
 
         SetEventState(

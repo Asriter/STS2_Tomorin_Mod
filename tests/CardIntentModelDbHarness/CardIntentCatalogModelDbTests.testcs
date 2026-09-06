@@ -45,6 +45,7 @@ public sealed class CardIntentCatalogModelDbTests
             typeof(SorrowfulRain),
             typeof(Adayume),
             typeof(NameOfTear),
+            typeof(OnceHome),
             typeof(StrikeTomorin),
             typeof(WhyPlayHaruhikage),
             typeof(ThisNoNeed),
@@ -53,6 +54,7 @@ public sealed class CardIntentCatalogModelDbTests
             typeof(HopeOnTheVoice),
             typeof(CannotBeingHuman),
             typeof(Woodlouse),
+            typeof(HaHa),
             typeof(BrokenNote),
             typeof(ColdRedTea),
             typeof(CrumpledPaper),
@@ -91,6 +93,7 @@ public sealed class CardIntentCatalogModelDbTests
                 [typeof(SorrowfulRain)] = ModelDb.Card<SorrowfulRain>(),
                 [typeof(Adayume)] = ModelDb.Card<Adayume>(),
                 [typeof(NameOfTear)] = ModelDb.Card<NameOfTear>(),
+                [typeof(OnceHome)] = ModelDb.Card<OnceHome>(),
                 [typeof(StrikeTomorin)] = ModelDb.Card<StrikeTomorin>(),
                 [typeof(WhyPlayHaruhikage)] = ModelDb.Card<WhyPlayHaruhikage>(),
                 [typeof(ThisNoNeed)] = ModelDb.Card<ThisNoNeed>(),
@@ -99,6 +102,7 @@ public sealed class CardIntentCatalogModelDbTests
                 [typeof(HopeOnTheVoice)] = ModelDb.Card<HopeOnTheVoice>(),
                 [typeof(CannotBeingHuman)] = ModelDb.Card<CannotBeingHuman>(),
                 [typeof(Woodlouse)] = ModelDb.Card<Woodlouse>(),
+                [typeof(HaHa)] = ModelDb.Card<HaHa>(),
                 [typeof(BrokenNote)] = ModelDb.Card<BrokenNote>(),
                 [typeof(ColdRedTea)] = ModelDb.Card<ColdRedTea>(),
                 [typeof(CrumpledPaper)] = ModelDb.Card<CrumpledPaper>(),
@@ -124,6 +128,11 @@ public sealed class CardIntentCatalogModelDbTests
             definition.CardModel is Utakotoba or UtakotobaToken);
         IReadOnlyList<string> shadowAssetPaths = EnemyCardDeckRegistry.GetAssetPaths(ShadowTomorinDeck.DeckId);
         Assert.NotEmpty(shadowAssetPaths);
+        EnemyCardDefinition shadowPride = ShadowTomorinCardCatalog.Get("PRIDE_MAN_SAKI");
+        Assert.Equal(EnemyCardTokenTiming.GeneratedToDiscard, shadowPride.TokenTiming);
+        Assert.Equal(ShadowTomorinCardCatalog.CardId("NAMELESS_PAPER"), shadowPride.ComposeResultCardId);
+        Assert.Same(ModelDb.Card<NamelessPaper>(),
+            ShadowTomorinCardCatalog.Create(shadowPride.ComposeResultCardId!.Value).CardModel);
         MethodInfo getCardModelAssetPaths = typeof(EnemyCardDeckRegistry).GetMethod(
             "GetCardModelAssetPaths",
             BindingFlags.NonPublic | BindingFlags.Static) ??

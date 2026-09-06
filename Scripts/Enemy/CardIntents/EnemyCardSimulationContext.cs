@@ -629,9 +629,7 @@ public sealed class EnemyCardSimulationContext
         }
 
         EnemyCardDefinition definition = ResolveDefinition(projection.CardId);
-        EnemyCardZone zone = projection.Timing == EnemyCardTokenTiming.RetainedNextTurn
-            ? EnemyCardZone.Retained
-            : EnemyCardZone.Current;
+        EnemyCardZone zone = projection.Timing.Destination();
         _endCards.Add(projection.CardInstanceKey, new EnemyProjectedCardZoneState(
             projection.CardInstanceKey,
             projection.CardId,

@@ -19,7 +19,7 @@ public sealed class FateGuidance : CustomEventModel
 
     /// <summary>复用已确认的长颈鹿事件图片作为当前占位肖像。</summary>
     public override string CustomInitialPortraitPath =>
-        "res://STS2_Tomorin_Mod/images/events/Giraffe.png";
+        "res://STS2_Tomorin_Mod/images/events/FateGuidance.png";
 
     /// <summary>由游戏本体 EventSynchronizer 收集投票并同步最终选项。</summary>
     public override bool IsShared => true;

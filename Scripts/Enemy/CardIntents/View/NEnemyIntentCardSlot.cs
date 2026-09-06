@@ -12,18 +12,19 @@ using STS2_Tomorin_Mod.Enemy.CardIntents.Presentation;
 namespace STS2_Tomorin_Mod.Enemy.CardIntents.View;
 
 /// <summary>
-/// 显示一张敌人缩略牌及其独立原版 Intent 行，并允许父视图按实例键增量复用。
+/// 显示一张敌人缩略牌及优先级最高的单个意图，固定卡槽宽度以免效果数量撑开卡列。
 /// </summary>
-public partial class NEnemyIntentCardSlot : VBoxContainer
+public partial class NEnemyIntentCardSlot : Control
 {
     private const float ThumbnailScale = 0.24f;
-    private const float ThumbnailWidth = 96f;
-    private const float ThumbnailHeight = 136f;
     private const float CardEffectSpacing = 8f;
     private const float EffectRowHeight = 72f;
 
     private readonly Control _thumbnailHost;
-    private readonly HBoxContainer _effectRow;
+    internal static Vector2 ThumbnailSize => NCard.defaultSize * ThumbnailScale;
+    internal static float ColumnHeight => ThumbnailSize.Y + CardEffectSpacing + EffectRowHeight;
+
+    private readonly VBoxContainer _effectRow;
     private readonly List<EffectNodeBinding> _effectNodes = [];
     private NCard? _thumbnail;
     private CardModel? _cardModel;
@@ -40,27 +41,26 @@ public partial class NEnemyIntentCardSlot : VBoxContainer
         Name = nameof(NEnemyIntentCardSlot);
         MouseFilter = MouseFilterEnum.Ignore;
         FocusMode = FocusModeEnum.None;
-        CustomMinimumSize = new Vector2(ThumbnailWidth, ThumbnailHeight + CardEffectSpacing + EffectRowHeight);
-        AddThemeConstantOverride("separation", (int)CardEffectSpacing);
+        Size = new Vector2(ThumbnailSize.X, ColumnHeight);
 
         _thumbnailHost = new Control
         {
             Name = "ThumbnailHost",
             MouseFilter = MouseFilterEnum.Ignore,
             FocusMode = FocusModeEnum.None,
-            CustomMinimumSize = new Vector2(ThumbnailWidth, ThumbnailHeight)
+            Size = ThumbnailSize
         };
         AddChild(_thumbnailHost);
 
-        _effectRow = new HBoxContainer
+        _effectRow = new VBoxContainer
         {
             Name = "EffectRow",
             MouseFilter = MouseFilterEnum.Ignore,
             FocusMode = FocusModeEnum.None,
-            Alignment = AlignmentMode.Center,
-            CustomMinimumSize = new Vector2(ThumbnailWidth, EffectRowHeight)
+            Alignment = BoxContainer.AlignmentMode.Center,
+            Position = new Vector2(0f, ThumbnailSize.Y + CardEffectSpacing),
+            Size = new Vector2(ThumbnailSize.X, EffectRowHeight)
         };
-        _effectRow.AddThemeConstantOverride("separation", 4);
         AddChild(_effectRow);
     }
 
@@ -107,9 +107,11 @@ public partial class NEnemyIntentCardSlot : VBoxContainer
             ? new Color(0.42f, 0.42f, 0.42f, 1f)
             : Colors.White;
 
-        if (!EffectsEqual(presentation.Effects))
+        EnemyCardEffectIntentPresentation? primaryEffect = SelectPrimaryEffect(presentation.Effects);
+        EnemyCardEffectIntentPresentation[] visibleEffects = primaryEffect is null ? [] : [primaryEffect];
+        if (!EffectsEqual(visibleEffects))
         {
-            RebuildEffectNodes(presentation.Effects);
+            RebuildEffectNodes(visibleEffects);
         }
         else
         {
@@ -237,7 +239,17 @@ public partial class NEnemyIntentCardSlot : VBoxContainer
     }
 
     /// <summary>
-    /// 只重建当前卡槽的效果节点，并为每项展示选择对应的原版 Intent 类型。
+    /// 按伤害、防御、自身增幅、敌方减益选取一个意图；同类取首次出现项，其余类型不显示。
+    /// </summary>
+    private static EnemyCardEffectIntentPresentation? SelectPrimaryEffect(
+        IReadOnlyList<EnemyCardEffectIntentPresentation> effects) =>
+        effects.FirstOrDefault(effect => effect is EnemyAttackPresentation) ??
+        effects.FirstOrDefault(effect => effect is EnemyDefendPresentation) ??
+        effects.FirstOrDefault(effect => effect is EnemyBuffPresentation) ??
+        effects.FirstOrDefault(effect => effect is EnemyDebuffPresentation);
+
+    /// <summary>
+    /// 重建当前卡槽选中的单个意图，空列表时清除旧图标。
     /// </summary>
     private void RebuildEffectNodes(IReadOnlyList<EnemyCardEffectIntentPresentation> effects)
     {
@@ -250,9 +262,19 @@ public partial class NEnemyIntentCardSlot : VBoxContainer
             node.Name = $"EffectIntent{index + 1}";
             node.MouseFilter = MouseFilterEnum.Ignore;
             node.FocusMode = FocusModeEnum.None;
-            _effectRow.AddChild(node);
+            // 用独立 Host 承接容器布局，保留原版 NIntent 的固有尺寸、图标和标签位置。
+            Control host = new()
+            {
+                Name = $"EffectIntentHost{index + 1}",
+                MouseFilter = MouseFilterEnum.Ignore,
+                FocusMode = FocusModeEnum.None,
+                SizeFlagsVertical = SizeFlags.ExpandFill
+            };
+            _effectRow.AddChild(host);
+            host.AddChild(node);
+            ConfigureEffectIntent(node);
             DisableInteractionRecursive(node);
-            _effectNodes.Add(new EffectNodeBinding(presentation, intent, node, isAttack));
+            _effectNodes.Add(new EffectNodeBinding(presentation, intent, node, isAttack, host));
         }
 
         RefreshAllEffectIntents();
@@ -276,9 +298,20 @@ public partial class NEnemyIntentCardSlot : VBoxContainer
             EnemyDefendPresentation => (new DefendIntent(), false),
             EnemyBuffPresentation => (new BuffIntent(), false),
             EnemyDebuffPresentation => (new DebuffIntent(false), false),
-            EnemyUnknownPresentation => (new UnknownIntent(), false),
             _ => (new UnknownIntent(), false)
         };
+    }
+
+    /// <summary>完整复用原版意图，只将节点和文字居中，保持图标动画与实时伤害修正。</summary>
+    private static void ConfigureEffectIntent(NIntent node)
+    {
+        node.SetAnchorsAndOffsetsPreset(LayoutPreset.Center, LayoutPresetMode.KeepSize);
+        node.PivotOffset = node.Size / 2f;
+        node.Scale = Vector2.One;
+        RichTextLabel value = node.GetNode<RichTextLabel>("%Value");
+        value.HorizontalAlignment = HorizontalAlignment.Center;
+        value.OffsetLeft = 0f;
+        value.OffsetRight = 0f;
     }
 
     /// <summary>
@@ -393,13 +426,13 @@ public partial class NEnemyIntentCardSlot : VBoxContainer
     {
         foreach (EffectNodeBinding binding in _effectNodes)
         {
-            if (!GodotObject.IsInstanceValid(binding.Node))
+            if (!GodotObject.IsInstanceValid(binding.Host))
             {
                 continue;
             }
 
-            binding.Node.GetParent()?.RemoveChild(binding.Node);
-            binding.Node.QueueFree();
+            binding.Host.GetParent()?.RemoveChild(binding.Host);
+            binding.Host.QueueFree();
         }
 
         _effectNodes.Clear();
@@ -412,5 +445,6 @@ public partial class NEnemyIntentCardSlot : VBoxContainer
         EnemyCardEffectIntentPresentation Presentation,
         AbstractIntent Intent,
         NIntent Node,
-        bool IsAttack);
+        bool IsAttack,
+        Control Host);
 }

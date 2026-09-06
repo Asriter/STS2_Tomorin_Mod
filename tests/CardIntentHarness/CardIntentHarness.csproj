@@ -9,7 +9,10 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="*.testcs" />
+    <!-- 可在诊断单个领域测试时绕过其他测试文件的编译错误；默认仍编译全部测试。 -->
+    <Compile Include="*.testcs" Condition="'$(CardIntentTestFile)' == ''" />
+    <Compile Include="$(CardIntentTestFile)" Condition="'$(CardIntentTestFile)' != ''" />
+    <Compile Include="ModelDbBootstrap.testcs" Condition="'$(CardIntentTestFile)' != '' and '$(CardIntentTestFile)' != 'ModelDbBootstrap.testcs'" />
   </ItemGroup>
 
   <ItemGroup>

@@ -15,16 +15,16 @@ namespace STS2_Tomorin_Mod.Enemy.CardIntents.View;
 /// </summary>
 public partial class NCardListIntentView : Control
 {
-    private const float CardWidth = 96f;
-    private const float CardColumnHeight = 216f;
-    private const float CardSpacing = 6f;
+    private static float CardWidth => NEnemyIntentCardSlot.ThumbnailSize.X;
+    private static float CardColumnHeight => NEnemyIntentCardSlot.ColumnHeight;
+    private const float HeadClearance = 24f;
     private const float GlobalStatusHeight = 72f;
 
     private readonly Dictionary<EnemyIntentDisplayKey, NEnemyIntentCardSlot> _slotsByKey = [];
     private readonly List<NEnemyIntentCardSlot> _orderedSlots = [];
     private readonly HashSet<string> _reportedProjectionFingerprints = new(StringComparer.Ordinal);
     private Control? _centerAnchor;
-    private HBoxContainer? _cardRow;
+    private Control? _cardRow;
     private Control? _projectionStatusHost;
     private NIntent? _globalUnknownNode;
     private Control? _hoverLayer;
@@ -51,14 +51,16 @@ public partial class NCardListIntentView : Control
         Name = nameof(NCardListIntentView);
         MouseFilter = MouseFilterEnum.Ignore;
         FocusMode = FocusModeEnum.None;
+        ZIndex = 10;
         SetProcessInput(false);
         SetProcessUnhandledInput(false);
         SetProcessUnhandledKeyInput(false);
+        // 挂在敌人的 NIntent 下，锚定其中心；零偏移是父节点局部坐标，不是屏幕坐标。
         SetAnchorsPreset(LayoutPreset.Center);
         OffsetLeft = 0f;
         OffsetRight = 0f;
-        OffsetTop = -CardColumnHeight;
-        OffsetBottom = GlobalStatusHeight;
+        OffsetTop = 0f;
+        OffsetBottom = 0f;
         SetProcess(true);
     }
 
@@ -173,19 +175,17 @@ public partial class NCardListIntentView : Control
             MouseFilter = MouseFilterEnum.Ignore,
             FocusMode = FocusModeEnum.None
         };
-        _centerAnchor.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(_centerAnchor);
+        _centerAnchor.Position = Vector2.Zero;
+        _centerAnchor.Size = Vector2.Zero;
 
-        _cardRow = new HBoxContainer
+        _cardRow = new Control
         {
             Name = "CardRow",
             MouseFilter = MouseFilterEnum.Ignore,
-            FocusMode = FocusModeEnum.None,
-            Alignment = BoxContainer.AlignmentMode.Begin
+            FocusMode = FocusModeEnum.None
         };
-        _cardRow.AddThemeConstantOverride("separation", (int)CardSpacing);
         _centerAnchor.AddChild(_cardRow);
-        _cardRow.SetAnchorsAndOffsetsPreset(LayoutPreset.TopWide);
 
         _projectionStatusHost = new Control
         {
@@ -303,36 +303,38 @@ public partial class NCardListIntentView : Control
     }
 
     /// <summary>
-    /// 修改容器自然宽度和根水平边界，使卡列始终围绕原版 Intent 锚点对称增长。
+    /// 根跟随敌人头顶锚点，卡列左右各占总宽的一半，卡牌增减不改变这个中心。
     /// </summary>
     private void UpdateDynamicWidth(int cardCount)
     {
-        Vector2 horizontalOffsets = CalculateHorizontalOffsets(cardCount);
+        Vector2 horizontalOffsets = CalculateHorizontalOffsets(cardCount, CardWidth);
         float width = horizontalOffsets.Y - horizontalOffsets.X;
-        CustomMinimumSize = new Vector2(width, CardColumnHeight + GlobalStatusHeight);
-        OffsetLeft = horizontalOffsets.X;
-        OffsetRight = horizontalOffsets.Y;
         if (_cardRow is not null)
         {
-            _cardRow.CustomMinimumSize = new Vector2(width, CardColumnHeight);
             _cardRow.Size = new Vector2(width, CardColumnHeight);
+            // 整列（包括伤害图标和数字）都放在头顶锚点上方，卡牌增减只影响水平边界。
+            _cardRow.Position = new Vector2(horizontalOffsets.X, -CardColumnHeight - HeadClearance);
+            _cardRow.PivotOffset = _cardRow.Size / 2f;
+            for (int index = 0; index < _orderedSlots.Count; index++)
+            {
+                _orderedSlots[index].Position = new Vector2(index * CardWidth, 0f);
+            }
         }
 
         if (_projectionStatusHost is not null)
         {
-            _projectionStatusHost.CustomMinimumSize = new Vector2(width, GlobalStatusHeight);
             _projectionStatusHost.Size = new Vector2(width, GlobalStatusHeight);
+            _projectionStatusHost.Position = new Vector2(
+                horizontalOffsets.X, -CardColumnHeight - HeadClearance - GlobalStatusHeight);
         }
     }
 
     /// <summary>
     /// 根据卡牌数量计算相对于原版角色头顶 Intent 中心的对称左右边界。
     /// </summary>
-    private static Vector2 CalculateHorizontalOffsets(int cardCount)
+    private static Vector2 CalculateHorizontalOffsets(int cardCount, float cardWidth)
     {
-        float width = cardCount == 0
-            ? 0f
-            : cardCount * CardWidth + (cardCount - 1) * CardSpacing;
+        float width = cardCount * cardWidth;
         float halfWidth = width / 2f;
         return new Vector2(-halfWidth, halfWidth);
     }

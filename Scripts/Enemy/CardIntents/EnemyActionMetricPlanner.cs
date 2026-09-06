@@ -83,7 +83,7 @@ public sealed class EnemyActionMetricPlanner
 {
     private readonly EnemyCardPlanningRules _rules;
     private readonly EnemyCardScoreCalculator _scoreCalculator;
-    private readonly EnemyPreparedResolutionPlanner _resolutionPlanner = new();
+    private readonly EnemyPreparedResolutionPlanner _resolutionPlanner;
     private readonly EnemyActionProjectionService _projectionService = new();
 
     /// <summary>
@@ -97,6 +97,7 @@ public sealed class EnemyActionMetricPlanner
     {
         _rules = rules ?? throw new ArgumentNullException(nameof(rules));
         _scoreCalculator = scoreCalculator ?? throw new ArgumentNullException(nameof(scoreCalculator));
+        _resolutionPlanner = new(new EnemyCardMaterialResolver(rules.PreferHandForCompose));
     }
 
     /// <summary>
@@ -133,16 +134,16 @@ public sealed class EnemyActionMetricPlanner
         state.StorePreparationCycle(preparationCycle);
         List<EnemyCandidateRejection> rejections = [];
         Exception? planningFailure = null;
+        CompleteOverLockCandidate? fallback = null;
 
         for (int attempt = 1; attempt <= _rules.MaxCandidateAttempts; attempt++)
         {
-            bool isFinalAttempt = attempt == _rules.MaxCandidateAttempts;
             EnemyCardPlanningStateSnapshot candidate = state.CreatePlanningSnapshot();
             EnemyActionRecipe recipe;
             RecipeFillResult fill;
             try
             {
-                recipe = SelectRecipe(state.LastMetric, context.RandomSource);
+                recipe = SelectRecipe(state.LastMetric, state.CompletedActionCount, context.RandomSource);
                 fill = FillRecipe(candidate, recipe, context.RandomSource);
             }
             catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException)
@@ -155,12 +156,12 @@ public sealed class EnemyActionMetricPlanner
                 continue;
             }
 
-            if (!fill.IsComplete)
+            if (fill.Selected.Count == 0 && state.RetainedCards.Count == 0)
             {
                 rejections.Add(new EnemyCandidateRejection(
                     attempt,
                     EnemyCandidateRejectionReason.PlanningFault,
-                    $"候选 {recipe.Metric} 结构不完整：{fill.Diagnostic}"));
+                    $"候选 {recipe.Metric} 卡组为空：抽牌堆、弃牌堆与保留区均无可出牌。"));
                 continue;
             }
 
@@ -168,14 +169,6 @@ public sealed class EnemyActionMetricPlanner
             EnemyCardScore staticScore = _scoreCalculator.Calculate(selected, context.ScoreContext);
             bool staticOverLock = staticScore.Attack > _rules.StaticLocks.Attack ||
                                   staticScore.Total > _rules.StaticLocks.Total;
-            if (staticOverLock && !isFinalAttempt)
-            {
-                rejections.Add(new EnemyCandidateRejection(
-                    attempt,
-                    EnemyCandidateRejectionReason.StaticOverLock,
-                    $"候选 {recipe.Metric} 静态超锁：Attack={staticScore.Attack}, Total={staticScore.Total}。"));
-                continue;
-            }
 
             try
             {
@@ -186,7 +179,7 @@ public sealed class EnemyActionMetricPlanner
                     state.ActivePhase,
                     resolutionTransaction);
                 EnemyEffectiveCardLedger effectiveCardLedger = new();
-                PreparedEnemyCardSource[] sources = state.RetainedCards.Concat(selected)
+                PreparedEnemyCardSource[] retainedSources = state.RetainedCards
                     .Select(card => _resolutionPlanner.PlanSource(
                         card,
                         checked(resolutionTransaction.GetReplayCount(card.InstanceKey) + 1),
@@ -194,6 +187,16 @@ public sealed class EnemyActionMetricPlanner
                         context.RandomSource,
                         _rules.StepLimit,
                         effectiveCardLedger))
+                    .ToArray();
+                EnemyEffectiveCardLedger metricLedger = _rules.ExcludeRetainedFromLimits
+                    ? new EnemyEffectiveCardLedger()
+                    : effectiveCardLedger;
+                PreparedEnemyCardSource[] sources = retainedSources.Concat(selected.Select(card =>
+                    _resolutionPlanner.PlanSource(card,
+                        checked(resolutionTransaction.GetReplayCount(card.InstanceKey) + 1),
+                        resolutionTransaction, context.RandomSource, _rules.StepLimit, metricLedger))).ToArray();
+                EnemyFrozenEffectiveCardState[] effectiveStates = effectiveCardLedger.States.Values
+                    .Concat(ReferenceEquals(metricLedger, effectiveCardLedger) ? [] : metricLedger.States.Values)
                     .ToArray();
                 EnemySoftLockDiagnostic provisionalDiagnostic = new(
                     staticScore,
@@ -211,7 +214,7 @@ public sealed class EnemyActionMetricPlanner
                     sources,
                     provisionalDiagnostic,
                     preparationCycle.Delta,
-                    effectiveCardLedger.States.Values,
+                    effectiveStates,
                     state.ActivePhase);
                 EnemyActionProjectionInput projectionInput = context.CreateProjectionInput(
                     state,
@@ -232,18 +235,14 @@ public sealed class EnemyActionMetricPlanner
                 }
 
                 EnemyActionRiskScore fullScore = projection.RiskScore;
-                bool fullOverLock = fullScore.AttackRisk > _rules.FullLocks.Attack ||
+                decimal damageForLimits = EnemyActionDamageRange.Measure(
+                    provisionalAction, projection, _rules.ExcludeRetainedFromLimits);
+                decimal rangeDistance = _rules.DamageRange?.Distance(damageForLimits) ?? 0m;
+                decimal attackForLimits = _rules.ExcludeRetainedFromLimits ? damageForLimits : fullScore.AttackRisk;
+                bool fullOverLock = attackForLimits > _rules.FullLocks.Attack || rangeDistance > 0m ||
                                     fullScore.TotalRisk > _rules.FullLocks.Total;
-                if (fullOverLock && !isFinalAttempt)
-                {
-                    rejections.Add(new EnemyCandidateRejection(
-                        attempt,
-                        EnemyCandidateRejectionReason.FullOverLock,
-                        $"候选 {recipe.Metric} 完整超锁：Attack={fullScore.AttackRisk}, Total={fullScore.TotalRisk}。"));
-                    continue;
-                }
-
-                EnemyCandidateCommitMode commitMode = staticOverLock || fullOverLock
+                bool overAnyLock = staticOverLock || fullOverLock;
+                EnemyCandidateCommitMode commitMode = overAnyLock
                     ? EnemyCandidateCommitMode.ForcedOverLock
                     : EnemyCandidateCommitMode.WithinLocks;
                 EnemySoftLockDiagnostic finalDiagnostic = new(
@@ -263,8 +262,26 @@ public sealed class EnemyActionMetricPlanner
                     sources,
                     finalDiagnostic,
                     preparationCycle.Delta,
-                    effectiveCardLedger.States.Values,
+                    effectiveStates,
                     state.ActivePhase);
+                if (overAnyLock)
+                {
+                    EnemyCandidateRejection rejection = new(
+                        attempt,
+                        staticOverLock
+                            ? EnemyCandidateRejectionReason.StaticOverLock
+                            : EnemyCandidateRejectionReason.FullOverLock,
+                        staticOverLock
+                            ? $"候选 {recipe.Metric} 静态超锁：Attack={staticScore.Attack}, Total={staticScore.Total}。"
+                            : $"候选 {recipe.Metric} 完整超锁：Attack={fullScore.AttackRisk}, Total={fullScore.TotalRisk}。");
+                    if (fallback is null || rangeDistance < fallback.RangeDistance)
+                    {
+                        fallback = new CompleteOverLockCandidate(attempt, candidate, action, projection, rangeDistance);
+                    }
+                    rejections.Add(rejection);
+                    continue;
+                }
+
                 state.CommitPreparedAction(candidate, action);
                 context.StoreAcceptedProjection(projection);
                 return action;
@@ -279,12 +296,45 @@ public sealed class EnemyActionMetricPlanner
             }
         }
 
+        if (fallback is not null)
+        {
+            EnemySoftLockDiagnostic fallbackDiagnostic = fallback.Action.SoftLockDiagnostic;
+            PreparedEnemyCardAction fallbackAction = new(
+                fallback.Action.Metric,
+                fallback.Action.RetainedPrefix,
+                fallback.Action.MetricCards,
+                fallback.Action.Sources,
+                new EnemySoftLockDiagnostic(
+                    fallbackDiagnostic.StaticScore,
+                    fallbackDiagnostic.FullScore,
+                    fallbackDiagnostic.StaticLocks,
+                    fallbackDiagnostic.FullLocks,
+                    _rules.MaxCandidateAttempts,
+                    rejections.Where(rejection => rejection.Attempt != fallback.Attempt),
+                    EnemyCandidateCommitMode.ForcedOverLock,
+                    projectionIsComplete: true,
+                    fallbackDiagnostic.ProjectionDiagnostics),
+                fallback.Action.PreActionInventoryDelta,
+                fallback.Action.EffectiveCardStates.Values,
+                fallback.Action.Phase);
+            state.CommitPreparedAction(fallback.Candidate, fallbackAction);
+            context.StoreAcceptedProjection(fallback.Projection);
+            return fallbackAction;
+        }
+
         string faultDiagnostic =
             $"候选上限内没有可提交的完整行动。{string.Join(" ", rejections.Select(rejection =>
                 $"#{rejection.Attempt}/{rejection.Reason}:{rejection.Diagnostic}"))}";
         state.MarkFault(faultDiagnostic);
         throw new EnemyCandidatePlanningException(faultDiagnostic, rejections, planningFailure);
     }
+
+    private sealed record CompleteOverLockCandidate(
+        int Attempt,
+        EnemyCardPlanningStateSnapshot Candidate,
+        PreparedEnemyCardAction Action,
+        LiveActionProjection Projection,
+        decimal RangeDistance);
 
     private static EnemyProjectionInitialState CreateProjectionInitialState(
         EnemyCardPhase phase,
@@ -312,15 +362,23 @@ public sealed class EnemyActionMetricPlanner
     }
 
     /// <summary>
-    /// 从首回合全集或排除 LastMetric 的后续集合中按正整数权重选择配方。
+    /// 优先使用固定开场序列；之后从排除 LastMetric 的集合中按正整数权重选择配方。
     /// </summary>
     /// <param name="lastMetric">上次已提交指标；首回合为空。</param>
+    /// <param name="completedActionCount">已结算行动数；候选重试不推进开场序列。</param>
     /// <param name="randomSource">战斗随机源。</param>
     /// <returns>本候选使用的指标配方。</returns>
     private EnemyActionRecipe SelectRecipe(
         EnemyActionMetric? lastMetric,
+        int completedActionCount,
         IEnemyCardRandomSource randomSource)
     {
+        if (completedActionCount < _rules.OpeningMetrics.Count)
+        {
+            EnemyActionMetric opening = _rules.OpeningMetrics[completedActionCount];
+            return _rules.WeightedRecipes.Single(recipe => recipe.Recipe.Metric == opening).Recipe;
+        }
+
         EnemyWeightedActionRecipe[] available = _rules.WeightedRecipes
             .Where(weightedRecipe =>
                 lastMetric is null || weightedRecipe.Recipe.Metric != lastMetric.Value)
@@ -358,79 +416,48 @@ public sealed class EnemyActionMetricPlanner
         IEnemyCardRandomSource randomSource)
     {
         List<BaseEnemyCard> selected = new(recipe.Slots.Count);
-        List<string> diagnostics = [];
         ComposeMaterialBindingState materialBindings = new(recipe.EnforceComposeMaterialBindings);
-        for (int slotIndex = 0; slotIndex < recipe.Slots.Count; slotIndex++)
+        foreach (EnemyActionSlotRule slot in recipe.Slots)
         {
-            EnemyActionSlotRule slot = recipe.Slots[slotIndex];
-            CardType? requiredMaterialType = null;
-            if (slot.MustMatchSelectedComposeMaterial &&
-                !materialBindings.TryPeek(out requiredMaterialType))
-            {
-                diagnostics.Add($"槽位 {slotIndex} 没有待绑定的 Compose request 单位。");
-                continue;
-            }
-
+            // 只有抽牌堆为空才回洗；没有任何可抽牌时省略当前槽，继续打出已抽牌。
             EnsureDrawAvailable(candidate, randomSource);
             if (candidate.DrawPile.Count == 0)
             {
-                diagnostics.Add($"槽位 {slotIndex} 无剩余牌，固定槽位不可省略。");
                 continue;
             }
 
-            int[] hardEligibleIndices = candidate.DrawPile
+            CardType? requiredMaterialType = null;
+            bool hasMaterialRequest = slot.MustMatchSelectedComposeMaterial &&
+                                      materialBindings.TryPeek(out requiredMaterialType);
+            int[] matchingIndices = candidate.DrawPile
                 .Select((card, index) => (card, index))
-                .Where(pair => IsHardEligible(
-                    pair.card,
-                    slot,
-                    selected,
-                    recipe.Constraints,
-                    requiredMaterialType))
-                .Select(pair => pair.index)
-                .ToArray();
-            if (hardEligibleIndices.Length == 0)
-            {
-                diagnostics.Add($"槽位 {slotIndex} 没有满足定义、素材与候选约束的牌。");
-                continue;
-            }
-
-            int[] matchingIndices = slot.RequiredTag is null
-                ? hardEligibleIndices
-                : hardEligibleIndices
-                    .Where(index =>
-                        (candidate.DrawPile[index].Definition.Tags & slot.RequiredTag.Value) != EnemyCardTag.None)
-                    .ToArray();
-            int[] eligibleIndices = matchingIndices.Length > 0 ? matchingIndices : hardEligibleIndices;
-            int chosenIndex = eligibleIndices[randomSource.NextIndex(eligibleIndices.Length)];
+                .Where(pair => MatchesPreference(pair.card, slot, selected,
+                    recipe.Constraints, requiredMaterialType))
+                .Select(pair => pair.index).ToArray();
+            // 标签、定义集合、作词数量与素材类型都是抽牌偏好。无匹配时整堆随机。
+            int chosenIndex = matchingIndices.Length > 0
+                ? matchingIndices[randomSource.NextIndex(matchingIndices.Length)]
+                : randomSource.NextIndex(candidate.DrawPile.Count);
             BaseEnemyCard chosen = candidate.DrawPile[chosenIndex];
             candidate.DrawPile.RemoveAt(chosenIndex);
             candidate.CurrentCards.Add(chosen);
             selected.Add(chosen);
-            if (slot.MustMatchSelectedComposeMaterial)
+            if (hasMaterialRequest)
             {
                 materialBindings.Consume();
             }
-            else
+            else if (!slot.MustMatchSelectedComposeMaterial)
             {
                 materialBindings.RegisterSource(chosen);
             }
         }
 
-        if (materialBindings.HasPending)
-        {
-            diagnostics.Add($"候选结束时仍有 {materialBindings.PendingCount} 个 Compose request 单位未绑定。");
-        }
-
-        return new RecipeFillResult(
-            Array.AsReadOnly(selected.ToArray()),
-            diagnostics.Count == 0,
-            string.Join(" ", diagnostics));
+        // 素材是否足够由冻结结算决定；无法作词不影响其他牌执行。
+        return new RecipeFillResult(Array.AsReadOnly(selected.ToArray()));
     }
 
-    /// <summary>
-    /// DefinitionId、Compose 素材请求与候选数量约束都是硬资格，随机兜底不得绕过。
-    /// </summary>
-    private static bool IsHardEligible(
+    /// <summary>在随机兜底之前匹配槽位偏好；此谓词不限制随机兜底。</summary>
+    private static bool MatchesPreference(
         BaseEnemyCard card,
         EnemyActionSlotRule slot,
         IReadOnlyList<BaseEnemyCard> selected,
@@ -441,15 +468,16 @@ public sealed class EnemyActionMetricPlanner
         {
             return false;
         }
-
-        if (slot.MustMatchSelectedComposeMaterial && card.CardModel.Type != requiredMaterialType)
+        if (slot.RequiredTag is not null && !card.Definition.Tags.HasFlag(slot.RequiredTag.Value))
         {
             return false;
         }
-
+        if (requiredMaterialType is not null && card.CardModel.Type != requiredMaterialType)
+        {
+            return false;
+        }
         return IsWithinConstraints(selected.Append(card), constraints);
     }
-
     /// <summary>验证加入一张牌后的 Compose 结构计数没有超过阶段配方上限。</summary>
     private static bool IsWithinConstraints(
         IEnumerable<BaseEnemyCard> cards,
@@ -540,6 +568,13 @@ public sealed class EnemyActionMetricPlanner
             return;
         }
 
+        RecycleDiscard(candidate, randomSource);
+    }
+
+    private static void RecycleDiscard(
+        EnemyCardPlanningStateSnapshot candidate,
+        IEnemyCardRandomSource randomSource)
+    {
         candidate.DrawPile.AddRange(candidate.DiscardPile);
         candidate.DiscardPile.Clear();
         for (int index = candidate.DrawPile.Count - 1; index > 0; index--)
@@ -550,9 +585,6 @@ public sealed class EnemyActionMetricPlanner
         }
     }
 
-    private sealed record RecipeFillResult(
-        IReadOnlyList<BaseEnemyCard> Selected,
-        bool IsComplete,
-        string Diagnostic);
+    private sealed record RecipeFillResult(IReadOnlyList<BaseEnemyCard> Selected);
 
 }

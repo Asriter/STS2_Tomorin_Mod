@@ -13,6 +13,8 @@ public sealed class ShadowTomorin : BaseCardIntentMonsterModel
 
     private CardIntentMoveState? _cardState;
     private EnemyMaxDamageReceivedPower? _damageGate;
+    private readonly ShadowTomorinDamageSchedule _damageSchedule = new();
+    private EnemyCardPhase _nextPhaseAfterDamageSchedule;
 
     public override int MinInitialHp => ShadowTomorinBalance.MaxHp;
     public override int MaxInitialHp => ShadowTomorinBalance.MaxHp;
@@ -41,8 +43,14 @@ public sealed class ShadowTomorin : BaseCardIntentMonsterModel
     public override async Task AfterAddedToRoom()
     {
         await base.AfterAddedToRoom();
-        _damageGate = await ApplyDamageGateAsync(
+        if (!Creature.HasPower<DuckAndCoverPower>())
+        {
+            await PowerCmd.Apply<DuckAndCoverPower>(
+                new ThrowingPlayerChoiceContext(), Creature, 1m, Creature, null);
+        }
+        _damageGate = await BeginDamageScheduleAsync(
             ShadowTomorinBalance.Phase1DamageAllowance,
+            ShadowTomorinBalance.Phase1DamageTurnCount,
             EnemyCardPhase.Phase2);
     }
 
@@ -66,8 +74,8 @@ public sealed class ShadowTomorin : BaseCardIntentMonsterModel
         CardState.RequestPhase(phase);
     }
 
-    /// <summary>只在行动完全结算后的 Idle 安全点提交待处理阶段。</summary>
-    protected internal override Task AfterCardIntentActionSettledAsync(
+    /// <summary>只在行动完全结算后的 Idle 安全点补充下一回合额度或提交待处理阶段。</summary>
+    protected internal override async Task AfterCardIntentActionSettledAsync(
         CardIntentMoveState state,
         CancellationToken cancellationToken = default)
     {
@@ -76,7 +84,33 @@ public sealed class ShadowTomorin : BaseCardIntentMonsterModel
             throw new InvalidOperationException("影灯收到不属于自身唯一 CardIntent 状态的结算回调。");
         }
 
-        return TransitionPendingPhaseAtIdleAsync(cancellationToken);
+        ShadowTomorinDamageScheduleResult scheduleResult = _damageSchedule.SettleEnemyAction();
+        switch (scheduleResult)
+        {
+            case ShadowTomorinDamageScheduleResult.None:
+                return;
+
+            case ShadowTomorinDamageScheduleResult.NextTurn:
+                _damageGate = await ExtendDamageGateForNextTurnAsync();
+                return;
+
+            case ShadowTomorinDamageScheduleResult.PhaseComplete
+                when _nextPhaseAfterDamageSchedule != EnemyCardPhase.None:
+                await TransitionPendingPhaseAtIdleAsync(cancellationToken);
+                return;
+
+            case ShadowTomorinDamageScheduleResult.PhaseComplete:
+                if (_damageGate is not null)
+                {
+                    await PowerCmd.Remove(_damageGate);
+                    _damageGate = null;
+                }
+
+                return;
+
+            default:
+                throw new ArgumentOutOfRangeException(nameof(scheduleResult));
+        }
     }
 
     /// <summary>
@@ -107,8 +141,9 @@ public sealed class ShadowTomorin : BaseCardIntentMonsterModel
             {
                 EnemyMaxDamageReceivedPower oldGate = _damageGate ??
                     throw new InvalidOperationException("P1→P2 迁移缺少仍在生效的零额度伤害门。");
-                EnemyMaxDamageReceivedPower nextGate = await ApplyDamageGateAsync(
+                EnemyMaxDamageReceivedPower nextGate = await BeginDamageScheduleAsync(
                     ShadowTomorinBalance.Phase2DamageAllowance,
+                    ShadowTomorinBalance.Phase2DamageTurnCount,
                     EnemyCardPhase.Phase3);
                 await PowerCmd.Apply<ShadowTomoriFormPower>(
                     context,
@@ -126,12 +161,19 @@ public sealed class ShadowTomorin : BaseCardIntentMonsterModel
             }
 
             case (EnemyCardPhase.Phase2, EnemyCardPhase.Phase3):
-                if (_damageGate is not null)
+                ShadowTomoriFormPower form = Creature.GetPower<ShadowTomoriFormPower>() ??
+                    throw new InvalidOperationException("P2→P3 迁移缺少影灯形态。");
+                form.AddPhaseThreeEntryResources(candidate);
+                EnemyMaxDamageReceivedPower phaseThreeGate = await BeginDamageScheduleAsync(
+                    ShadowTomorinBalance.Phase3DamageAllowance,
+                    ShadowTomorinBalance.Phase3DamageTurnCount,
+                    EnemyCardPhase.None);
+                if (_damageGate is not null && !ReferenceEquals(_damageGate, phaseThreeGate))
                 {
                     await PowerCmd.Remove(_damageGate);
-                    _damageGate = null;
                 }
 
+                _damageGate = phaseThreeGate;
                 break;
 
             default:
@@ -160,20 +202,49 @@ public sealed class ShadowTomorin : BaseCardIntentMonsterModel
         return decimal.Round(baseAllowance * scale, 0, MidpointRounding.AwayFromZero);
     }
 
-    private async Task<EnemyMaxDamageReceivedPower> ApplyDamageGateAsync(
+    private async Task<EnemyMaxDamageReceivedPower> BeginDamageScheduleAsync(
         decimal baseAllowance,
+        int damageTurnCount,
         EnemyCardPhase nextPhase)
     {
-        decimal allowance = ScaleDamageAllowance(baseAllowance, Creature.MaxHp);
+        decimal scaledAllowance = ScaleDamageAllowance(baseAllowance, Creature.MaxHp);
+        _damageSchedule.Begin(scaledAllowance, damageTurnCount);
+        _nextPhaseAfterDamageSchedule = nextPhase;
+        return await ApplyCurrentTurnDamageGateAsync();
+    }
+
+    private async Task<EnemyMaxDamageReceivedPower> ExtendDamageGateForNextTurnAsync()
+    {
+        EnemyMaxDamageReceivedPower oldGate = _damageGate ??
+            throw new InvalidOperationException("补充下一回合额度时缺少已耗尽的伤害门。");
+        EnemyMaxDamageReceivedPower nextGate = await ApplyCurrentTurnDamageGateAsync();
+        if (!ReferenceEquals(oldGate, nextGate))
+        {
+            await PowerCmd.Remove(oldGate);
+        }
+
+        return nextGate;
+    }
+
+    private async Task<EnemyMaxDamageReceivedPower> ApplyCurrentTurnDamageGateAsync()
+    {
         EnemyMaxDamageReceivedPower power =
             await PowerCmd.Apply<EnemyMaxDamageReceivedPower>(
                 new ThrowingPlayerChoiceContext(),
                 Creature,
-                allowance,
+                _damageSchedule.CurrentAllowance,
                 Creature,
                 null) ?? throw new InvalidOperationException("影灯伤害门应用后未返回 Power 实例。");
         power.RemoveAtEnemyTurnStartWhenDepleted = false;
-        power.DamageCallBack = () => RequestNextPhase(nextPhase);
+        power.DamageCallBack = () =>
+        {
+            _damageSchedule.MarkDepleted();
+            if (_damageSchedule.IsCurrentTurnFinal &&
+                _nextPhaseAfterDamageSchedule != EnemyCardPhase.None)
+            {
+                RequestNextPhase(_nextPhaseAfterDamageSchedule);
+            }
+        };
         return power;
     }
 

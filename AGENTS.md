@@ -159,6 +159,30 @@ Boss enemy with a unique **CrychicRemember** buff + revive mechanic.
 
 Stages 3 and 6 auto-advance at turn start via `BeforeHandDraw`. Stage 0 forces end turn then advances. Stages 1/2/4/5 do not auto-advance (external logic handles it).
 
+### ShadowTomorin (影灯)
+
+Formal Stage boss built on the enemy card-intent framework.
+
+**Files:**
+- `Scripts/Enemy/ShadowTomorin.cs` — boss body, phase transitions, multi-turn damage schedule
+- `Scripts/Enemy/CardIntents/ShadowTomorin/ShadowTomorinBalance.cs` — HP, damage gates, candidate attempts, damage bands
+- `Scripts/Enemy/CardIntents/ShadowTomorin/ShadowTomorinDamageSchedule.cs` — splits each phase damage allowance across player turns
+- `Scripts/Enemy/CardIntents/ShadowTomorin/ShadowTomorinCardCatalog.cs` — enemy card definitions and phase decks
+- `Scripts/Enemy/CardIntents/ShadowTomorin/ShadowTomorinRules.cs` — weighted recipes, opening metrics, compose/material preferences
+- `Scripts/Powers/EnemyPowers/ShadowTomoriFormPower.cs` — P2/P3 collection freeze, P2 Heart Wall top-up, P3 Star Stone entry resources
+
+**Damage schedule:** base HP is 2000. P1/P2/P3 allowances are 360/721/919 and are split across 2/2/3 player turns. The active `EnemyMaxDamageReceivedPower` is replenished only at the post-action Idle point; phase transitions also wait for this Idle point so already-revealed card actions resolve completely.
+
+**Planning rules:** P1 has two fixed opening `Gain` metrics. P2/P3 use up to 12 candidates, prefer hand materials for Compose, and constrain accepted complete projections with damage bands. P3 excludes retained-prefix damage from the phase damage-band check while still projecting it for UI and execution.
+
+**Form power:** P2 guarantees at least 10 net Heart Wall gained per enemy turn. Entering P3 adds 7 Star Stones into the transition candidate inventory before the new phase deck is committed.
+
+## Stage
+
+Stage is a conditional fourth act with a fixed route. `StageActMap.TryGetNode()` resolves route semantics by map coordinates instead of object identity, so saved `SavedActMap` instances can rebuild fixed rooms. `StageRoomResolver` converts canonical Boss encounters to mutable instances during room creation recovery.
+
+`StageMultiplayerScalingPatch` maps Stage act index 3 to vanilla act index 2 only for `MultiplayerScalingModel.GetMultiplayerScaling()`, preserving the real Stage index for maps and saves while reusing Act 3 multiplayer HP/block scaling.
+
 ## Afflictions
 
 Custom afflictions extend `BaseAfflictionModel` (`Scripts/Afflictions/Base/BaseAfflictionModel.cs`) which extends the game's `AfflictionModel` (from `MegaCrit.Sts2.Core.Models.Afflictions`).
@@ -204,3 +228,5 @@ CardCmd.ClearAffliction(card); // if card.Affliction is MyAffliction
 ## Path Configuration
 
 The `.csproj` auto-detects platform and sets `SteamLibraryPath`, `Sts2Path`, and `ModsPath`. If the build fails with path errors, check that StS2 is installed at the expected Steam library location or adjust the path variables in the `.csproj`.
+
+The latest game runtime log is written to `C:\Users\Asriter\AppData\Roaming\SlayTheSpire2\logs\godot.log`.

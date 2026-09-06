@@ -6,13 +6,27 @@ public static class ShadowTomorinBalance
     public const int MaxHp = 2000;
     public const decimal Phase1DamageAllowance = 360m;
     public const decimal Phase2DamageAllowance = 721m;
+    public const decimal Phase3DamageAllowance =
+        MaxHp - Phase1DamageAllowance - Phase2DamageAllowance;
+    public const int Phase1DamageTurnCount = 2;
+    public const int Phase2DamageTurnCount = 2;
+    public const int Phase3DamageTurnCount = 3;
     public const int MaxCandidateAttempts = 3;
     public const int MaxEffectiveCards = 6;
     public const int XMultiplierDefinitionThreshold = 5;
-    public const int Phase1TemplateCount = 12;
-    public const int Phase2TemplateCount = 11;
-    public const int Phase3TemplateCount = 9;
+    public const int Phase3EntryStarStoneCount = 7;
+    public const int Phase1TemplateCount = 13;
+    public const int Phase2TemplateCount = 20;
+    public const int Phase3TemplateCount = 30;
+    public const decimal Phase2MinimumHeartWallGain = 10m;
+    public const decimal Phase2MinimumDamage = 30m;
+    public const decimal Phase2MaximumDamage = 50m;
+    public const decimal Phase3MinimumDamage = 60m;
+    public const decimal Phase3MaximumDamage = 100m;
     public const int ProjectionStepLimit = 256;
+
+    public static int CandidateAttempts(EnemyCardPhase phase) =>
+        phase == EnemyCardPhase.Phase1 ? MaxCandidateAttempts : 12;
 
     public const int BrokenNoteWeight = 25;
     public const int CrumpledPaperWeight = 20;

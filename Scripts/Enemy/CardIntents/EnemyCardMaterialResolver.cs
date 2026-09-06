@@ -54,6 +54,11 @@ public sealed class EnemyMaterialContext
 /// </summary>
 public sealed class EnemyCardMaterialResolver
 {
+    private readonly bool _preferHandForCompose;
+
+    public EnemyCardMaterialResolver(bool preferHandForCompose = false) =>
+        _preferHandForCompose = preferHandForCompose;
+
     /// <summary>
     /// 尝试为当前一次支付完整绑定全部素材。
     /// </summary>
@@ -99,7 +104,7 @@ public sealed class EnemyCardMaterialResolver
     /// <param name="requirement">当前需求槽位。</param>
     /// <param name="context">冻结素材输入。</param>
     /// <returns>资格先于优先级且同一实例只出现一次的候选序列。</returns>
-    private static IReadOnlyList<EnemyMaterialCandidate> BuildPriorityOrder(
+    private IReadOnlyList<EnemyMaterialCandidate> BuildPriorityOrder(
         EnemyMaterialRequest request,
         EnemyMaterialRequirement requirement,
         EnemyMaterialContext context)
@@ -107,6 +112,15 @@ public sealed class EnemyCardMaterialResolver
         IEnumerable<EnemyMaterialCandidate> hand = context.Hand.Where(candidate =>
             candidate.CardInstanceKey != context.SourceCardInstanceKey);
         IEnumerable<EnemyMaterialCandidate> collections = context.Collections;
+
+        // 影灯的作词以压缩本体牌库为先；无匹配手牌时仍允许收藏品支付。
+        if (_preferHandForCompose && request.PaymentKind == EnemyMaterialPaymentKind.Compose)
+        {
+            return ConcatenateDistinct(
+                hand.Where(candidate => MatchesOrdinaryType(candidate, requirement)),
+                collections.Where(candidate => candidate.IsEpiphany || MatchesOrdinaryType(candidate, requirement)),
+                hand.Where(candidate => candidate.IsEpiphany));
+        }
 
         if (request.PaymentKind == EnemyMaterialPaymentKind.NonCompose)
         {

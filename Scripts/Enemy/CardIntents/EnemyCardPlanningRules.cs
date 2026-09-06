@@ -47,10 +47,21 @@ public class EnemyCardPlanningRules
         EnemySoftLockLimits fullLocks,
         int maxCandidateAttempts,
         int stepLimit,
-        IEnumerable<EnemyWeightedActionRecipe> recipes)
+        IEnumerable<EnemyWeightedActionRecipe> recipes,
+        bool preferHandForCompose = false,
+        bool excludeRetainedFromLimits = false,
+        EnemyActionDamageRange? damageRange = null,
+        IEnumerable<EnemyActionMetric>? openingMetrics = null)
     {
         StaticLocks = staticLocks ?? throw new ArgumentNullException(nameof(staticLocks));
         FullLocks = fullLocks ?? throw new ArgumentNullException(nameof(fullLocks));
+        if (damageRange is not null && (damageRange.Minimum < 0m || damageRange.Maximum < damageRange.Minimum))
+        {
+            throw new ArgumentOutOfRangeException(nameof(damageRange));
+        }
+        PreferHandForCompose = preferHandForCompose;
+        ExcludeRetainedFromLimits = excludeRetainedFromLimits;
+        DamageRange = damageRange;
         MaxCandidateAttempts = maxCandidateAttempts > 0
             ? maxCandidateAttempts
             : throw new ArgumentOutOfRangeException(nameof(maxCandidateAttempts));
@@ -78,6 +89,10 @@ public class EnemyCardPlanningRules
         }
 
         WeightedRecipes = Array.AsReadOnly(copied);
+        EnemyActionMetric[] opening = (openingMetrics ?? []).ToArray();
+        if (opening.Any(metric => !copied.Any(recipe => recipe.Recipe.Metric == metric)))
+            throw new ArgumentException("开场指标必须存在对应配方。", nameof(openingMetrics));
+        OpeningMetrics = Array.AsReadOnly(opening);
     }
 
     public EnemySoftLockLimits StaticLocks { get; }
@@ -85,4 +100,24 @@ public class EnemyCardPlanningRules
     public int MaxCandidateAttempts { get; }
     public int StepLimit { get; }
     public IReadOnlyList<EnemyWeightedActionRecipe> WeightedRecipes { get; }
+    public bool PreferHandForCompose { get; }
+    public bool ExcludeRetainedFromLimits { get; }
+    public EnemyActionDamageRange? DamageRange { get; }
+    public IReadOnlyList<EnemyActionMetric> OpeningMetrics { get; }
+}
+
+/// <summary>候选的单目标伤害软范围；保留前缀是否计入由阶段规则决定。</summary>
+public sealed record EnemyActionDamageRange(decimal Minimum, decimal Maximum)
+{
+    public decimal Distance(decimal damage) => Math.Max(0m, Minimum - damage) + Math.Max(0m, damage - Maximum);
+
+    public static decimal Measure(PreparedEnemyCardAction action, LiveActionProjection projection, bool excludeRetained)
+    {
+        HashSet<EnemyCardInstanceKey> retained = excludeRetained
+            ? action.RetainedPrefix.Select(card => card.InstanceKey).ToHashSet()
+            : [];
+        return projection.Units.Where(unit => !retained.Contains(unit.RootSourceKey))
+            .SelectMany(unit => unit.Targets).GroupBy(target => target.TargetId)
+            .Select(target => target.Sum(item => item.TotalDamage)).DefaultIfEmpty(0m).Max();
+    }
 }

@@ -26,6 +26,10 @@ public class PoetryOrLyrics : BaseCardModel
         {
             new PowerVar<DexterityPower>(1m),
             new PowerVar<AtFieldPower>(1m),
+            new CalculationBaseVar(0m),
+            new CalculationExtraVar(1m),
+            new CalculatedVar("CollectionNum").WithMultiplier(static (card, _) =>
+                GetExhaustibleCollections(card).Count()),
         };
 
     protected override IEnumerable<IHoverTip> ExtraHoverTips
@@ -62,15 +66,7 @@ public class PoetryOrLyrics : BaseCardModel
             ModelDb.CardPool<CollectionsCardPool>().AllCards.Select(c => c.GetType()));
 
         // 先收集所有收集品（快照），再逐一消耗，避免修改时迭代
-        var toExhaust = new List<CardModel>();
-        foreach (var pile in new[]
-                 {
-                     (IEnumerable<CardModel>)combatState.Hand.Cards, combatState.DrawPile.Cards,
-                     combatState.DiscardPile.Cards
-                 })
-        {
-            toExhaust.AddRange(pile.Where(c => collectibleTypes.Contains(c.GetType())));
-        }
+        var toExhaust = GetExhaustibleCollections(this).ToList();
 
         foreach (var card in toExhaust)
         {
@@ -88,6 +84,20 @@ public class PoetryOrLyrics : BaseCardModel
             Owner.Creature, this);
         await PowerCmd.Apply<AtFieldPower>(choiceContext, Owner.Creature, base.DynamicVars["AtFieldPower"].BaseValue * count,
             Owner.Creature, this);
+    }
+
+    private static IEnumerable<CardModel> GetExhaustibleCollections(CardModel card)
+    {
+        var combatState = card.CombatState == null ? null : card.Owner.PlayerCombatState;
+        if (combatState == null)
+            return Enumerable.Empty<CardModel>();
+
+        var collectibleTypes = new HashSet<Type>(
+            ModelDb.CardPool<CollectionsCardPool>().AllCards.Select(c => c.GetType()));
+        return combatState.Hand.Cards
+            .Concat(combatState.DrawPile.Cards)
+            .Concat(combatState.DiscardPile.Cards)
+            .Where(c => collectibleTypes.Contains(c.GetType()));
     }
 
     protected override void OnUpgrade()

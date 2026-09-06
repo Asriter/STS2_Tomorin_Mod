@@ -26,8 +26,6 @@ public static class StageEligibility
     /// <returns>只有所有已确认条件同时成立时才返回 <see langword="true"/>。</returns>
     public static bool IsEligible(IRunState runState)
     {
-        //TODO 
-        return true;
         if (runState.GameMode == GameMode.Daily || runState.Act is not Glory)
         {
             return false;

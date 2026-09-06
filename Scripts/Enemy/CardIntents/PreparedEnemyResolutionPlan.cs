@@ -429,9 +429,14 @@ public sealed record PreparedComposeResultStep : PreparedEnemyResolutionStep
             throw new ArgumentException("现有作词结果增层时不能同时执行即时子单元。", nameof(immediateChild));
         }
 
-        if (timing == EnemyCardTokenTiming.RetainedNextTurn && immediateChild is not null)
+        if (timing != EnemyCardTokenTiming.Immediate && immediateChild is not null)
         {
             throw new ArgumentException("下回合保留结果不能携带即时子单元。", nameof(immediateChild));
+        }
+
+        if (timing == EnemyCardTokenTiming.GeneratedToDiscard && increasesExistingReplay)
+        {
+            throw new ArgumentException("直接生成到弃牌堆必须创建新实例。", nameof(increasesExistingReplay));
         }
 
         if (!increasesExistingReplay && timing == EnemyCardTokenTiming.Immediate && immediateChild is null)

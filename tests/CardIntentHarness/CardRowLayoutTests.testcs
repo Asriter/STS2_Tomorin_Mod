@@ -29,20 +29,20 @@ public sealed class CardRowLayoutTests
     {
         Vector2 offsets = CalculateOffsets(3);
 
-        Assert.Equal(-150f, offsets.X);
-        Assert.Equal(150f, offsets.Y);
+        Assert.Equal(-108f, offsets.X);
+        Assert.Equal(108f, offsets.Y);
     }
 
     /// <summary>
-    /// 偶数张卡时中间两张卡之间的间隙应落在角色头顶锚点上。
+    /// 偶数张卡时中间两张卡的接触边应落在角色头顶锚点上。
     /// </summary>
     [Fact]
     public void EvenCardCountExpandsSymmetricallyAroundIntentCenter()
     {
         Vector2 offsets = CalculateOffsets(4);
 
-        Assert.Equal(-201f, offsets.X);
-        Assert.Equal(201f, offsets.Y);
+        Assert.Equal(-144f, offsets.X);
+        Assert.Equal(144f, offsets.Y);
     }
 
     /// <summary>
@@ -54,6 +54,7 @@ public sealed class CardRowLayoutTests
             "CalculateHorizontalOffsets",
             BindingFlags.Static | BindingFlags.NonPublic);
         Assert.NotNull(method);
-        return Assert.IsType<Vector2>(method.Invoke(null, [cardCount]));
+        // 当前原版卡面宽 300，缩略比例 0.24；传入尺寸以免纯布局测试初始化 Godot NCard。
+        return Assert.IsType<Vector2>(method.Invoke(null, [cardCount, 72f]));
     }
 }

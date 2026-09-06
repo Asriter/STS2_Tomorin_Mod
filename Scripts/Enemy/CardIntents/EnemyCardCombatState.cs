@@ -137,6 +137,9 @@ public sealed class EnemyCardCombatState
     /// <summary>获取上次成功提交的行动指标。</summary>
     public EnemyActionMetric? LastMetric { get; private set; }
 
+    /// <summary>战斗中已完成的敌人行动数；候选重试和取消准备不会推进。</summary>
+    public int CompletedActionCount { get; private set; }
+
     /// <summary>获取当前冻结的准备行动。</summary>
     public PreparedEnemyCardAction? PreparedAction { get; private set; }
 
@@ -241,6 +244,7 @@ public sealed class EnemyCardCombatState
             .ToArray());
         candidate.CollectionInventory = CollectionInventory.CreateTransactionalClone();
         candidate.NextGeneratedCardSequence = NextGeneratedCardSequence;
+        candidate.CompletedActionCount = CompletedActionCount;
         candidate.LastMetric = null;
         candidate.PreparedAction = null;
         candidate.RuntimePhase = EnemyCardRuntimePhase.Idle;
@@ -275,6 +279,7 @@ public sealed class EnemyCardCombatState
             source.ActivePhase != candidate.To ||
             source.PendingPhase != EnemyCardPhase.None ||
             source.PhaseRevision != candidate.NextRevision ||
+            source.CompletedActionCount != CompletedActionCount ||
             source.RuntimePhase != EnemyCardRuntimePhase.Idle ||
             source.PreparedAction is not null ||
             source.ImmediateResolutionStack.Count != 0)
@@ -412,6 +417,7 @@ public sealed class EnemyCardCombatState
             throw new InvalidOperationException("即时结算栈非空时不能完成敌人卡牌行动。");
         }
 
+        CompletedActionCount = checked(CompletedActionCount + 1);
         PreparedAction = null;
         RuntimePhase = EnemyCardRuntimePhase.Idle;
         FrozenPreparationCollection = null;
@@ -659,7 +665,8 @@ public sealed class EnemyCardCombatState
         EnemyPreparedPreActionInventoryDelta? frozenPreparationDelta = null,
         EnemyCardPhase activePhase = EnemyCardPhase.None,
         EnemyCardPhase pendingPhase = EnemyCardPhase.None,
-        long phaseRevision = 0)
+        long phaseRevision = 0,
+        int completedActionCount = 0)
     {
         ArgumentNullException.ThrowIfNull(zones);
         foreach (EnemyCardZone zone in Enum.GetValues<EnemyCardZone>())
@@ -674,6 +681,9 @@ public sealed class EnemyCardCombatState
         {
             throw new ArgumentOutOfRangeException(nameof(nextGeneratedCardSequence));
         }
+
+        if (completedActionCount < 0)
+            throw new ArgumentOutOfRangeException(nameof(completedActionCount));
 
         if (!Enum.IsDefined(activePhase) || !Enum.IsDefined(pendingPhase) || phaseRevision < 0 ||
             pendingPhase != EnemyCardPhase.None &&
@@ -760,6 +770,7 @@ public sealed class EnemyCardCombatState
         ActivePhase = activePhase;
         PendingPhase = pendingPhase;
         PhaseRevision = phaseRevision;
+        CompletedActionCount = completedActionCount;
         _immediateResolutionStack.Clear();
         AssertUniqueOwnership();
     }

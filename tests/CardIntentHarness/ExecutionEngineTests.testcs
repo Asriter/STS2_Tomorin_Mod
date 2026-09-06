@@ -5,6 +5,7 @@ using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.MonsterMoves.MonsterMoveStateMachine;
 using STS2_Tomorin_Mod.Cards;
 using STS2_Tomorin_Mod.Enemy.CardIntents;
+using STS2_Tomorin_Mod.Enemy.CardIntents.Presentation;
 using STS2_Tomorin_Mod.Enemy.CardIntents.Test;
 using STS2_Tomorin_Mod.Powers;
 using Xunit;
@@ -266,41 +267,115 @@ public sealed class ExecutionEngineTests
         Assert.Null(combatState.FaultDiagnostic);
     }
 
-    /// <summary>验证真实条件检查发生在当前执行实例入栈之后，ThisNoNeed 能排除自身并消费另一来源。</summary>
+    /// <summary>验证正式 ThisNoNeed 通过通用素材计划消费 ATField，并完整投影、执行其灵感效果。</summary>
     [Fact]
-    public async Task ThisNoNeedConditionCanReadCurrentExecutingCardBeforeEffects()
+    public async Task ThisNoNeedConsumesAtFieldThroughFrozenInspirationPlan()
     {
-        EnemyCardDefinition sourceDefinition = ShadowTomorinCardCatalog.Get("THIS_NO_NEED");
-        EnemyCardDefinition expendableDefinition = CreateDefinition(
-            "THIS_NO_NEED_EXPENDABLE",
-            attack: 1m,
-            block: decimal.Zero,
-            EnemyCardLifecycle.Discard);
-        ExecutionFixture fixture = CreateFixture(
-            "THIS_NO_NEED_CONDITION",
-            sourceDefinition,
+        EnemyCardDefinition noNeedDefinition = ShadowTomorinCardCatalog.Get("THIS_NO_NEED");
+        EnemyCardDefinition atFieldDefinition = ShadowTomorinCardCatalog.Get("AT_FIELD");
+        EnemyCardDeckId deckId = new("STS2_TOMORIN_MOD:EXECUTION_THIS_NO_NEED_INSPIRATION_DECK");
+        if (!EnemyCardDeckRegistry.IsRegistered(deckId))
+        {
+            EnemyCardDeckRegistry.Register(
+                deckId,
+                [
+                    () => new ExecutionEnemyCard(noNeedDefinition),
+                    () => new ExecutionEnemyCard(atFieldDefinition)
+                ]);
+        }
+
+        EnemyActionRecipe recipe = new(EnemyActionMetric.Fortify, [null, null]);
+        CardIntentTestRules rules = CardIntentTestRules.ForTesting(recipe);
+        HarnessMonster owner = new();
+        decimal gainedBlock = decimal.Zero;
+        decimal gainedHeartWall = decimal.Zero;
+        CardIntentMoveState moveState = CardIntentMoveState.Create(
+            "EXECUTION_THIS_NO_NEED_INSPIRATION",
+            owner,
+            deckId,
+            handCapacity: 2,
+            randomIndexSelector: _ => 0,
+            shouldStopExecution: () => false,
+            defendExecutor: amount =>
+            {
+                gainedBlock += amount;
+                return Task.CompletedTask;
+            },
             attackAllExecutor: (_, _) => Task.CompletedTask,
-            defendExecutor: _ => Task.CompletedTask);
-        EnemyCardCombatState combatState = PrepareSingleUnitAction(fixture.State, sourceDefinition);
-        ExecutionEnemyCard expendable = new(expendableDefinition);
-        combatState.AddGeneratedCard(expendable, EnemyCardZone.Current);
+            enemyPowerExecutor: (powerType, amount) =>
+            {
+                if (powerType == typeof(AtFieldPower))
+                {
+                    gainedHeartWall += amount;
+                }
 
-        await fixture.State.ExecuteCardsAsync([]);
+                return Task.CompletedTask;
+            },
+            collectionPowerExecutor: _ => Task.CompletedTask,
+            combatStateOverride: DispatchProxy.Create<ICombatState, NullCombatStateProxy>(),
+            rules: rules,
+            executionEngine: new EnemyCardExecutionEngine(
+                abilityHooks: new NoOpAbilityHooks(),
+                delayExecutor: (_, _) => Task.CompletedTask));
+        for (int index = 0; index < 3; index++)
+        {
+            moveState.CombatState.CollectionInventory.Append(
+                ShadowTomorinCollectionCatalog.Catalog.GetRequired(
+                    ShadowTomorinCollectionCatalog.StarStoneId));
+        }
 
-        Assert.False(
-            combatState.RuntimePhase == EnemyCardRuntimePhase.Faulted,
-            combatState.FaultDiagnostic);
-        Assert.Equal(EnemyCardRuntimePhase.Idle, combatState.RuntimePhase);
-        Assert.Null(combatState.FaultDiagnostic);
-        Assert.Contains(combatState.ExhaustPile, card => card.InstanceKey == expendable.InstanceKey);
-        Assert.DoesNotContain(combatState.CurrentCards, card => card.InstanceKey == expendable.InstanceKey);
+        ExecutionFixture fixture = new(moveState, owner, rules, _ => 0);
+        PreparedEnemyCardAction action = PrepareWithoutGodotLogging(fixture);
+        PreparedEnemyCardSource noNeedSource = action.Sources[0];
+        PreparedEnemyCardSource atFieldSource = action.Sources[1];
+        Assert.Equal(noNeedDefinition.CardId, noNeedSource.SourceCard.CardId);
+        Assert.Equal(atFieldDefinition.CardId, atFieldSource.SourceCard.CardId);
+        PreparedConsumedCardStep consumed = Assert.Single(
+            Assert.Single(noNeedSource.Units).OrderedSteps.OfType<PreparedConsumedCardStep>());
+        Assert.Equal(atFieldSource.SourceKey, consumed.MaterialKey);
+        Assert.NotNull(consumed.ControlledChild);
+        Assert.Equal(EnemyPreparedExecutionMode.ControlledDirectOnly, consumed.ControlledChild!.Mode);
+        Assert.Equal(atFieldDefinition.CardId, consumed.ControlledChild.ExecutingCardId);
+        Assert.Empty(atFieldSource.Units);
+
+        EnemyCardContentDirectory directory = EnemyCardDeckRegistry.GetContentDirectory(deckId);
+        EnemyIntentTimeline timeline = EnemyIntentTimelineBuilder.Build(action, directory);
+        Assert.Equal(
+            [EnemyIntentTimelineRole.Source, EnemyIntentTimelineRole.ConsumedCard],
+            timeline.Entries.Select(entry => entry.Role));
+        LiveActionProjection projection = new EnemyActionProjectionService().Project(
+            action,
+            new EnemyActionProjectionInput(
+                [new EnemySimulationTarget("TARGET", decimal.One, decimal.One)],
+                rules.StepLimit,
+                initialState: EnemyProjectionInitialState.FromCombatState(moveState.CombatState),
+                contentDirectory: directory));
+        EnemyIntentEffectProjection atFieldEffect = Assert.Single(
+            projection.TimelineEffects,
+            effect => effect.ExecutingCardKey == atFieldSource.SourceKey);
+        Assert.Equal(atFieldDefinition.ScoreProfile.Block, atFieldEffect.EnemyBlockDelta);
+        Assert.Equal(
+            atFieldDefinition.ScoreProfile.AtField,
+            atFieldEffect.EnemyPowerDeltas[typeof(AtFieldPower).FullName!]);
+
+        await moveState.ExecuteCardsAsync([]);
+
+        Assert.Equal(
+            noNeedDefinition.ScoreProfile.Block + atFieldDefinition.ScoreProfile.Block,
+            gainedBlock);
+        Assert.Equal(atFieldDefinition.ScoreProfile.AtField, gainedHeartWall);
+        Assert.Equal(3, moveState.CombatState.CollectionInventory.Available.Count);
+        Assert.Contains(
+            moveState.CombatState.ExhaustPile,
+            card => card.InstanceKey == atFieldSource.SourceKey);
+        Assert.False(moveState.IsFaulted, moveState.CombatState.FaultDiagnostic);
     }
 
     /// <summary>
-    /// 验证生产执行引擎在有效卡牌效果完成后保留两秒展示时间。
+    /// 验证生产执行引擎在有效卡牌效果完成后保留 0.5 秒展示时间。
     /// </summary>
     [Fact]
-    public async Task EffectfulCardUnitPausesForTwoSecondsAfterResolving()
+    public async Task EffectfulCardUnitPausesForHalfSecondAfterResolving()
     {
         decimal attack = new StrikeTomorin().DynamicVars.Damage.BaseValue;
         EnemyCardDefinition definition = CreateDefinition(
@@ -337,7 +412,7 @@ public sealed class ExecutionEngineTests
 
         Assert.NotNull(effectCompletedAt);
         Assert.InRange(effectCompletedAt.Value, TimeSpan.Zero, TimeSpan.FromMilliseconds(500));
-        Assert.InRange(stopwatch.Elapsed, TimeSpan.FromMilliseconds(1800), TimeSpan.FromSeconds(5));
+        Assert.InRange(stopwatch.Elapsed, TimeSpan.FromMilliseconds(450), TimeSpan.FromSeconds(2));
     }
 
     /// <summary>验证没有提交任何卡牌效果的成功单元不会产生展示停顿。</summary>
@@ -408,7 +483,7 @@ public sealed class ExecutionEngineTests
             abilityHooks: new NoOpAbilityHooks(),
             delayExecutor: (duration, _) =>
             {
-                Assert.Equal(TimeSpan.FromSeconds(2), duration);
+                Assert.Equal(TimeSpan.FromSeconds(0.5), duration);
                 sequence.Add("pause");
                 return Task.CompletedTask;
             });

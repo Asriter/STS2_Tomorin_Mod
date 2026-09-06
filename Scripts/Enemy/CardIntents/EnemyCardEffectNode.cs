@@ -23,6 +23,14 @@ public interface IEnemyCardEffectNode
 }
 
 /// <summary>
+/// 让会消耗牌区或收藏品的直接效果同步推进准备事务，保证后续来源看到与投影一致的资源状态。
+/// </summary>
+public interface IEnemyPreparedPlanningEffect
+{
+    void ApplyToPlanningState(EnemyPreparedPlanningState state, BaseEnemyCard source);
+}
+
+/// <summary>
 /// 使用显式稳定标识与成对模拟/执行委托构造通用效果节点。
 /// </summary>
 public sealed class EnemyCardEffectNode : IEnemyCardEffectNode

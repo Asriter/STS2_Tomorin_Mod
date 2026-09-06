@@ -586,3 +586,13 @@ StageEligible =
 ### 19.5 自审结论
 
 Spec 对应的代码与自动化验证已经完成。剩余事项仅为当前部署版本的游戏内集成验收及 17.3 列出的 Stage 专属资源替换；未完成实机验收前不得宣称多人、奖励界面重入或战斗中存读档已验证。
+
+## 20. 2026-09-06 实现更新记录
+
+- `StageActMap.TryGetNode()` 已改为按中心列坐标、行号、点类型和 `ActMap.HasPoint()` 解析路线语义，不再依赖 `StageActMap` 实例内的 `MapPoint` 字典；这使读档恢复后的 `SavedActMap` 也能解析固定路线节点。
+- `StageRoomResolver.ResolveEventForCurrentProgress()` 现在按当前目标坐标解析固定事件，不再以已完成房间历史作为路线下标，避免 Neow、调试房间或读档重建时的历史差异影响事件选择。
+- Stage Boss 房间解析会把 canonical `EncounterModel` 转为 mutable；已有战斗实例保持原样，避免读档或房间恢复时复用规范模板。
+- 新增 `StageMultiplayerScalingPatch`，仅在当前章节确认为 Stage 且缩放调用 actIndex 为 3 时映射到原版 actIndex 2，从而复用第三章多人生命与格挡倍率，同时保留真实第四章索引用于地图和存档。
+- `StageEligibility` 已移除临时总是通过分支，重新使用正式的 Glory、FPO 进度和遗物持有条件。
+- `StageSupplyEvent` 初始页直接显示金币补给页，并改用 Choose-a-card 流程发放三选一稀有卡，未选择卡写入本房间卡牌选择历史。
+- 新增 Stage 房间生命周期与多人缩放测试，覆盖坐标解析、canonical Boss mutable 化、读档事件解析和 Stage actIndex 缩放映射。

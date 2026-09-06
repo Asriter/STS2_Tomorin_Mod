@@ -217,6 +217,8 @@ public static class CardIntentTestCardCatalog
             new EnemyCardScoreProfile(attack: pride.DynamicVars.Damage.BaseValue * 10m),
             effects: [Attack("PRIDE_ATTACK", pride.DynamicVars.Damage.BaseValue, 10)],
             lifecycle: EnemyCardLifecycle.Exhaust,
+            tokenTiming: EnemyCardTokenTiming.GeneratedToDiscard,
+            composeResultCardId: CardId("NAMELESS_PAPER"),
             failureDisposition: EnemyCardFailureDisposition.Retain));
 
         InitialDefinitions = Array.AsReadOnly(initial.ToArray());

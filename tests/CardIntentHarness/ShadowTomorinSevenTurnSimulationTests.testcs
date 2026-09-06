@@ -1,0 +1,414 @@
+using STS2_Tomorin_Mod.Enemy.CardIntents;
+using STS2_Tomorin_Mod.Powers;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace CardIntentHarness;
+
+/// <summary>
+/// 以真实影灯目录、规划器和完整投影模拟固定的 P1(2 回合) → P2(2 回合) → P3(3 回合) 战斗窗口。
+/// 不调用 Godot/战斗命令；每次投影的终态会回写到测试战斗状态，使生成牌、收藏品与 Power 存量影响后续回合。
+/// </summary>
+public sealed class ShadowTomorinSevenTurnSimulationTests
+{
+    private const int RoundCount = 100;
+    private const int TotalTurnCount =
+        ShadowTomorinBalance.Phase1DamageTurnCount +
+        ShadowTomorinBalance.Phase2DamageTurnCount +
+        ShadowTomorinBalance.Phase3DamageTurnCount;
+    private static readonly string HeartWallPowerId =
+        typeof(AtFieldPower).FullName ?? typeof(AtFieldPower).Name;
+    private readonly ITestOutputHelper _output;
+
+    public ShadowTomorinSevenTurnSimulationTests(ITestOutputHelper output) => _output = output;
+
+    [Fact]
+    public void PhaseOneOpensWithTwoBuffOnlyTurnsThenUnlocksOtherMetricsAcrossReconnects()
+    {
+        ShadowTomorinDeck.EnsureRegistered();
+        EnemyCardContentDirectory directory = EnemyCardDeckRegistry.GetContentDirectory(ShadowTomorinDeck.DeckId);
+        for (int seed = 0; seed < RoundCount; seed++)
+        {
+            EnemyCardCombatState state = EnemyCardDeckRegistry.CreateCombatState(ShadowTomorinDeck.DeckId);
+            SeededIndexSelector selector = new(seed);
+            EnemyProjectionEndState carriedState = EnemyProjectionEndState.Empty;
+            for (int turn = 1; turn <= 3; turn++)
+            {
+                EnemyPlanningContext context = new(new EnemyCardRandomSource(selector.NextIndex),
+                    createProjectionInput: (authority, action, structuralState, stepLimit) =>
+                        CreateProjectionInput(authority, action, structuralState, stepLimit, carriedState));
+                PreparedEnemyCardAction action = new EnemyActionMetricPlanner(
+                    ShadowTomorinRules.ForPhase(EnemyCardPhase.Phase1), new()).Prepare(state, context);
+                LiveActionProjection projection = Assert.IsType<LiveActionProjection>(context.AcceptedProjection);
+                Assert.Equal(turn - 1, state.CompletedActionCount);
+                if (turn <= 2)
+                {
+                    Assert.Equal(EnemyActionMetric.Gain, action.Metric);
+                    Assert.Equal(0m, DamageToSingleTarget(projection));
+                    Assert.Contains(projection.Units, unit => unit.EnemyPowerDeltas.Values.Any(amount => amount > 0m));
+                }
+                else
+                {
+                    Assert.NotEqual(EnemyActionMetric.Gain, action.Metric);
+                }
+
+                state = RoundTrip(state);
+                Assert.Equal(turn - 1, state.CompletedActionCount);
+                Assert.Equal(action.Metric, state.PreparedAction!.Metric);
+                ApplyProjectionEndState(state, directory, projection.EndState);
+                state.BeginExecution();
+                state.CompleteExecution();
+                state = RoundTrip(state);
+                Assert.Equal(turn, state.CompletedActionCount);
+                carriedState = projection.EndState;
+            }
+        }
+
+        static EnemyCardCombatState RoundTrip(EnemyCardCombatState state)
+        {
+            EnemyCardRuntimeSyncState sync = EnemyCardRuntimeSynchronizer.Capture("SHADOW_OPENING", state, null);
+            Assert.True(EnemyCardRuntimeSynchronizer.TryRestore(sync, ShadowTomorinDeck.DeckId,
+                ShadowTomorinCardCatalog.AllDefinitions, ShadowTomorinCollectionCatalog.Catalog,
+                out EnemyCardCombatState? restored, out _, out string reason), reason);
+            return restored!;
+        }
+    }
+
+    [Fact]
+    public void SimulateOneHundredRoundsAcrossTwoTwoThreePhaseTurns()
+    {
+        ShadowTomorinDeck.EnsureRegistered();
+        List<TurnSample> samples = [];
+
+        for (int round = 0; round < RoundCount; round++)
+        {
+            samples.AddRange(SimulateRound(round));
+        }
+
+        Assert.Equal(RoundCount * TotalTurnCount, samples.Count);
+        _output.WriteLine("ShadowTomorin 7-turn simulation: {0} rounds; phase schedule P1×2 → P2×2 → P3×3.",
+            RoundCount);
+        _output.WriteLine("Turn | Phase | Valid | Avg all damage | Avg heart wall | Avg all score | Attack | Survival | Engine | Deferred");
+        foreach (IGrouping<int, TurnSample> turn in samples.GroupBy(sample => sample.Turn).OrderBy(group => group.Key))
+        {
+            TurnSample[] allValues = turn.ToArray();
+            TurnSample[] values = allValues.Where(sample => sample.Score is not null).ToArray();
+            EnemyActionRiskScore average = new(
+                Average(allValues, sample => sample.Score?.AttackRisk ?? decimal.Zero),
+                Average(allValues, sample => sample.Score?.SurvivalRisk ?? decimal.Zero),
+                Average(allValues, sample => sample.Score?.EngineRisk ?? decimal.Zero),
+                Average(allValues, sample => sample.Score?.DeferredRisk ?? decimal.Zero));
+            _output.WriteLine(
+                "{0,4} | {1,5} | {2,5}/{3,3} | {4,10:F2} | {5,14:F2} | {6,9:F2} | {7,6:F2} | {8,8:F2} | {9,6:F2} | {10,8:F2}",
+                turn.Key,
+                PhaseForTurn(turn.Key),
+                values.Length,
+                RoundCount,
+                Average(allValues, sample => sample.Damage),
+                Average(allValues, sample => sample.HeartWall),
+                average.TotalRisk,
+                average.AttackRisk,
+                average.SurvivalRisk,
+                average.EngineRisk,
+                average.DeferredRisk);
+            _output.WriteLine("     Damage range: {0:F2}–{1:F2}; metrics: {2}",
+                allValues.Min(sample => sample.Damage),
+                allValues.Max(sample => sample.Damage),
+                string.Join(", ", allValues.GroupBy(sample => sample.Metric)
+                    .OrderBy(group => group.Key)
+                    .Select(group => $"{group.Key}={group.Count()}")));
+            _output.WriteLine("     Main damage={0:F2} ({1:F2}–{2:F2}); retained bonus={3:F2}; wall gain={4:F2} (min {5:F2}); live deck={6:F2}; compose={7:F2}; consumed cards={8:F2}; replay levels={9:F2}",
+                allValues.Average(s => s.MainDamage), allValues.Min(s => s.MainDamage), allValues.Max(s => s.MainDamage),
+                allValues.Average(s => s.Damage - s.MainDamage), allValues.Average(s => s.HeartWallGain), allValues.Min(s => s.HeartWallGain),
+                allValues.Average(s => s.LiveDeck), allValues.Average(s => s.ComposeCount), allValues.Average(s => s.ConsumedCards), allValues.Average(s => s.ReplayLevels));
+        }
+
+        foreach (IGrouping<int, TurnSample> failedTurn in samples
+                     .Where(sample => sample.Failure is not null)
+                     .GroupBy(sample => sample.Turn)
+                     .OrderBy(group => group.Key))
+        {
+            int cascaded = failedTurn.Count(sample =>
+                sample.Failure!.StartsWith("前序回合", StringComparison.Ordinal));
+            _output.WriteLine(
+                "Turn {0} failures | Direct={1} | Cascaded={2}",
+                failedTurn.Key,
+                failedTurn.Count() - cascaded,
+                cascaded);
+        }
+
+        Assert.DoesNotContain(samples, sample =>
+            sample.Failure is not null &&
+            !sample.Failure.StartsWith("前序回合", StringComparison.Ordinal));
+
+        Assert.All(samples.Where(s => s.Phase == EnemyCardPhase.Phase2), s =>
+            Assert.True(s.HeartWallGain >= ShadowTomorinBalance.Phase2MinimumHeartWallGain,
+                $"Phase 2 turn {s.Turn} generated only {s.HeartWallGain} heart wall."));
+        // 使用 100 种种子逐回合均值，保留前缀及其子树属于额外收益。
+        foreach (IGrouping<int, TurnSample> turn in samples
+                     .Where(sample => sample.Phase != EnemyCardPhase.Phase1)
+                     .GroupBy(sample => sample.Turn))
+        {
+            decimal damage = turn.Average(sample => sample.MainDamage);
+            EnemyActionDamageRange range = ShadowTomorinRules.ForPhase(turn.First().Phase).DamageRange!;
+            Assert.True(range.Distance(damage) == 0m,
+                $"Turn {turn.Key} average main damage must be {range.Minimum}–{range.Maximum}; actual={damage}.");
+            Assert.True(turn.Average(s => s.ConsumedCards) >= 1d);
+        }
+    }
+
+    private static IReadOnlyList<TurnSample> SimulateRound(int seed)
+    {
+        EnemyCardCombatState state = EnemyCardDeckRegistry.CreateCombatState(ShadowTomorinDeck.DeckId);
+        EnemyCardContentDirectory directory = EnemyCardDeckRegistry.GetContentDirectory(ShadowTomorinDeck.DeckId);
+        SeededIndexSelector selector = new(seed);
+        EnemyProjectionEndState carriedState = EnemyProjectionEndState.Empty;
+        List<TurnSample> results = [];
+
+        for (int turn = 1; turn <= TotalTurnCount; turn++)
+        {
+            EnemyCardPhase expectedPhase = PhaseForTurn(turn);
+            Assert.Equal(expectedPhase, state.ActivePhase);
+            EnemyCardPlanningRules rules = ShadowTomorinRules.ForPhase(expectedPhase);
+            EnemyPlanningContext context = new(
+                new EnemyCardRandomSource(selector.NextIndex),
+                createPreparationCycle: CreatePreparationCycle,
+                createProjectionInput: (authority, action, structuralState, stepLimit) =>
+                    CreateProjectionInput(authority, action, structuralState, stepLimit, carriedState));
+            PreparedEnemyCardAction action;
+            try
+            {
+                action = new EnemyActionMetricPlanner(rules, new EnemyCardScoreCalculator()).Prepare(state, context);
+            }
+            catch (EnemyCandidatePlanningException exception)
+            {
+                // 当前运行时规则会将候选全数失配视为本轮无法公开行动；记录失败并结束该战斗样本，
+                // 而不是让一个样本阻止剩余 99 轮统计。
+                for (int skippedTurn = turn; skippedTurn <= TotalTurnCount; skippedTurn++)
+                {
+                    results.Add(new TurnSample(
+                        skippedTurn,
+                        PhaseForTurn(skippedTurn),
+                        decimal.Zero,
+                        HeartWallAmount(carriedState),
+                        null,
+                        skippedTurn == turn ? FormatFailure(exception) : $"前序回合 {turn} 规划失败"));
+                }
+
+                break;
+            }
+            LiveActionProjection projection = Assert.IsType<LiveActionProjection>(context.AcceptedProjection);
+            Assert.True(projection.IsComplete, string.Join(" ", projection.Diagnostics));
+            decimal phaseTwoWallTopUp = expectedPhase == EnemyCardPhase.Phase2
+                ? ShadowTomoriFormPower.RequiredHeartWallTopUp(HeartWallAmount(carriedState), HeartWallAmount(projection.EndState))
+                : 0m;
+            if (phaseTwoWallTopUp > 0m)
+            {
+                EnemyProjectionEndState end = projection.EndState;
+                Dictionary<string, decimal> powers = new(end.EnemyPowers)
+                {
+                    [HeartWallPowerId] = HeartWallAmount(end) + phaseTwoWallTopUp
+                };
+                projection = new LiveActionProjection(projection.Units, projection.IsComplete, projection.Diagnostics,
+                    projection.TimelineEffects, projection.EffectiveCardStates.Values,
+                    new EnemyProjectionEndState(end.EnemyBlock, powers, end.TargetPowers, end.Cards,
+                        end.AvailableCollections, end.ConsumedCollections), unavailableCardKeys: projection.UnavailableCardKeys);
+                projection = projection.WithRiskScore(new EnemyActionRiskCalculator().Calculate(projection,
+                    new EnemyActionRiskContext(expectedPhase, directory.GetPhase(expectedPhase).InitialSourceInstanceCount, directory)));
+            }
+            EnemyActionRiskScore score = Assert.IsType<EnemyActionRiskScore>(projection.RiskScore);
+            int consumedCards = projection.EndState.Cards.Count(card => card.Zone == EnemyCardZone.Exhaust &&
+                state.CurrentCards.Any(source => source.InstanceKey == card.InstanceKey &&
+                    source.Definition.MaterialRequests.All(request => request.PaymentKind != EnemyMaterialPaymentKind.Compose)));
+            results.Add(new TurnSample(
+                turn,
+                expectedPhase,
+                DamageToSingleTarget(projection),
+                HeartWallAmount(projection.EndState),
+                score,
+                null,
+                action.Metric,
+                EnemyActionDamageRange.Measure(action, projection, rules.ExcludeRetainedFromLimits),
+                phaseTwoWallTopUp + projection.Units.Sum(unit => Math.Max(0m, unit.EnemyPowerDeltas.GetValueOrDefault(HeartWallPowerId))),
+                projection.EndState.Cards.Count(card => card.Zone != EnemyCardZone.Exhaust),
+                projection.Units.Count(unit => ShadowTomorinCardCatalog.AllDefinitions[unit.ExecutingCardId].Tags.HasFlag(EnemyCardTag.Compose)),
+                consumedCards,
+                projection.EndState.Cards.Sum(card => card.ReplayCount)));
+
+            ApplyProjectionEndState(state, directory, projection.EndState);
+            state.BeginExecution();
+            state.CompleteExecution();
+            carriedState = projection.EndState;
+
+            int phaseTwoEnd = ShadowTomorinBalance.Phase1DamageTurnCount +
+                              ShadowTomorinBalance.Phase2DamageTurnCount;
+            if (turn == ShadowTomorinBalance.Phase1DamageTurnCount || turn == phaseTwoEnd)
+            {
+                EnemyCardPhase nextPhase = turn == ShadowTomorinBalance.Phase1DamageTurnCount
+                    ? EnemyCardPhase.Phase2
+                    : EnemyCardPhase.Phase3;
+                state.RequestPhase(nextPhase);
+                EnemyCardPhaseTransitionCandidate candidate = state.BuildPhaseTransitionCandidate(
+                    directory.GetPhase(nextPhase),
+                    new EnemyCardRandomSource(selector.NextIndex));
+                new ShadowTomoriFormPower().AddPhaseThreeEntryResources(candidate);
+                state.ApplyPhaseTransition(candidate);
+            }
+        }
+
+        return results;
+    }
+
+    private static EnemyPreparationCycle CreatePreparationCycle(
+        EnemyCardCombatState state,
+        IEnemyCardRandomSource random)
+    {
+        return state.ActivePhase == EnemyCardPhase.Phase1
+            ? new EnemyPreparationCycle(null, EnemyPreparedPreActionInventoryDelta.Empty)
+            : new ShadowTomoriFormPower().CreatePreparationCycle(
+                state,
+                random,
+                ShadowTomorinCollectionCatalog.WeightedDefinitions);
+    }
+
+    private static EnemyActionProjectionInput CreateProjectionInput(
+        EnemyCardCombatState authority,
+        PreparedEnemyCardAction action,
+        EnemyProjectionInitialState structuralState,
+        int stepLimit,
+        EnemyProjectionEndState carriedState)
+    {
+        EnemyProjectionInitialState initialState = new(
+            structuralState.ActivePhase,
+            carriedState.EnemyBlock,
+            new Dictionary<string, decimal>(carriedState.EnemyPowers)
+            {
+                [typeof(DuckAndCoverPower).FullName!] = 1m
+            },
+            carriedState.TargetPowers,
+            structuralState.Cards,
+            structuralState.AvailableCollections,
+            structuralState.ConsumedCollections);
+        EnemyCardContentDirectory directory = EnemyCardDeckRegistry.GetContentDirectory(authority.DeckId);
+        return new EnemyActionProjectionInput(
+            [new EnemySimulationTarget("SIMULATED_PLAYER", decimal.One, decimal.One)],
+            stepLimit,
+            initialState: initialState,
+            contentDirectory: directory,
+            riskContext: new EnemyActionRiskContext(
+                action.Phase,
+                directory.GetPhase(action.Phase).InitialSourceInstanceCount,
+                directory));
+    }
+
+    /// <summary>将纯投影终态回写至五牌区与收藏品权威库存，供下一回合真实规划消费。</summary>
+    private static void ApplyProjectionEndState(
+        EnemyCardCombatState state,
+        EnemyCardContentDirectory directory,
+        EnemyProjectionEndState endState)
+    {
+        Dictionary<EnemyCardInstanceKey, BaseEnemyCard> owned = AllOwnedCards(state)
+            .ToDictionary(card => card.InstanceKey);
+        foreach (EnemyProjectedCardZoneState projected in endState.Cards)
+        {
+            if (!owned.TryGetValue(projected.InstanceKey, out BaseEnemyCard? card))
+            {
+                card = directory.CreateDefinition(projected.CardId);
+                state.AddGeneratedCard(card, projected.Zone);
+                Assert.Equal(projected.InstanceKey, card.InstanceKey);
+                owned.Add(card.InstanceKey, card);
+            }
+            else
+            {
+                Assert.Equal(projected.CardId, card.CardId);
+                state.MoveCard(card.InstanceKey, projected.Zone);
+            }
+
+            Assert.True(card.ReplayCount <= projected.ReplayCount,
+                $"投影不应降低 {card.InstanceKey} 的重放次数。");
+            while (card.ReplayCount < projected.ReplayCount)
+            {
+                card.IncreaseReplayCount();
+            }
+        }
+
+        Assert.Equal(endState.Cards.Count, owned.Count);
+        long nextCollectionSequence = endState.AvailableCollections
+            .Concat(endState.ConsumedCollections)
+            .Select(item => item.Sequence)
+            .DefaultIfEmpty(-1)
+            .Max() + 1;
+        bool inventoryApplied = state.CollectionInventory.TryApplySnapshot(
+            new EnemyCollectionInventorySnapshot(
+                endState.AvailableCollections,
+                endState.ConsumedCollections,
+                nextCollectionSequence),
+            out string reason);
+        Assert.True(inventoryApplied, reason);
+    }
+
+    private static IEnumerable<BaseEnemyCard> AllOwnedCards(EnemyCardCombatState state) =>
+        state.DrawPile
+            .Concat(state.CurrentCards)
+            .Concat(state.RetainedCards)
+            .Concat(state.DiscardPile)
+            .Concat(state.ExhaustPile);
+
+    private static decimal DamageToSingleTarget(LiveActionProjection projection) => projection.Units
+        .SelectMany(unit => unit.Targets)
+        .Where(target => target.TargetId == "SIMULATED_PLAYER")
+        .Sum(target => target.TotalDamage);
+
+    /// <summary>获取本回合投影结束时影灯持有的心之壁总层数。</summary>
+    private static decimal HeartWallAmount(EnemyProjectionEndState endState) =>
+        endState.EnemyPowers.GetValueOrDefault(HeartWallPowerId);
+
+    private static string FormatFailure(EnemyCandidatePlanningException exception) =>
+        string.Join(" | ", exception.Rejections.Select(rejection =>
+            $"{rejection.Reason}: {rejection.Diagnostic}"));
+
+    private static EnemyCardPhase PhaseForTurn(int turn) => turn switch
+    {
+        <= ShadowTomorinBalance.Phase1DamageTurnCount => EnemyCardPhase.Phase1,
+        <= ShadowTomorinBalance.Phase1DamageTurnCount + ShadowTomorinBalance.Phase2DamageTurnCount =>
+            EnemyCardPhase.Phase2,
+        <= TotalTurnCount => EnemyCardPhase.Phase3,
+        _ => throw new ArgumentOutOfRangeException(nameof(turn))
+    };
+
+    private static decimal Average(IEnumerable<TurnSample> samples, Func<TurnSample, decimal> selector)
+    {
+        TurnSample[] values = samples.ToArray();
+        return values.Length == 0 ? decimal.Zero : values.Average(selector);
+    }
+
+    private sealed record TurnSample(
+        int Turn,
+        EnemyCardPhase Phase,
+        decimal Damage,
+        decimal HeartWall,
+        EnemyActionRiskScore? Score,
+        string? Failure,
+        EnemyActionMetric? Metric = null,
+        decimal MainDamage = 0m,
+        decimal HeartWallGain = 0m,
+        int LiveDeck = 0,
+        int ComposeCount = 0,
+        int ConsumedCards = 0,
+        int ReplayLevels = 0);
+
+    /// <summary>测试专用确定性 RNG：每一轮不同，重跑结果完全相同。</summary>
+    private sealed class SeededIndexSelector
+    {
+        private ulong _state;
+
+        public SeededIndexSelector(int seed) =>
+            _state = unchecked((ulong)(seed + 1) * 0x9E3779B97F4A7C15UL);
+
+        public int NextIndex(int exclusiveUpperBound)
+        {
+            _state = unchecked(_state * 6364136223846793005UL + 1442695040888963407UL);
+            return (int)((_state >> 32) % (uint)exclusiveUpperBound);
+        }
+    }
+}

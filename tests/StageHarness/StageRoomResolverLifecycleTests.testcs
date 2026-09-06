@@ -5,6 +5,7 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Runs.History;
+using MegaCrit.Sts2.Core.Saves.Runs;
 using STS2_Tomorin_Mod.Events;
 using STS2_Tomorin_Mod.Stage;
 using Xunit;
@@ -13,6 +14,43 @@ namespace STS2_Tomorin_Mod.Tests.Stage;
 
 public sealed class StageRoomResolverLifecycleTests
 {
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void BossRoomAcceptsCanonicalOrMutableEncounterOnLiveOrSavedMap(
+        bool savedMap, bool canonicalBoss)
+    {
+        ModelDb.ResetForTest();
+        ModelDb.Init([typeof(Acts.Stage), typeof(Encounters.ShadowTomorinBoss)]);
+        ActMap map = savedMap
+            ? new SavedActMap(SerializableActMap.FromActMap(new StageActMap()))
+            : new StageActMap();
+        RunState runState = CreateRunState(map, [new(3, 6)]);
+        ActModel act = ModelDb.Act<Acts.Stage>().ToMutable();
+        EncounterModel canonical = ModelDb.Encounter<Encounters.ShadowTomorinBoss>();
+        EncounterModel selected = canonicalBoss ? canonical : canonical.ToMutable();
+        act.SetBossEncounter(selected);
+        SetField(runState, "<Acts>k__BackingField", new ActModel[] { act });
+
+        Assert.True(StageRoomResolver.TryResolveCurrentRoom(
+            runState, MapPointType.Boss, out var roomType, out var model));
+        Assert.Equal(RoomType.Boss, roomType);
+        var encounter = Assert.IsType<Encounters.ShadowTomorinBoss>(model);
+        Assert.False(encounter.IsCanonical);
+        Assert.Equal(selected.Id, encounter.Id);
+        Assert.Same(selected, act.BossEncounter);
+        Assert.True(canonical.IsCanonical);
+        if (canonicalBoss)
+            Assert.NotSame(selected, encounter);
+        else
+            Assert.Same(selected, encounter);
+
+        // Exercise the actual game constructor that rejected the reloaded canonical model.
+        _ = new CombatRoom(encounter, runState);
+    }
+
     [Fact]
     public void StageEventNodesResolveCanonicalModelsAcceptedByEventRoom()
     {
@@ -72,21 +110,81 @@ public sealed class StageRoomResolverLifecycleTests
     }
 
     [Theory]
-    [InlineData(1, typeof(StageSupplyEvent))]
-    [InlineData(4, typeof(FateGuidance))]
-    public void ReloadedQuestionRoomsResolveFromCompletedStageProgress(
-        int completedRoomCount,
+    [InlineData(1, 1, typeof(StageSupplyEvent))]
+    [InlineData(1, 2, typeof(StageSupplyEvent))]
+    [InlineData(4, 4, typeof(FateGuidance))]
+    [InlineData(4, 5, typeof(FateGuidance))]
+    public void ReloadedQuestionRoomsResolveFromCoordinatesDespiteExtraHistory(
+        int row,
+        int historyCount,
         Type expectedEventType)
     {
         InitializeStageEventModels();
 
-        var map = new StageActMap();
-        RunState runState = CreateRunState(map, [], completedRoomCount);
+        var map = new SavedActMap(SerializableActMap.FromActMap(new StageActMap()));
+        RunState runState = CreateRunState(map, [new(3, row)], historyCount);
 
         EventModel result = StageRoomResolver.ResolveEventForCurrentProgress(runState);
 
         Assert.Equal(expectedEventType, result.GetType());
         Assert.True(result.IsCanonical);
+        Assert.True(StageRoomResolver.TryResolveCurrentRoom(
+            runState, MapPointType.Unknown, out var roomType, out var model));
+        Assert.Equal(RoomType.Event, roomType);
+        Assert.Same(result, model);
+        Assert.Same(result, new EventRoom(result).CanonicalEvent);
+    }
+
+    [Fact]
+    public void MovingFromReloadedShopToFateGuidanceIgnoresNeowHistory()
+    {
+        InitializeStageEventModels();
+        var map = new SavedActMap(SerializableActMap.FromActMap(new StageActMap()));
+        var visited = new List<MapCoord> { new(3, 0), new(3, 1), new(3, 2), new(3, 3) };
+        RunState runState = CreateRunState(map, visited, completedRoomCount: 5);
+        Assert.True(StageRoomResolver.TryResolveCurrentRoom(
+            runState, MapPointType.Shop, out var shopType, out var shopModel));
+        Assert.Equal(RoomType.Shop, shopType);
+        Assert.Null(shopModel);
+
+        Assert.True(runState.AddVisitedMapCoord(new MapCoord(3, 4)));
+
+        Assert.True(StageRoomResolver.TryResolveCurrentRoom(
+            runState, MapPointType.Unknown, out var roomType, out var model));
+        Assert.Equal(RoomType.Event, roomType);
+        Assert.Same(ModelDb.Event<FateGuidance>(), model);
+        Assert.Same(model, StageRoomResolver.ResolveEventForCurrentProgress(runState));
+    }
+
+    [Fact]
+    public void SavedMapPreservesEveryFixedRouteNode()
+    {
+        var map = new SavedActMap(SerializableActMap.FromActMap(new StageActMap()));
+        for (int row = 0; row < StageRouteDefinition.Nodes.Count; row++)
+        {
+            Assert.True(StageActMap.TryGetNode(map, map.GetPoint(new MapCoord(3, row)), out var node));
+            Assert.Same(StageRouteDefinition.Nodes[row], node);
+        }
+    }
+
+    [Theory]
+    [InlineData(2, 4, MapPointType.Unknown)]
+    [InlineData(3, -1, MapPointType.Unknown)]
+    [InlineData(3, 7, MapPointType.Unknown)]
+    [InlineData(3, 4, MapPointType.RestSite)]
+    public void InvalidCoordinatesOrPointTypesCannotResolveFixedNodes(int col, int row, MapPointType type)
+    {
+        var map = new SavedActMap(SerializableActMap.FromActMap(new StageActMap()));
+        Assert.False(StageActMap.TryGetNode(map, new MapPoint(col, row) { PointType = type }, out _));
+    }
+
+    [Fact]
+    public void EventFallbackRejectsRestSiteEvenWhenHistoryLooksLikeFateGuidance()
+    {
+        InitializeStageEventModels();
+        var map = new SavedActMap(SerializableActMap.FromActMap(new StageActMap()));
+        RunState runState = CreateRunState(map, [new(3, 5)], completedRoomCount: 4);
+        Assert.Throws<InvalidOperationException>(() => StageRoomResolver.ResolveEventForCurrentProgress(runState));
     }
 
     private static void InitializeStageEventModels()
@@ -102,7 +200,7 @@ public sealed class StageRoomResolverLifecycleTests
     }
 
     private static RunState CreateRunState(
-        StageActMap map,
+        ActMap map,
         List<MapCoord> visitedMapCoords,
         int completedRoomCount = 0)
     {

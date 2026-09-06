@@ -50,23 +50,82 @@ public sealed class ShadowTomorinBossStateTests
     }
 
     [Fact]
-    public void ShadowGateKeepsLegacyDefaultAndUsesSingleEncounterScale()
+    public void ShadowGateKeepsLegacyDefaultAndUsesEncounterScale()
     {
         EnemyMaxDamageReceivedPower legacy = new();
-        ShadowTomorinDamageGatePower shadow = new();
 
         Assert.True(legacy.RemoveAtEnemyTurnStartWhenDepleted);
-        Assert.False(shadow.ShouldScaleInMultiplayer);
         Assert.Equal(
             ShadowTomorinBalance.Phase1DamageAllowance * 3m / 2m,
             ShadowTomorin.ScaleDamageAllowance(
                 ShadowTomorinBalance.Phase1DamageAllowance,
                 ShadowTomorinBalance.MaxHp * 3m / 2m));
         Assert.Equal(
-            ShadowTomorinBalance.Phase2DamageAllowance * 3m / 2m,
+            decimal.Round(
+                ShadowTomorinBalance.Phase2DamageAllowance * 3m / 2m,
+                0,
+                MidpointRounding.AwayFromZero),
             ShadowTomorin.ScaleDamageAllowance(
                 ShadowTomorinBalance.Phase2DamageAllowance,
                 ShadowTomorinBalance.MaxHp * 3m / 2m));
+    }
+
+    [Fact]
+    public void DamageScheduleKeepsThresholdsAndRequiresSevenDamageTurns()
+    {
+        Assert.Equal(2000, ShadowTomorinBalance.MaxHp);
+        Assert.Equal(360m, ShadowTomorinBalance.Phase1DamageAllowance);
+        Assert.Equal(721m, ShadowTomorinBalance.Phase2DamageAllowance);
+        Assert.Equal(1640m,
+            ShadowTomorinBalance.MaxHp - ShadowTomorinBalance.Phase1DamageAllowance);
+        Assert.Equal(919m,
+            ShadowTomorinBalance.MaxHp -
+            ShadowTomorinBalance.Phase1DamageAllowance -
+            ShadowTomorinBalance.Phase2DamageAllowance);
+
+        AssertDamageSchedule(
+            ShadowTomorinBalance.Phase1DamageAllowance,
+            ShadowTomorinBalance.Phase1DamageTurnCount,
+            [180m, 180m]);
+        AssertDamageSchedule(
+            ShadowTomorinBalance.Phase2DamageAllowance,
+            ShadowTomorinBalance.Phase2DamageTurnCount,
+            [361m, 360m]);
+        AssertDamageSchedule(
+            ShadowTomorinBalance.Phase3DamageAllowance,
+            ShadowTomorinBalance.Phase3DamageTurnCount,
+            [307m, 306m, 306m]);
+
+        Assert.Equal(7,
+            ShadowTomorinBalance.Phase1DamageTurnCount +
+            ShadowTomorinBalance.Phase2DamageTurnCount +
+            ShadowTomorinBalance.Phase3DamageTurnCount);
+        Assert.Equal(
+            ShadowTomorinBalance.MaxHp,
+            ShadowTomorinBalance.Phase1DamageAllowance +
+            ShadowTomorinBalance.Phase2DamageAllowance +
+            ShadowTomorinBalance.Phase3DamageAllowance);
+    }
+
+    private static void AssertDamageSchedule(
+        decimal totalAllowance,
+        int turnCount,
+        IReadOnlyList<decimal> expectedAllowances)
+    {
+        ShadowTomorinDamageSchedule schedule = new();
+        schedule.Begin(totalAllowance, turnCount);
+
+        Assert.Equal(expectedAllowances, schedule.TurnAllowances);
+        for (int index = 0; index < turnCount; index++)
+        {
+            Assert.Equal(expectedAllowances[index], schedule.CurrentAllowance);
+            schedule.MarkDepleted();
+            Assert.Equal(
+                index == turnCount - 1
+                    ? ShadowTomorinDamageScheduleResult.PhaseComplete
+                    : ShadowTomorinDamageScheduleResult.NextTurn,
+                schedule.SettleEnemyAction());
+        }
     }
 
     private sealed record Fixture(

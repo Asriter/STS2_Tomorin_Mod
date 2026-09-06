@@ -945,3 +945,16 @@ AND 真实牌区尚未 CommitPreparedAction
 - 对应 ModelDb、Intent Timeline、预加载、多人和断线恢复测试。
 
 这些差距属于后续实现计划范围，不改变本文已经确认的玩法契约。
+
+## 20. 2026-09-06 实现更新记录
+
+本节记录当前代码相对初版设计的已落地调整，作为后续实现与调参的准入事实。
+
+- `ShadowTomorinBalance` 已将正式影灯生命调整为 2000，P1/P2/P3 阶段伤害额度为 360/721/919；额度分别拆成 2/2/3 个玩家回合，由 `ShadowTomorinDamageSchedule` 在 Idle 安全点补充下一段伤害门或提交阶段迁移。
+- 影灯入场会确保 `DuckAndCoverPower` 存在；每次阶段伤害门耗尽只标记计划状态，已公开敌方卡牌行动仍完整结算，`AfterCardIntentActionSettledAsync` 负责换门、迁移或移除最终伤害门。
+- P1 规划包含两个固定开场 `Gain` 指标；P2/P3 候选上限提升至 12，并引入 `DamageRange` 作为完整投影通过条件。P3 的伤害范围检查排除 retained 前缀，但 retained 仍进入执行和展示投影。
+- 配方槽位改为抽牌偏好：Tag、DefinitionId、Compose 结构和素材类型优先影响匹配；无匹配时可以从整堆随机兜底。空抽牌槽会跳过，素材不足只使对应 Compose 单元失败，不取消其他已抽到的来源牌。
+- P2/P3 作词素材优先从手牌/当前行动中选择；`EnemyCardMaterialResolver` 由阶段规则注入。收藏品消费效果实现 `IEnemyPreparedPlanningEffect`，让候选规划中的库存消耗先于后续来源冻结。
+- `ShadowTomoriFormPower` 在 P2 每个敌方回合结束时将心之壁净增长补足到至少 10；P2→P3 迁移候选会额外加入 7 张 `StarStone`，再提交新阶段牌池。
+- 正式牌池已扩展：P1 为 13 模板，P2 为 20 模板，P3 为 30 模板。`PrideManSaki` 生成 `NamelessPaper` 到弃牌堆；`Mayoiuta`/`Hitoshizuku` 敌方描述改为独立本地化覆盖。
+- 新增七回合与 Compose 回归测试，覆盖分回合伤害门、开场指标、素材兜底、P2 心之壁补足、P3 星石入场和长线行动模拟。

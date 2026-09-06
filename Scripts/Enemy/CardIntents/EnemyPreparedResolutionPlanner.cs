@@ -374,6 +374,12 @@ public sealed class EnemyPreparedResolutionPlanner
                         break;
 
                     case EnemyCardProgramOperationKind.DirectEffects:
+                        foreach (IEnemyPreparedPlanningEffect effect in source.Definition.Effects
+                                     .OfType<IEnemyPreparedPlanningEffect>())
+                        {
+                            effect.ApplyToPlanningState(state, source);
+                        }
+
                         session.Step();
                         steps.Add(new PreparedDirectEffectsStep(
                             source.Definition.Effects.Select(effect => effect.ProgramId)));
@@ -408,7 +414,8 @@ public sealed class EnemyPreparedResolutionPlanner
                 {
                     session.Step();
                     IReadOnlyList<EnemyMaterialCandidate> hand = state.CurrentCards
-                        .Where(card => !virtuallyConsumedCards.Contains(card.InstanceKey))
+                        .Where(card => !virtuallyConsumedCards.Contains(card.InstanceKey) &&
+                                       !session.IsActive(card.InstanceKey))
                         .Select(ToMaterialCandidate)
                         .ToArray();
                     if (!_materialResolver.TryReserve(
@@ -595,13 +602,18 @@ public sealed class EnemyPreparedResolutionPlanner
             }
         }
 
-        if (state.DrawPile.Count == 0)
+        BaseEnemyCard[] eligible = state.DrawPile
+            .Where(card => !session.IsActive(card.InstanceKey) &&
+                           card.Definition.PlayCondition.CanPlan(state, card) &&
+                           CanSatisfyMaterialRequests(card, state, session))
+            .ToArray();
+        if (eligible.Length == 0)
         {
             return null;
         }
 
         session.Step();
-        BaseEnemyCard selected = state.DrawPile[random.NextIndex(state.DrawPile.Count)];
+        BaseEnemyCard selected = eligible[random.NextIndex(eligible.Length)];
         state.MoveCard(selected.InstanceKey, EnemyCardZone.Current);
         IReadOnlyList<PreparedEnemyCardUnitPlan> children = BuildRequiredImmediateChildren(
             selected, rootSourceKey, state, random, session);
@@ -625,7 +637,11 @@ public sealed class EnemyPreparedResolutionPlanner
         IEnemyCardRandomSource random,
         PlanningSession session)
     {
-        object[] candidates = state.ExhaustPile.Cast<object>()
+        object[] candidates = state.ExhaustPile
+            .Where(card => !session.IsActive(card.InstanceKey) &&
+                           card.Definition.PlayCondition.CanPlan(state, card) &&
+                           CanSatisfyMaterialRequests(card, state, session))
+            .Cast<object>()
             .Concat(state.CollectionInventory.Consumed
                 .Where(item => item.CollectionInstanceId != sourceCollectionId))
             .ToArray();
@@ -792,7 +808,9 @@ public sealed class EnemyPreparedResolutionPlanner
         PlanningSession session)
     {
         session.Step();
-        BaseEnemyCard? existing = state.CurrentCards
+        BaseEnemyCard? existing = source.Definition.TokenTiming == EnemyCardTokenTiming.GeneratedToDiscard
+            ? null
+            : state.CurrentCards
             .Concat(state.RetainedCards)
             .Concat(state.DrawPile)
             .Concat(state.DiscardPile)
@@ -808,9 +826,7 @@ public sealed class EnemyPreparedResolutionPlanner
                 immediateChild: null);
         }
 
-        EnemyCardZone destination = source.Definition.TokenTiming == EnemyCardTokenTiming.Immediate
-            ? EnemyCardZone.Current
-            : EnemyCardZone.Retained;
+        EnemyCardZone destination = source.Definition.TokenTiming.Destination();
         BaseEnemyCard generated = state.AddGeneratedCard(resultId, destination);
         PreparedEnemyCardUnitPlan? child = null;
         if (destination == EnemyCardZone.Current)
@@ -875,6 +891,45 @@ public sealed class EnemyPreparedResolutionPlanner
             card.CardModel is BaseCardModel model && model.IsInspiration,
             card.CardModel.Keywords.Contains(CustomKeyWord.Epiphany));
 
+    private bool CanSatisfyMaterialRequests(
+        BaseEnemyCard source,
+        EnemyPreparedPlanningState state,
+        PlanningSession session)
+    {
+        EnemyCollectionInventory inventory = state.CollectionInventory.CreateTransactionalClone();
+        HashSet<EnemyCardInstanceKey> virtuallyConsumedCards = [];
+        foreach (EnemyMaterialRequest request in source.Definition.MaterialRequests)
+        {
+            IReadOnlyList<EnemyMaterialCandidate> hand = state.CurrentCards
+                .Append(source)
+                .Where(card => !virtuallyConsumedCards.Contains(card.InstanceKey) &&
+                               !session.IsActive(card.InstanceKey))
+                .Select(ToMaterialCandidate)
+                .ToArray();
+            if (!_materialResolver.TryReserve(
+                    request,
+                    new EnemyMaterialContext(hand, inventory, source.InstanceKey),
+                    out EnemyMaterialReservation reservation))
+            {
+                return false;
+            }
+
+            foreach (EnemyMaterialBinding binding in reservation.Bindings)
+            {
+                if (binding.CardInstanceKey is EnemyCardInstanceKey cardKey)
+                {
+                    virtuallyConsumedCards.Add(cardKey);
+                }
+                else if (binding.CollectionInstanceId is string collectionId)
+                {
+                    inventory.Consume(collectionId);
+                }
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>
     /// 约束单次候选规划的递归循环和总步骤数量。
     /// </summary>
@@ -915,6 +970,8 @@ public sealed class EnemyPreparedResolutionPlanner
         /// </summary>
         /// <param name="key">实际执行卡牌实例键。</param>
         public void Exit(EnemyCardInstanceKey key) => _activeCards.Remove(key);
+
+        public bool IsActive(EnemyCardInstanceKey key) => _activeCards.Contains(key);
 
         /// <summary>
         /// 消耗一个有限计划步骤并在越界前终止候选。

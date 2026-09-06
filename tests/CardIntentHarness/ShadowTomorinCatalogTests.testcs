@@ -33,17 +33,18 @@ public sealed class ShadowTomorinCatalogTests
     {
         AssertPhaseCounts(EnemyCardPhase.Phase1,
             ("SORROWFUL_RAIN", 1), ("ADAYUME", 1), ("HEART_BEAT", 1),
-            ("DUCK_AND_COVER", 1), ("NAME_OF_TEAR", 1), ("BUILD_AT_FIELD", 2),
-            ("DEFEND", 2), ("STRIKE", 2), ("TOMORIN_PUNCH", 1));
+            ("DUCK_AND_COVER", 1), ("NAME_OF_TEAR", 1), ("ONCE_HOME", 1),
+            ("BUILD_AT_FIELD", 2),
+            ("WOODLOUSE", 2), ("HAHA", 2), ("TOMORIN_PUNCH", 1));
         AssertPhaseCounts(EnemyCardPhase.Phase2,
-            ("AT_FIELD", 2), ("CANNOT_BEING_HUMAN", 1), ("WOODLOUSE", 1),
-            ("UNWANTED_SIXTH", 1), ("POETRY_OR_LYRICS", 1), ("THIS_NO_NEED", 1),
-            ("HOPE_ON_THE_VOICE", 1), ("HITOSHIZUKU", 1), ("WANT_BE_YOUR_GOD", 1),
-            ("TOMORIN_PUNCH", 1));
+            ("AT_FIELD", 1), ("CANNOT_BEING_HUMAN", 3), ("HAHA", 4),
+            ("POETRY_OR_LYRICS", 1), ("THIS_NO_NEED", 1), ("HITOSHIZUKU", 4),
+            ("WANT_BE_YOUR_GOD", 2), ("TOMORIN_PUNCH", 4));
         AssertPhaseCounts(EnemyCardPhase.Phase3,
-            ("NAMELESS_PAPER", 2), ("MAYOIUTA", 1), ("HITOSHIZUKU", 1),
-            ("SENZAIHYOUMEI", 1), ("SING_FULL_POWER", 1), ("WHY_PLAY_HARUHIKAGE", 1),
-            ("TOMORIN_PUNCH", 1), ("WANT_TO_BEING_HUMAN", 1));
+            ("NAMELESS_PAPER", 2), ("MAYOIUTA", 4), ("HITOSHIZUKU", 4),
+            ("SENZAIHYOUMEI", 1), ("WANT_BE_YOUR_GOD", 3),
+            ("SING_FULL_POWER", 1), ("WHY_PLAY_HARUHIKAGE", 5),
+            ("TOMORIN_PUNCH", 4), ("HAHA", 3), ("CANNOT_BEING_HUMAN", 1), ("AT_FIELD", 2));
 
         EnemyCardDefinition punch = ShadowTomorinCardCatalog.Get("TOMORIN_PUNCH");
         Assert.Equal(8m, punch.ScoreProfile.Attack);
@@ -51,6 +52,32 @@ public sealed class ShadowTomorinCatalogTests
         Assert.Equal(2m, punch.ScoreProfile.AtField);
         Assert.Equal(EnemyCardFailureDisposition.Retain,
             ShadowTomorinCardCatalog.Get("WANT_TO_BEING_HUMAN").FailureDisposition);
+    }
+
+    [Fact]
+    public void ShadowTomoriFormAddsSevenStarStonesWhenEnteringPhaseThree()
+    {
+        ShadowTomorinDeck.EnsureRegistered();
+        EnemyCardCombatState state = EnemyCardDeckRegistry.CreateCombatState(ShadowTomorinDeck.DeckId);
+        EnemyCardContentDirectory directory = EnemyCardDeckRegistry.GetContentDirectory(ShadowTomorinDeck.DeckId);
+        state.RequestPhase(EnemyCardPhase.Phase2);
+        state.ApplyPhaseTransition(state.BuildPhaseTransitionCandidate(
+            directory.GetPhase(EnemyCardPhase.Phase2),
+            new EnemyCardRandomSource(_ => 0)));
+
+        int before = state.CollectionQueue.Count(instance =>
+            instance.Definition.CollectionId == ShadowTomorinCollectionCatalog.StarStoneId);
+        state.RequestPhase(EnemyCardPhase.Phase3);
+        EnemyCardPhaseTransitionCandidate candidate = state.BuildPhaseTransitionCandidate(
+            directory.GetPhase(EnemyCardPhase.Phase3),
+            new EnemyCardRandomSource(_ => 0));
+        new ShadowTomoriFormPower().AddPhaseThreeEntryResources(candidate);
+        state.ApplyPhaseTransition(candidate);
+
+        Assert.Equal(
+            before + ShadowTomorinBalance.Phase3EntryStarStoneCount,
+            state.CollectionQueue.Count(instance =>
+                instance.Definition.CollectionId == ShadowTomorinCollectionCatalog.StarStoneId));
     }
 
     [Fact]
@@ -93,7 +120,7 @@ public sealed class ShadowTomorinCatalogTests
         EnemyCardPlanningRules rules = ShadowTomorinRules.ForPhase(phase);
 
         Assert.Equal(totalWeight, rules.WeightedRecipes.Sum(recipe => recipe.Weight));
-        Assert.Equal(ShadowTomorinBalance.MaxCandidateAttempts, rules.MaxCandidateAttempts);
+        Assert.Equal(ShadowTomorinBalance.CandidateAttempts(phase), rules.MaxCandidateAttempts);
         Assert.Equal(ShadowTomorinBalance.StaticLocks(phase), rules.StaticLocks);
         Assert.Equal(ShadowTomorinBalance.FullLocks(phase), rules.FullLocks);
         Assert.All(rules.WeightedRecipes,
@@ -102,29 +129,44 @@ public sealed class ShadowTomorinCatalogTests
         {
             Assert.All(rules.WeightedRecipes, recipe =>
             {
-                Assert.Equal(1, recipe.Recipe.Constraints.MaxImmediateAttackComposeSources);
+                Assert.Equal(2, recipe.Recipe.Constraints.MaxImmediateAttackComposeSources);
                 Assert.Equal(1, recipe.Recipe.Constraints.MaxComposeSourcesProducingImmediateAttack);
             });
         }
     }
 
     [Fact]
-    public void NonComposeMetricsHardExcludeComposeDefinitions()
+    public void PhaseThreeRecipesAlwaysMixDamageAndSurvivalSlots()
+    {
+        foreach (EnemyActionRecipe recipe in ShadowTomorinRules.ForPhase(EnemyCardPhase.Phase3)
+                     .WeightedRecipes.Select(weighted => weighted.Recipe))
+        {
+            Assert.Contains(recipe.Slots, slot => slot.RequiredTag == EnemyCardTag.Attack);
+            Assert.Contains(recipe.Slots, slot => slot.RequiredTag == EnemyCardTag.Defense);
+        }
+    }
+
+    [Fact]
+    public void EveryLatePhaseMetricContainsComposeAndPrefersOrdinaryMaterials()
     {
         foreach (EnemyCardPhase phase in new[] { EnemyCardPhase.Phase2, EnemyCardPhase.Phase3 })
         {
             IEnumerable<EnemyActionRecipe> recipes = ShadowTomorinRules.ForPhase(phase)
                 .WeightedRecipes
-                .Where(weighted => weighted.Recipe.Metric != EnemyActionMetric.Compose)
                 .Select(weighted => weighted.Recipe);
 
-            foreach (EnemyActionSlotRule slot in recipes.SelectMany(recipe => recipe.Slots))
+            foreach (EnemyActionRecipe recipe in recipes)
             {
-                IReadOnlySet<EnemyCardId> allowed = Assert.IsAssignableFrom<IReadOnlySet<EnemyCardId>>(
-                    slot.AllowedDefinitionIds);
-                Assert.DoesNotContain(allowed, cardId =>
-                    ShadowTomorinCardCatalog.AllDefinitions[cardId].MaterialRequests.Any(request =>
-                        request.PaymentKind == EnemyMaterialPaymentKind.Compose));
+                Assert.Contains(recipe.Slots, slot => slot.RequiredTag == EnemyCardTag.Compose);
+                foreach (EnemyActionSlotRule slot in recipe.Slots.Where(slot => slot.MustMatchSelectedComposeMaterial))
+                {
+                    Assert.All(slot.AllowedDefinitionIds!, cardId =>
+                    {
+                        EnemyCardDefinition definition = ShadowTomorinCardCatalog.AllDefinitions[cardId];
+                        Assert.False(definition.Tags.HasFlag(EnemyCardTag.Compose));
+                        Assert.False(definition.CarryAcrossPhase);
+                    });
+                }
             }
         }
     }
@@ -153,7 +195,7 @@ public sealed class ShadowTomorinCatalogTests
         List<BaseEnemyCard> phaseCards = EnemyCardDeckRegistry.CreatePhaseDeck(
             ShadowTomorinDeck.DeckId,
             EnemyCardPhase.Phase2);
-        BaseEnemyCard source = phaseCards.Single(card =>
+        BaseEnemyCard source = phaseCards.First(card =>
             card.CardId == ShadowTomorinCardCatalog.CardId("HITOSHIZUKU"));
         BaseEnemyCard material = phaseCards.First(card =>
             card.CardId == ShadowTomorinCardCatalog.CardId("TOMORIN_PUNCH"));
@@ -185,7 +227,54 @@ public sealed class ShadowTomorinCatalogTests
     }
 
     [Fact]
-    public void DeterministicSeedMatrixRespectsPhaseLocksMetricsAndComposeConstraints()
+    public void CollectionConsumerAdvancesPlanningInventoryBeforeLaterSources()
+    {
+        ShadowTomorinDeck.EnsureRegistered();
+        EnemyCardContentDirectory directory = EnemyCardDeckRegistry.GetContentDirectory(ShadowTomorinDeck.DeckId);
+        List<BaseEnemyCard> phaseCards = EnemyCardDeckRegistry.CreatePhaseDeck(
+            ShadowTomorinDeck.DeckId,
+            EnemyCardPhase.Phase2);
+        BaseEnemyCard poetry = phaseCards.First(card =>
+            card.CardId == ShadowTomorinCardCatalog.CardId("POETRY_OR_LYRICS"));
+        BaseEnemyCard atField = phaseCards.First(card =>
+            card.CardId == ShadowTomorinCardCatalog.CardId("AT_FIELD"));
+        EnemyCollectionInventory inventory = new();
+        inventory.Append(ShadowTomorinCollectionCatalog.Catalog.GetRequired(
+            ShadowTomorinCollectionCatalog.BrokenNoteId));
+        EnemyPreparedPlanningState transaction = new(
+            drawPile: phaseCards.Except([poetry, atField]),
+            currentCards: [poetry, atField],
+            retainedCards: [],
+            discardPile: [],
+            exhaustPile: [],
+            collectionInventory: inventory,
+            nextGeneratedCardSequence: 0,
+            contentDirectory: directory,
+            activePhase: EnemyCardPhase.Phase2);
+        EnemyPreparedResolutionPlanner planner = new();
+
+        PreparedEnemyCardSource poetryPlan = planner.PlanSource(
+            poetry,
+            maximumAttempts: 1,
+            transaction,
+            new EnemyCardRandomSource(_ => 0),
+            ShadowTomorinRules.ForPhase(EnemyCardPhase.Phase2).StepLimit);
+        PreparedEnemyCardSource atFieldPlan = planner.PlanSource(
+            atField,
+            maximumAttempts: 1,
+            transaction,
+            new EnemyCardRandomSource(_ => 0),
+            ShadowTomorinRules.ForPhase(EnemyCardPhase.Phase2).StepLimit);
+
+        Assert.Single(poetryPlan.Units);
+        Assert.Empty(transaction.CollectionInventory.Available);
+        Assert.Single(transaction.CollectionInventory.Consumed);
+        Assert.Empty(atFieldPlan.Units);
+        Assert.Equal(0, atFieldPlan.TruncationAttemptIndex);
+    }
+
+    [Fact]
+    public void DeterministicSeedMatrixAfterOpeningRespectsPhaseLocksMetricsAndComposeConstraints()
     {
         ShadowTomorinDeck.EnsureRegistered();
         foreach (EnemyCardPhase phase in new[]
@@ -202,6 +291,8 @@ public sealed class ShadowTomorinCatalogTests
                 SeededIndexSelector selector = new(seed, phase);
                 EnemyActionMetricPlanner planner = new(rules, new EnemyCardScoreCalculator());
                 EnemyCardCombatState firstState = CreatePhaseState(phase, selector);
+                typeof(EnemyCardCombatState).GetProperty(nameof(EnemyCardCombatState.CompletedActionCount))!
+                    .SetValue(firstState, rules.OpeningMetrics.Count);
                 PreparedEnemyCardAction first = PrepareWithSeedContext(
                     firstState,
                     planner,
@@ -213,6 +304,8 @@ public sealed class ShadowTomorinCatalogTests
                 observedMetrics.Add(first.Metric);
 
                 EnemyCardCombatState secondState = CreatePhaseState(phase, selector);
+                typeof(EnemyCardCombatState).GetProperty(nameof(EnemyCardCombatState.CompletedActionCount))!
+                    .SetValue(secondState, rules.OpeningMetrics.Count + 1);
                 typeof(EnemyCardCombatState).GetProperty(nameof(EnemyCardCombatState.LastMetric))!
                     .SetValue(secondState, first.Metric);
                 PreparedEnemyCardAction second = PrepareWithSeedContext(
@@ -247,9 +340,11 @@ public sealed class ShadowTomorinCatalogTests
         {
             EnemyCardPhase nextPhase = (EnemyCardPhase)phaseValue;
             state.RequestPhase(nextPhase);
-            state.ApplyPhaseTransition(state.BuildPhaseTransitionCandidate(
+            EnemyCardPhaseTransitionCandidate candidate = state.BuildPhaseTransitionCandidate(
                 directory.GetPhase(nextPhase),
-                new EnemyCardRandomSource(selector.NextIndex)));
+                new EnemyCardRandomSource(selector.NextIndex));
+            new ShadowTomoriFormPower().AddPhaseThreeEntryResources(candidate);
+            state.ApplyPhaseTransition(candidate);
         }
 
         return state;

@@ -11,7 +11,6 @@ public sealed class StageActMap : ActMap
     private const int CenterColumn = MapWidth / 2;
 
     private readonly MapPoint[,] _grid = new MapPoint[MapWidth, StageRouteDefinition.Nodes.Count - 1];
-    private readonly Dictionary<MapPoint, StageRouteNode> _nodesByPoint = [];
     private readonly MapPoint _startingMapPoint;
     private readonly MapPoint _bossMapPoint;
 
@@ -26,7 +25,6 @@ public sealed class StageActMap : ActMap
             PointType = startingNode.MapPointType,
             CanBeModified = false,
         };
-        _nodesByPoint.Add(_startingMapPoint, startingNode);
 
         MapPoint previous = _startingMapPoint;
 
@@ -41,7 +39,6 @@ public sealed class StageActMap : ActMap
 
             previous.AddChildPoint(mapPoint);
             _grid[CenterColumn, routeIndex] = mapPoint;
-            _nodesByPoint.Add(mapPoint, node);
 
             if (routeIndex == 1)
             {
@@ -58,7 +55,6 @@ public sealed class StageActMap : ActMap
             CanBeModified = false,
         };
         previous.AddChildPoint(_bossMapPoint);
-        _nodesByPoint.Add(_bossMapPoint, bossNode);
     }
 
     /// <summary>获取可见路线起点，即长颈鹿先古之民节点。</summary>
@@ -71,7 +67,7 @@ public sealed class StageActMap : ActMap
     protected override MapPoint[,] Grid => _grid;
 
     /// <summary>
-    /// 从本局当前地图与地图点引用解析舞台路线语义。
+    /// 按坐标解析舞台路线，兼容读档生成的 SavedActMap；调用方须先确认当前章节为 Stage。
     /// </summary>
     /// <param name="map">待检查的地图。</param>
     /// <param name="mapPoint">待解析的地图点。</param>
@@ -80,11 +76,22 @@ public sealed class StageActMap : ActMap
     public static bool TryGetNode(ActMap? map, MapPoint? mapPoint, out StageRouteNode node)
     {
         node = null!;
-        if (map is not StageActMap stageMap || mapPoint == null)
+        if (map == null || mapPoint == null ||
+            mapPoint.coord.col != CenterColumn ||
+            mapPoint.coord.row < 0 || mapPoint.coord.row >= StageRouteDefinition.Nodes.Count ||
+            !map.HasPoint(mapPoint.coord))
         {
             return false;
         }
 
-        return stageMap._nodesByPoint.TryGetValue(mapPoint, out node!);
+        var candidate = StageRouteDefinition.Nodes[mapPoint.coord.row];
+        if (mapPoint.PointType != candidate.MapPointType ||
+            map.GetPoint(mapPoint.coord)?.PointType != candidate.MapPointType)
+        {
+            return false;
+        }
+
+        node = candidate;
+        return true;
     }
 }

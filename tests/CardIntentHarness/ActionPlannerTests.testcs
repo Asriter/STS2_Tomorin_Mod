@@ -129,13 +129,13 @@ public sealed class ActionPlannerTests
     }
 
     /// <summary>
-    /// 验证旧式 Tag、新式 Tag rule 与随机固定槽在牌数不足时都属于结构不完整。
+    /// 旧式 Tag、新式 rule 与随机槽在牌数不足时都跳过空槽，保留已抽牌。
     /// </summary>
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(2)]
-    public void EveryFixedRecipeSlotIsMandatoryWhenDeckRunsOut(int recipeStyle)
+    public void EmptySlotsAreSkippedAfterDiscardIsRecycled(int recipeStyle)
     {
         EnemyActionRecipe recipe = recipeStyle switch
         {
@@ -155,12 +155,13 @@ public sealed class ActionPlannerTests
         state.MoveCard(state.DrawPile[0].InstanceKey, EnemyCardZone.Discard);
         EnemyActionMetricPlanner planner = new(rules, new EnemyCardScoreCalculator());
 
-        Assert.Throws<EnemyCandidatePlanningException>(() => planner.Prepare(
+        PreparedEnemyCardAction action = planner.Prepare(
             state,
-            new EnemyPlanningContext(new RecordingRandomSource(Enumerable.Repeat(0, recipe.Slots.Count * 8)))));
+            new EnemyPlanningContext(new RecordingRandomSource(Enumerable.Repeat(0, recipe.Slots.Count * 8))));
 
-        Assert.Empty(state.CurrentCards);
-        Assert.Contains(state.DiscardPile, card => card.CardId == onlyCard.CardId);
+        Assert.Equal(onlyCard.CardId, Assert.Single(action.MetricCards).CardId);
+        Assert.Single(Assert.Single(action.Sources).Units);
+        Assert.Empty(state.DiscardPile);
     }
 
     /// <summary>
@@ -256,6 +257,50 @@ public sealed class ActionPlannerTests
         Assert.Equal(EnemyCandidateRejectionReason.FullOverLock, rejection.Reason);
         Assert.Equal(accepted.CardId, Assert.Single(action.MetricCards).CardId);
         Assert.Contains(state.DrawPile, card => card.CardId == rejected.CardId);
+        Assert.Same(action, state.PreparedAction);
+        Assert.True(context.AcceptedProjection!.IsComplete);
+    }
+
+    [Fact]
+    public void EarlierCompleteOverLockCandidateFallsBackWhenLaterAttemptsAreIncomplete()
+    {
+        EnemyActionRecipe recipe = new(EnemyActionMetric.Attack, [EnemyCardTag.Attack]);
+        EnemyCardPlanningRules rules = CreateGateRules(recipe);
+        BaseEnemyCard fallback = CreateEffectAttackCard("FULL_GATE_FALLBACK", 40m);
+        BaseEnemyCard incompleteSecond = CreateEffectAttackCard("FULL_GATE_INCOMPLETE_SECOND", 10m);
+        BaseEnemyCard incompleteThird = CreateEffectAttackCard("FULL_GATE_INCOMPLETE_THIRD", 10m);
+        EnemyCardCombatState state = CreateState(
+            "FULL_GATE_EARLIER_FALLBACK",
+            [fallback, incompleteSecond, incompleteThird]);
+        EnemyPlanningContext context = new(
+            new RecordingRandomSource([0, 0, 0, 1, 0, 2]),
+            createProjectionInput: (authority, candidate, initial, stepLimit) =>
+            {
+                EnemyActionProjectionInput complete = CreateProjectionInput(
+                    authority,
+                    candidate,
+                    initial,
+                    stepLimit);
+                return candidate.MetricCards.Single().CardId == fallback.CardId
+                    ? complete
+                    : new EnemyActionProjectionInput(
+                        complete.Targets,
+                        complete.StepLimit,
+                        ["FALLBACK_TEST_UNKNOWN_MODIFIER"],
+                        complete.InitialState,
+                        complete.ContentDirectory,
+                        complete.RiskContext);
+            });
+
+        PreparedEnemyCardAction action = new EnemyActionMetricPlanner(rules, new()).Prepare(state, context);
+
+        Assert.Equal(fallback.CardId, Assert.Single(action.MetricCards).CardId);
+        Assert.Equal(rules.MaxCandidateAttempts, action.SoftLockDiagnostic.CandidateAttemptCount);
+        Assert.Equal(EnemyCandidateCommitMode.ForcedOverLock, action.SoftLockDiagnostic.CommitMode);
+        Assert.True(action.SoftLockDiagnostic.ProjectionIsComplete);
+        Assert.Equal(2, action.SoftLockDiagnostic.Rejections.Count);
+        Assert.All(action.SoftLockDiagnostic.Rejections,
+            rejection => Assert.Equal(EnemyCandidateRejectionReason.IncompleteProjection, rejection.Reason));
         Assert.Same(action, state.PreparedAction);
         Assert.True(context.AcceptedProjection!.IsComplete);
     }
@@ -395,12 +440,12 @@ public sealed class ActionPlannerTests
     }
 
     /// <summary>
-    /// 验证 Compose 数量约束同时过滤正常 Tag 命中与无 Tag 命中时的随机兜底。
+    /// 验证 Compose 数量只影响优先匹配，无匹配时随机兜底可以越过偏好。
     /// </summary>
     [Theory]
     [InlineData(EnemyCardTag.Attack)]
     [InlineData(EnemyCardTag.Defense)]
-    public void ComposeConstraintAppliesToMatchedAndFallbackCandidates(EnemyCardTag requiredTag)
+    public void ComposeConstraintIsAPreferenceAndFallbackCanIgnoreIt(EnemyCardTag requiredTag)
     {
         BaseEnemyCard composeAttack = CreateComposeCard("CONSTRAINT_COMPOSE", CardType.Attack);
         BaseEnemyCard ordinaryAttack = CreateCard("CONSTRAINT_ORDINARY", EnemyCardTag.Attack);
@@ -422,14 +467,15 @@ public sealed class ActionPlannerTests
             state,
             new EnemyPlanningContext(new RecordingRandomSource([0, 0])));
 
-        Assert.Equal(ordinaryAttack.CardId, Assert.Single(action.MetricCards).CardId);
+        Assert.Equal(requiredTag == EnemyCardTag.Attack ? ordinaryAttack.CardId : composeAttack.CardId,
+            Assert.Single(action.MetricCards).CardId);
     }
 
     /// <summary>
-    /// 验证 DefinitionId 谓词在 Tag 匹配失败后的随机兜底中仍然是硬资格条件。
+    /// 无对应类型时，从整个抽牌堆随机选牌，不受定义集合偏好限制。
     /// </summary>
     [Fact]
-    public void AllowedDefinitionIdsRemainMandatoryForRandomFallback()
+    public void MissingPreferredTypeFallsBackAcrossDefinitionIds()
     {
         BaseEnemyCard disallowed = CreateCard("ALLOWED_DISALLOWED", EnemyCardTag.Attack);
         BaseEnemyCard allowed = CreateCard("ALLOWED_ONLY", EnemyCardTag.Attack);
@@ -446,7 +492,7 @@ public sealed class ActionPlannerTests
             state,
             new EnemyPlanningContext(new RecordingRandomSource([0, 0])));
 
-        Assert.Equal(allowed.CardId, Assert.Single(action.MetricCards).CardId);
+        Assert.Equal(disallowed.CardId, Assert.Single(action.MetricCards).CardId);
     }
 
     /// <summary>
@@ -551,9 +597,9 @@ public sealed class ActionPlannerTests
             action.MetricCards.Select(card => card.CardId));
     }
 
-    /// <summary>全部显式槽位已填满但 Compose request 仍有未绑定单位时，候选仍然不完整。</summary>
+    /// <summary>抽牌与执行资格分离：素材不足的作词失败不会取消其他牌。</summary>
     [Fact]
-    public void ComposeCandidateIsIncompleteWhenExpandedRequirementUnitsRemain()
+    public void MaterialShortfallSkipsComposeButOtherDrawnCardsStillPlay()
     {
         BaseEnemyCard source = CreateDefinedCard(
             "PENDING_SOURCE",
@@ -570,13 +616,16 @@ public sealed class ActionPlannerTests
             EnemyCandidateConstraints.Unrestricted);
         EnemyCardCombatState state = CreateState("PENDING_MATERIAL_UNIT", [source, oneMaterial]);
 
-        Assert.Throws<EnemyCandidatePlanningException>(() => new EnemyActionMetricPlanner(CreateRules(recipe), new())
-            .Prepare(state, new EnemyPlanningContext(new RecordingRandomSource(Enumerable.Repeat(0, 8)))));
+        PreparedEnemyCardAction action = new EnemyActionMetricPlanner(CreateRules(recipe), new())
+            .Prepare(state, new EnemyPlanningContext(new RecordingRandomSource(Enumerable.Repeat(0, 8))));
+        Assert.Equal(2, action.MetricCards.Count);
+        Assert.Empty(action.Sources[0].Units);
+        Assert.Single(action.Sources[1].Units);
     }
 
-    /// <summary>没有此前 Compose request 的素材槽必须直接判为结构不完整。</summary>
+    /// <summary>没有对应作词请求时，素材槽仍能抽取普通牌。</summary>
     [Fact]
-    public void ComposeMaterialSlotWithoutPendingRequestIsIncomplete()
+    public void MaterialSlotWithoutPendingRequestDrawsAnOrdinaryCard()
     {
         EnemyActionRecipe recipe = new(
             EnemyActionMetric.Compose,
@@ -586,8 +635,10 @@ public sealed class ActionPlannerTests
             "MATERIAL_WITHOUT_SOURCE",
             [CreateCard("MATERIAL_WITHOUT_SOURCE", EnemyCardTag.Attack)]);
 
-        Assert.Throws<EnemyCandidatePlanningException>(() => new EnemyActionMetricPlanner(CreateRules(recipe), new())
-            .Prepare(state, new EnemyPlanningContext(new RecordingRandomSource(Enumerable.Repeat(0, 8)))));
+        PreparedEnemyCardAction action = new EnemyActionMetricPlanner(CreateRules(recipe), new())
+            .Prepare(state, new EnemyPlanningContext(new RecordingRandomSource(Enumerable.Repeat(0, 8))));
+        Assert.Single(action.MetricCards);
+        Assert.Single(Assert.Single(action.Sources).Units);
     }
 
     /// <summary>即时攻击 Compose 来源上限读取 CardModel.Type，而不是可故意不一致的软 Attack Tag。</summary>
@@ -633,6 +684,31 @@ public sealed class ActionPlannerTests
     /// </summary>
     /// <param name="rules">提供配方全集的规则对象。</param>
     /// <returns>按配方遍历顺序创建的实例集合。</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NoDrawOrDiscardStillPlaysRetainedPrefixButAnEntirelyEmptyDeckFaults(bool hasRetained)
+    {
+        string suffix = $"EMPTY_WITH_RETAINED_{hasRetained}".ToUpperInvariant();
+        BaseEnemyCard only = CreateEffectAttackCard(suffix, 9m);
+        EnemyCardCombatState state = CreateState(suffix, [only]);
+        state.MoveCard(state.DrawPile[0].InstanceKey, hasRetained ? EnemyCardZone.Retained : EnemyCardZone.Exhaust);
+        EnemyActionRecipe recipe = new(EnemyActionMetric.Attack, new EnemyCardTag?[] { EnemyCardTag.Attack, null });
+        EnemyActionMetricPlanner planner = new(CreateRules(recipe), new());
+        EnemyPlanningContext context = new(new RecordingRandomSource(Enumerable.Repeat(0, 8)));
+        if (!hasRetained)
+        {
+            Assert.Throws<EnemyCandidatePlanningException>(() => planner.Prepare(state, context));
+            Assert.Empty(state.CurrentCards);
+            Assert.Null(state.PreparedAction);
+            return;
+        }
+        PreparedEnemyCardAction action = planner.Prepare(state, context);
+        Assert.Empty(action.MetricCards);
+        Assert.Single(action.RetainedPrefix);
+        Assert.Equal(9m, EnemyActionDamageRange.Measure(action, context.AcceptedProjection!, false));
+    }
+
     private static IReadOnlyList<BaseEnemyCard> CreateCardsForRecipes(CardIntentTestRules rules) =>
         rules.Recipes.Values
             .SelectMany(recipe => recipe.Slots)

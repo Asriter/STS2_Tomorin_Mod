@@ -358,7 +358,7 @@ public sealed record PreparedEnemyCardActionSyncState
 public sealed record EnemyCardRuntimeSyncState
 {
     /// <summary>获取当前且唯一接受的协议结构版本。</summary>
-    public const int CurrentSchemaVersion = 3;
+    public const int CurrentSchemaVersion = 4;
 
     /// <summary>获取或初始化协议结构版本。</summary>
     public int SchemaVersion { get; init; } = CurrentSchemaVersion;
@@ -419,6 +419,9 @@ public sealed record EnemyCardRuntimeSyncState
 
     /// <summary>获取或初始化已成功应用的阶段迁移修订号。</summary>
     public long PhaseRevision { get; init; }
+
+    /// <summary>获取或初始化已完成的敌人行动数，重连不得重新开始开场意图。</summary>
+    public int CompletedActionCount { get; init; }
 
     /// <summary>获取或初始化候选循环唯一选择的准备收藏品。</summary>
     public EnemyCollectionRuntimeState? FrozenPreparationCollection { get; init; }
@@ -504,6 +507,7 @@ public static class EnemyCardRuntimeSynchronizer
             ActivePhase = state.ActivePhase,
             PendingPhase = state.PendingPhase,
             PhaseRevision = state.PhaseRevision,
+            CompletedActionCount = state.CompletedActionCount,
             FrozenPreparationCollection = state.FrozenPreparationCollection is null
                 ? null
                 : CaptureCollection(state.FrozenPreparationCollection),
@@ -698,7 +702,8 @@ public static class EnemyCardRuntimeSynchronizer
                 frozenPreparationDelta,
                 syncState.ActivePhase,
                 syncState.PendingPhase,
-                syncState.PhaseRevision);
+                syncState.PhaseRevision,
+                syncState.CompletedActionCount);
             restoredState = temporary;
             restoredCursor = cursor;
             return true;
@@ -921,7 +926,8 @@ public static class EnemyCardRuntimeSynchronizer
         }
 
         if (syncState.NextGeneratedCardSequence < 0 || syncState.NextCollectionSequence < 0 ||
-            syncState.PhaseRevision < 0 || syncState.CompletedEffectiveCardCount < 0)
+            syncState.PhaseRevision < 0 || syncState.CompletedEffectiveCardCount < 0 ||
+            syncState.CompletedActionCount < 0)
         {
             throw new InvalidOperationException("重连 DTO 的实例序号、阶段修订与有效牌计数不能为负数。");
         }

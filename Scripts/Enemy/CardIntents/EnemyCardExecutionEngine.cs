@@ -303,7 +303,10 @@ public sealed class EnemyCardExecutionEngine
 
             case PreparedComposeResultStep compose:
                 await ExecuteComposeStepAsync(state, compose, context, session);
-                await _abilityHooks.AfterComposeAsync(context);
+                if (compose.Timing != EnemyCardTokenTiming.GeneratedToDiscard)
+                {
+                    await _abilityHooks.AfterComposeAsync(context);
+                }
                 break;
 
             case PreparedImmediateCardStep immediate:
@@ -382,9 +385,7 @@ public sealed class EnemyCardExecutionEngine
         BaseEnemyCard generated = EnemyCardDeckRegistry.CanResolveCardId(state.DeckId, compose.ResultCardId)
             ? EnemyCardDeckRegistry.ResolveDefinition(state.DeckId, compose.ResultCardId)
             : Test.CardIntentTestCardCatalog.CreateCard(compose.ResultCardId);
-        EnemyCardZone destination = compose.Timing == EnemyCardTokenTiming.Immediate
-            ? EnemyCardZone.Current
-            : EnemyCardZone.Retained;
+        EnemyCardZone destination = compose.Timing.Destination();
         state.AddGeneratedCard(generated, destination);
         if (generated.InstanceKey != compose.ResultInstanceKey)
         {

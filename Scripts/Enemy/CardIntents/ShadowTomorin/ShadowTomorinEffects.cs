@@ -37,12 +37,6 @@ public static class ShadowTomorinEffects
             dexterityPerItem,
             heartWallPerItem);
 
-    public static IEnemyCardPlayCondition RequireNonComposeSource(string programId) =>
-        new ShadowHasNonComposeSourceCondition(programId);
-
-    public static IEnemyCardEffectNode ConsumeNonComposeSource(string programId) =>
-        new ShadowConsumeNonComposeSourceEffect(programId);
-
     public static IEnemyCardEffectNode ActivateUnwantedSixth(string programId, decimal stacks = 1m) =>
         new ShadowActivateUnwantedSixthEffect(programId, stacks);
 
@@ -137,7 +131,9 @@ public sealed class ShadowConsumeHeartWallGainStrengthEffect : IEnemyCardEffectN
     }
 }
 
-public sealed class ShadowConsumeAvailableCollectionsEffect : IEnemyCardEffectNode
+public sealed class ShadowConsumeAvailableCollectionsEffect :
+    IEnemyCardEffectNode,
+    IEnemyPreparedPlanningEffect
 {
     public ShadowConsumeAvailableCollectionsEffect(
         string programId,
@@ -161,6 +157,20 @@ public sealed class ShadowConsumeAvailableCollectionsEffect : IEnemyCardEffectNo
     public int MaximumCount { get; }
     public decimal DexterityPerItem { get; }
     public decimal HeartWallPerItem { get; }
+
+    public void ApplyToPlanningState(EnemyPreparedPlanningState state, BaseEnemyCard source)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(source);
+        string[] selected = state.CollectionInventory.Available
+            .Take(MaximumCount)
+            .Select(item => item.CollectionInstanceId)
+            .ToArray();
+        foreach (string instanceId in selected)
+        {
+            state.CollectionInventory.Consume(instanceId);
+        }
+    }
 
     public void Simulate(EnemyCardSimulationContext context)
     {
@@ -189,50 +199,6 @@ public sealed class ShadowConsumeAvailableCollectionsEffect : IEnemyCardEffectNo
         await context.ApplyEnemyPowerAsync<DexterityPower>(count * DexterityPerItem);
         await context.ApplyEnemyPowerAsync<AtFieldPower>(count * HeartWallPerItem);
     }
-}
-
-public sealed class ShadowHasNonComposeSourceCondition : IEnemyCardPlayCondition
-{
-    public ShadowHasNonComposeSourceCondition(string programId)
-    {
-        ProgramId = !string.IsNullOrWhiteSpace(programId)
-            ? programId
-            : throw new ArgumentException("非 Compose 来源条件标识不能为空。", nameof(programId));
-    }
-
-    public string ProgramId { get; }
-    public bool CanPlan(EnemyPreparedPlanningState state, BaseEnemyCard card) =>
-        state.CurrentCards.Any(candidate =>
-            candidate.InstanceKey != card.InstanceKey &&
-            !candidate.Definition.Tags.HasFlag(EnemyCardTag.Compose) &&
-            candidate.Definition.MaterialRequests.All(request =>
-                request.PaymentKind != EnemyMaterialPaymentKind.Compose));
-    public bool CanSimulate(EnemyCardSimulationContext context) => context.HasNonComposeSource();
-    public bool CanExecute(EnemyCardExecutionContext context) => context.HasNonComposeSource();
-}
-
-public sealed class ShadowConsumeNonComposeSourceEffect : IEnemyCardEffectNode
-{
-    public ShadowConsumeNonComposeSourceEffect(string programId)
-    {
-        ProgramId = !string.IsNullOrWhiteSpace(programId)
-            ? programId
-            : throw new ArgumentException("非 Compose 来源消费标识不能为空。", nameof(programId));
-    }
-
-    public string ProgramId { get; }
-    public void Simulate(EnemyCardSimulationContext context)
-    {
-        if (!context.TryConsumeFirstNonComposeSource())
-        {
-            context.MarkIncomplete("冻结行动缺少可消费的非 Compose 来源牌。");
-        }
-    }
-
-    public Task ExecuteAsync(EnemyCardExecutionContext context) =>
-        context.TryConsumeFirstNonComposeSource()
-            ? Task.CompletedTask
-            : Task.FromException(new InvalidOperationException("冻结行动缺少可消费的非 Compose 来源牌。"));
 }
 
 public sealed class ShadowActivateUnwantedSixthEffect : IEnemyCardEffectNode

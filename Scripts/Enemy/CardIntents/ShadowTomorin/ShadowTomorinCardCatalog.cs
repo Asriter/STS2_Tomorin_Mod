@@ -53,6 +53,17 @@ public static class ShadowTomorinCardCatalog
             new EnemyCardScoreProfile(buffPowerStacks: 1m, abilityHint: 1.5m),
             effects: [SelfPower<NameOfTearPower>("NAME_OF_TEAR:POWER", 1m)],
             lifecycle: EnemyCardLifecycle.Exhaust));
+        Add("ONCE_HOME", Define(
+            "ONCE_HOME",
+            ModelDb.Card<OnceHome>(),
+            EnemyCardTag.Ability | EnemyCardTag.CollectionGenerator,
+            new EnemyCardScoreProfile(buffPowerStacks: 1m, normalCollection: 1m, abilityHint: 2m),
+            effects:
+            [
+                SelfPower<OnceHomePower>("ONCE_HOME:POWER", 1m),
+                FixedCollection("ONCE_HOME:BROKEN_NOTE", ShadowTomorinCollectionCatalog.BrokenNoteId)
+            ],
+            lifecycle: EnemyCardLifecycle.Exhaust));
         Add("BUILD_AT_FIELD", Define(
             "BUILD_AT_FIELD",
             ModelDb.Card<BuildAtField>(),
@@ -98,13 +109,14 @@ public static class ShadowTomorinCardCatalog
         Add("CANNOT_BEING_HUMAN", Define(
             "CANNOT_BEING_HUMAN",
             ModelDb.Card<CannotBeingHuman>(),
-            EnemyCardTag.Gain,
-            new EnemyCardScoreProfile(dexterity: 1m, atField: 4m),
+            EnemyCardTag.Defense | EnemyCardTag.Gain,
+            new EnemyCardScoreProfile(dexterity: 1m, atField: 10m),
             effects:
             [
                 SelfPower<DexterityPower>("CANNOT_BEING_HUMAN:DEXTERITY", 1m),
-                SelfPower<AtFieldPower>("CANNOT_BEING_HUMAN:HEART_WALL", 4m)
-            ]));
+                SelfPower<AtFieldPower>("CANNOT_BEING_HUMAN:HEART_WALL", 10m)
+            ],
+            descriptionOverride: "loc:cards:STS2_TOMORIN_MOD-CANNOT_BEING_HUMAN.enemyDescription"));
         Add("WOODLOUSE", Define(
             "WOODLOUSE",
             ModelDb.Card<Woodlouse>(),
@@ -114,6 +126,18 @@ public static class ShadowTomorinCardCatalog
             [
                 Block("WOODLOUSE:BLOCK", 8m),
                 FixedCollection("WOODLOUSE:BROKEN_NOTE", ShadowTomorinCollectionCatalog.BrokenNoteId)
+            ]));
+        Add("HAHA", Define(
+            "HAHA",
+            ModelDb.Card<HaHa>(),
+            EnemyCardTag.Attack | EnemyCardTag.CollectionGenerator,
+            new EnemyCardScoreProfile(attack: 9m, normalCollection: 1m),
+            effects:
+            [
+                Attack("HAHA:ATTACK", 9m),
+                ShadowTomorinEffects.GenerateFrozenCollections(
+                    "SHADOW:HAHA:COLLECTION",
+                    ShadowTomorinCollectionCatalog.WeightedDefinitions)
             ]));
         Add("UNWANTED_SIXTH", Define(
             "UNWANTED_SIXTH",
@@ -139,13 +163,12 @@ public static class ShadowTomorinCardCatalog
             ModelDb.Card<ThisNoNeed>(),
             EnemyCardTag.Attack | EnemyCardTag.Defense,
             new EnemyCardScoreProfile(attack: 5m, block: 5m),
+            materials: [EnemyMaterialRequest.NonComposeAny(1)],
             effects:
             [
-                ShadowTomorinEffects.ConsumeNonComposeSource("SHADOW:THIS_NO_NEED:CONSUME_SOURCE"),
                 Attack("THIS_NO_NEED:ATTACK", 5m),
                 Block("THIS_NO_NEED:BLOCK", 5m)
             ],
-            playCondition: ShadowTomorinEffects.RequireNonComposeSource("SHADOW:THIS_NO_NEED:REQUIRE_SOURCE"),
             effectClasses: EnemyCardEffectClass.Control));
         Add("HOPE_ON_THE_VOICE", Define(
             "HOPE_ON_THE_VOICE",
@@ -164,14 +187,15 @@ public static class ShadowTomorinCardCatalog
             "HITOSHIZUKU",
             ModelDb.Card<Hitoshizuku>(),
             EnemyCardTag.Attack | EnemyCardTag.Compose,
-            new EnemyCardScoreProfile(attack: 6m),
+            new EnemyCardScoreProfile(attack: 14m),
             CardType.Attack,
             1,
             "HITOSHIZUKU_TOKEN",
             EnemyCardTokenTiming.Immediate,
-            effects: [Attack("HITOSHIZUKU:ATTACK", 6m)],
+            effects: [Attack("HITOSHIZUKU:ATTACK", 14m)],
             customExecutionTiming: EnemyCardCustomExecutionTiming.BeforeBaseEffects,
-            effectClasses: EnemyCardEffectClass.ImmediateAttackProducer));
+            effectClasses: EnemyCardEffectClass.ImmediateAttackProducer,
+            descriptionOverride: "loc:cards:STS2_TOMORIN_MOD-HITOSHIZUKU.enemyDescription"));
         Add("WANT_BE_YOUR_GOD", DefineCompose(
             "WANT_BE_YOUR_GOD",
             ModelDb.Card<WantBeYourGod>(),
@@ -203,18 +227,19 @@ public static class ShadowTomorinCardCatalog
             "MAYOIUTA",
             ModelDb.Card<Mayoiuta>(),
             EnemyCardTag.Attack | EnemyCardTag.Compose,
-            new EnemyCardScoreProfile(attack: 6m, vulnerable: 2m),
+            new EnemyCardScoreProfile(attack: 18m, vulnerable: 2m),
             CardType.Attack,
             1,
             "MAYOIUTA_TOKEN",
             EnemyCardTokenTiming.Immediate,
             effects:
             [
-                Attack("MAYOIUTA:ATTACK", 6m),
+                Attack("MAYOIUTA:ATTACK", 18m),
                 AllPlayersPower<VulnerablePower>("MAYOIUTA:VULNERABLE", 2m)
             ],
             customExecutionTiming: EnemyCardCustomExecutionTiming.BeforeBaseEffects,
-            effectClasses: EnemyCardEffectClass.ImmediateAttackProducer));
+            effectClasses: EnemyCardEffectClass.ImmediateAttackProducer,
+            descriptionOverride: "loc:cards:STS2_TOMORIN_MOD-MAYOIUTA.enemyDescription"));
         Add("SENZAIHYOUMEI", DefineCompose(
             "SENZAIHYOUMEI",
             ModelDb.Card<Senzaihyoumei>(),
@@ -331,6 +356,8 @@ public static class ShadowTomorinCardCatalog
             new EnemyCardScoreProfile(attack: 50m),
             effects: [Attack("PRIDE_MAN_SAKI:ATTACK", 5m, 10)],
             lifecycle: EnemyCardLifecycle.Exhaust,
+            tokenTiming: EnemyCardTokenTiming.GeneratedToDiscard,
+            composeResultCardId: CardId("NAMELESS_PAPER"),
             carryAcrossPhase: true));
 
         DefinitionsById = definitions.Values.ToDictionary(definition => definition.CardId);
@@ -338,17 +365,19 @@ public static class ShadowTomorinCardCatalog
         {
             [EnemyCardPhase.Phase1] = Copies(
                 ("SORROWFUL_RAIN", 1), ("ADAYUME", 1), ("HEART_BEAT", 1),
-                ("DUCK_AND_COVER", 1), ("NAME_OF_TEAR", 1), ("BUILD_AT_FIELD", 2),
-                ("DEFEND", 2), ("STRIKE", 2), ("TOMORIN_PUNCH", 1)),
+                ("DUCK_AND_COVER", 1), ("NAME_OF_TEAR", 1), ("ONCE_HOME", 1),
+                ("BUILD_AT_FIELD", 2),
+                ("WOODLOUSE", 2), ("HAHA", 2), ("TOMORIN_PUNCH", 1)),
             [EnemyCardPhase.Phase2] = Copies(
-                ("AT_FIELD", 2), ("CANNOT_BEING_HUMAN", 1), ("WOODLOUSE", 1),
-                ("UNWANTED_SIXTH", 1), ("POETRY_OR_LYRICS", 1), ("THIS_NO_NEED", 1),
-                ("HOPE_ON_THE_VOICE", 1), ("HITOSHIZUKU", 1), ("WANT_BE_YOUR_GOD", 1),
-                ("TOMORIN_PUNCH", 1)),
+                ("AT_FIELD", 1), ("CANNOT_BEING_HUMAN", 3), ("HAHA", 4),
+                ("POETRY_OR_LYRICS", 1), ("THIS_NO_NEED", 1), ("HITOSHIZUKU", 4),
+                ("WANT_BE_YOUR_GOD", 2), ("TOMORIN_PUNCH", 4)),
             [EnemyCardPhase.Phase3] = Copies(
-                ("NAMELESS_PAPER", 2), ("MAYOIUTA", 1), ("HITOSHIZUKU", 1),
-                ("SENZAIHYOUMEI", 1), ("SING_FULL_POWER", 1), ("WHY_PLAY_HARUHIKAGE", 1),
-                ("TOMORIN_PUNCH", 1), ("WANT_TO_BEING_HUMAN", 1))
+                ("NAMELESS_PAPER", 2), ("MAYOIUTA", 4), ("HITOSHIZUKU", 4),
+                ("SENZAIHYOUMEI", 1), ("WANT_BE_YOUR_GOD", 3),
+                ("SING_FULL_POWER", 1), ("WHY_PLAY_HARUHIKAGE", 5),
+                ("TOMORIN_PUNCH", 4), ("HAHA", 3),
+                ("CANNOT_BEING_HUMAN", 1), ("AT_FIELD", 2))
         };
         Carries = Array.AsReadOnly(definitions.Values.Where(definition => definition.CarryAcrossPhase).ToArray());
         return;
@@ -414,7 +443,8 @@ public static class ShadowTomorinCardCatalog
         EnemyCardCustomExecutionTiming customExecutionTiming = EnemyCardCustomExecutionTiming.AfterBaseEffects,
         EnemyCardFailureDisposition failureDisposition = EnemyCardFailureDisposition.Discard,
         bool carryAcrossPhase = false,
-        EnemyCardEffectClass effectClasses = EnemyCardEffectClass.None) =>
+        EnemyCardEffectClass effectClasses = EnemyCardEffectClass.None,
+        string descriptionOverride = "") =>
         Define(
             suffix,
             model,
@@ -428,7 +458,8 @@ public static class ShadowTomorinCardCatalog
             composeResultCardId: CardId(resultSuffix),
             customExecutionTiming: customExecutionTiming,
             carryAcrossPhase: carryAcrossPhase,
-            effectClasses: effectClasses);
+            effectClasses: effectClasses,
+            descriptionOverride: descriptionOverride);
 
     private static EnemyCardDefinition Define(
         string suffix,
@@ -444,7 +475,8 @@ public static class ShadowTomorinCardCatalog
         EnemyCardCustomExecutionTiming customExecutionTiming = EnemyCardCustomExecutionTiming.AfterBaseEffects,
         IEnemyCardPlayCondition? playCondition = null,
         bool carryAcrossPhase = false,
-        EnemyCardEffectClass effectClasses = EnemyCardEffectClass.None) =>
+        EnemyCardEffectClass effectClasses = EnemyCardEffectClass.None,
+        string descriptionOverride = "") =>
         new(
             CardId(suffix),
             model,
@@ -458,6 +490,7 @@ public static class ShadowTomorinCardCatalog
             effects: effects,
             customExecutionTiming: customExecutionTiming,
             playCondition: playCondition,
+            descriptionOverride: descriptionOverride,
             carryAcrossPhase: carryAcrossPhase,
             effectClasses: effectClasses);
 

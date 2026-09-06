@@ -290,7 +290,7 @@ public sealed class EnemyActionProjectionService
                         simulation,
                         contentDirectory);
 
-                    if (!simulation.IsStepLimitReached)
+                    if (!simulation.IsStepLimitReached && compose.Timing != EnemyCardTokenTiming.GeneratedToDiscard)
                     {
                         simulation.NotifyAfterCompose();
                     }

@@ -68,7 +68,9 @@ public sealed class BurningStageDevice : GiraffeStageDeviceRelic
             return;
         }
 
-        result.ResultCard.BaseReplayCount++;
+        //只有生成的卡不是作词卡，才需要添加重放
+        if (result.ResultCard is not BaseCardModel baseCard || !baseCard.IsCompose)
+            result.ResultCard.BaseReplayCount++;
         // if (result.ReusedExistingCard)
         // {
         //     result.ResultCard.BaseReplayCount++;

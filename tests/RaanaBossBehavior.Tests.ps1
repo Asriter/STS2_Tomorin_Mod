@@ -84,11 +84,12 @@ Assert-Contains $risingMoodPowerPath "PowerCmd\.Apply<StrengthPower>\([^;]*,\s*1
 Assert-Contains $raanaPath "class\s+Raana\s*:\s*CustomMonsterModel" "Raana must extend CustomMonsterModel."
 Assert-Contains $raanaPath "AfterAddedToRoom\s*\(" "Raana must initialize route powers after entering the room."
 Assert-Contains $raanaPath "PowerCmd\.Apply<RaanaInterestPower>" "Raana must apply RaanaInterestPower at combat start."
-Assert-Contains $raanaPath "HasRelic<EmptyParfait>[\s\S]*HasRelic<MatchaParfait>" "Raana route priority must check EmptyParfait before MatchaParfait."
-Assert-Contains $raanaPath "MatchaParfait[\s\S]*CreatureCmd\.GainBlock\([^;]*,\s*WeakenedEntryBlock" "MatchaParfait route must gain weakened-entry block."
-Assert-Contains $raanaPath "MatchaParfait[\s\S]*SetMoveImmediate\(_sleepState" "MatchaParfait route must start with Sleep."
-Assert-Contains $raanaPath "EmptyParfait[\s\S]*PowerCmd\.Apply<RaanaRisingMoodPower>" "EmptyParfait route must apply Rising Mood."
-Assert-Contains $raanaPath "ApplyDefaultEmpoweredRoute[\s\S]*PowerCmd\.Apply<RaanaRisingMoodPower>" "No-relic route must apply Rising Mood."
+# MatchaParfait takes priority when the party has both relics. Scope each
+# branch and route helper so an unrelated later method cannot satisfy it.
+Assert-Contains $raanaPath "if\s*\(CombatState\.Players\.Any\(HasRelic<MatchaParfait>\)\)\s*\{\s*await ApplyEmpoweredRoute\(context\);\s*return;\s*\}\s*if\s*\(CombatState\.Players\.Any\(HasRelic<EmptyParfait>\)\)\s*\{\s*await ApplyWeakenedRoute\(context\);\s*return;\s*\}\s*await ApplyDefaultEmpoweredRoute\(context\);" "Raana must prioritize MatchaParfait's empowered route, then EmptyParfait's weakened route, and otherwise use the default empowered route."
+Assert-Contains $raanaPath "private async Task ApplyEmpoweredRoute\(PlayerChoiceContext context\)\s*\{[^}]*await PowerCmd\.Apply<RaanaRisingMoodPower>[^}]*SetMoveImmediate\(_s1State" "MatchaParfait route must apply Rising Mood and start with S1."
+Assert-Contains $raanaPath "private async Task ApplyWeakenedRoute\(PlayerChoiceContext context\)\s*\{[^}]*await PowerCmd\.Apply<RaanaSleepBlockPower>[^}]*SetMoveImmediate\(_sleepState" "EmptyParfait route must apply sleep block and start with Sleep."
+Assert-Contains $raanaPath "private async Task ApplyDefaultEmpoweredRoute\(PlayerChoiceContext context\)\s*\{[^}]*await PowerCmd\.Apply<RaanaRisingMoodPower>[^}]*SetMoveImmediate\(_s1State" "No-relic route must apply Rising Mood and start with S1."
 Assert-Contains $raanaPath "new\s+MoveState\(""RAANA_SLEEP""" "Raana must define a Sleep MoveState."
 Assert-Contains $raanaPath "new\s+MoveState\(""RAANA_S1_ATTACK""" "Raana must define S1 as a MoveState."
 Assert-Contains $raanaPath "new\s+MoveState\(""RAANA_S2_MULTI_BLOCK""" "Raana must define S2 as a MoveState."

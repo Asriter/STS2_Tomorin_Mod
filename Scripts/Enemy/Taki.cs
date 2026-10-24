@@ -228,6 +228,7 @@ public class Taki : CustomMonsterModel
 
     private async Task InitState(IReadOnlyList<Creature> targets)
     {
+        await CreatureCmd.TriggerAnim(Creature, "Cast", 0.25f);
         await PowerCmd.Apply<VulnerablePower>(new ThrowingPlayerChoiceContext(),base.Creature, 2, base.Creature, null);
         //说话
         TalkCmd.Play(_wait, base.Creature, _takiColor);
@@ -235,6 +236,7 @@ public class Taki : CustomMonsterModel
 
     private async Task ChangePhaseOneState(IReadOnlyList<Creature> targets)
     {
+        await CreatureCmd.TriggerAnim(Creature, "Cast", 0.25f);
         List<Task> list = new List<Task>();
         foreach (Creature target in targets)
         {
@@ -248,7 +250,7 @@ public class Taki : CustomMonsterModel
 
     private async Task PhaseOneFirstState(IReadOnlyList<Creature> targets)
     {
-        await DamageCmd.Attack(PhaseOneStateAtk).FromMonster(this) //.WithAttackerAnim("Attack", 0.3f)
+        await DamageCmd.Attack(PhaseOneStateAtk).FromMonster(this).WithAttackerAnim("Attack", 0.3f)
             // .WithAttackerFx(null, "event:/sfx/enemy/enemy_attacks/waterfall_giant/waterfall_giant_attack_stomp")
             .WithHitFx("vfx/vfx_attack_blunt")
             .Execute(null);
@@ -260,7 +262,7 @@ public class Taki : CustomMonsterModel
     private async Task PhaseOneSecondState(IReadOnlyList<Creature> targets)
     {
         await DamageCmd.Attack(PhaseOneNormalAtk).WithHitCount(PhaseOneNormalAtkCount)
-            .FromMonster(this) //.WithAttackerAnim("Attack", 0.3f)
+            .FromMonster(this).WithAttackerAnim("Attack", 0.3f)
             .WithHitFx("vfx/vfx_attack_blunt")
             .Execute(null);
     }
@@ -268,13 +270,14 @@ public class Taki : CustomMonsterModel
     private async Task PhaseOneThirdState(IReadOnlyList<Creature> targets)
     {
         await DamageCmd.Attack(PhaseOneBigAtk).WithHitCount(PhaseOneBigAtkCount)
-            .FromMonster(this) //.WithAttackerAnim("Attack", 0.3f)
+            .FromMonster(this).WithAttackerAnim("Attack", 0.3f)
             .WithHitFx("vfx/vfx_attack_blunt")
             .Execute(null);
     }
 
     private async Task ChangePhaseTwoState(IReadOnlyList<Creature> targets)
     {
+        await CreatureCmd.TriggerAnim(Creature, "Cast", 0.25f);
         _currentPhase = Phase.Two;
 
         var power = await PowerCmd.Apply<EnemyMaxDamageReceivedPower>(new ThrowingPlayerChoiceContext(),base.Creature, PhaseTwoHp, base.Creature, null);
@@ -294,7 +297,7 @@ public class Taki : CustomMonsterModel
     private async Task PhaseTwoAttackState(IReadOnlyList<Creature> targets)
     {
         await DamageCmd.Attack(PhaseTwoCardAtk).WithHitCount(PhaseTwoCardAtkCount)
-            .FromMonster(this) //.WithAttackerAnim("Attack", 0.3f)
+            .FromMonster(this).WithAttackerAnim("Attack", 0.3f)
             .WithHitFx("vfx/vfx_attack_blunt")
             .Execute(null);
 
@@ -304,6 +307,7 @@ public class Taki : CustomMonsterModel
 
     private async Task PhaseTwoBuffState(IReadOnlyList<Creature> targets)
     {
+        await CreatureCmd.TriggerAnim(Creature, "Cast", 0.25f);
         await CreatureCmd.GainBlock(base.Creature, PhaseBlock, ValueProp.Move, null);
 
         //获得力量
@@ -312,6 +316,7 @@ public class Taki : CustomMonsterModel
 
     private async Task ChangePhaseThreeState(IReadOnlyList<Creature> targets)
     {
+        await CreatureCmd.TriggerAnim(Creature, "Cast", 0.25f);
         _currentPhase = Phase.Three;
 
         //上buff
@@ -331,7 +336,7 @@ public class Taki : CustomMonsterModel
     private async Task PhaseThreeState(IReadOnlyList<Creature> targets)
     {
         await DamageCmd.Attack(PhaseThreeAtk).WithHitCount(PhaseThreeAtkCount)
-            .FromMonster(this) //.WithAttackerAnim("Attack", 0.3f)
+            .FromMonster(this).WithAttackerAnim("Attack", 0.3f)
             .WithHitFx("vfx/vfx_attack_blunt")
             .Execute(null);
 

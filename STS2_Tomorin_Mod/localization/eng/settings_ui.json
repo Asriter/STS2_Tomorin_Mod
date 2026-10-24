@@ -1,4 +1,7 @@
 {
   "STS2_TOMORIN_MOD.mod_title": "Tomori Takamatsu Mod",
-  "STS2_TOMORIN_MOD-LOAD_MOD_BOSS.title": "Use mod bosses"
+  "STS2_TOMORIN_MOD-USE_MOD_BGM.title": "Use character playlist BGM",
+  "STS2_TOMORIN_MOD-USE_MOD_BGM.hover.desc": "Play character playlists for Tomorin on the map and outside mod boss battles. Advance to the next song when entering a new act. Disabling this does not affect mod boss music.",
+  "STS2_TOMORIN_MOD-LOAD_MOD_BOSS.title": "Use mod bosses",
+  "STS2_TOMORIN_MOD-RANDOM_LOAD_MOD_BOSS.title": "Mix vanilla and mod bosses (requires mod bosses)"
 }

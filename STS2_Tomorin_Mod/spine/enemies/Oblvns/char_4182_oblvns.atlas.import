@@ -1,0 +1,16 @@
+[remap]
+
+importer="spine.atlas"
+type="SpineAtlasResource"
+uid="uid://pqvbgbmlsxvk"
+path="res://.godot/imported/char_4182_oblvns.atlas-b1c52d44ed00f664e42e7df3d7183d84.spatlas"
+
+[deps]
+
+source_file="res://STS2_Tomorin_Mod/spine/enemies/Oblvns/char_4182_oblvns.atlas"
+dest_files=["res://.godot/imported/char_4182_oblvns.atlas-b1c52d44ed00f664e42e7df3d7183d84.spatlas"]
+
+[params]
+
+normal_map_prefix="n"
+specular_map_prefix="s"

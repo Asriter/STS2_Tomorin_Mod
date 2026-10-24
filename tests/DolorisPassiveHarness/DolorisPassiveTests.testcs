@@ -1,0 +1,253 @@
+using System.Reflection;
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Context;
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.Hooks;
+using MegaCrit.Sts2.Core.Localization;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Cards;
+using MegaCrit.Sts2.Core.Models.Characters;
+using MegaCrit.Sts2.Core.Models.Monsters;
+using MegaCrit.Sts2.Core.Models.Powers;
+using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Saves;
+using MegaCrit.Sts2.Core.TestSupport;
+using MegaCrit.Sts2.Core.ValueProps;
+using STS2_Tomorin_Mod.Powers;
+using Xunit;
+
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+
+public sealed class DolorisPassiveTests : IDisposable
+{
+    private readonly CombatState _combat = new();
+    private readonly ThrowingPlayerChoiceContext _context = new();
+    private readonly Creature _enemy;
+    private readonly Harmony _harmony = new("Tomorin.Tests.DolorisPassive");
+    private readonly ulong? _previousNetId = LocalContext.NetId;
+    private static readonly FieldInfo TurnStateField = typeof(CombatManager)
+        .GetField("_turnState", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    private readonly object? _previousTurnState = TurnStateField.GetValue(CombatManager.Instance);
+
+    public DolorisPassiveTests()
+    {
+        TestMode.IsOn = true;
+        // Player construction reads ascension from SaveManager; do not initialize native save I/O.
+        _harmony.Patch(AccessTools.PropertyGetter(typeof(SaveManager), nameof(SaveManager.Instance)),
+            prefix: new HarmonyMethod(typeof(DolorisPassiveTests), nameof(SkipSaveManager)));
+        // Suppress only the full-hand thought bubble, preserving the real draw rejection path.
+        _harmony.Patch(AccessTools.Method(typeof(ThinkCmd), nameof(ThinkCmd.Play),
+                [typeof(LocString), typeof(Creature), typeof(double)]),
+            prefix: new HarmonyMethod(typeof(DolorisPassiveTests), nameof(SkipThoughtBubble)));
+        LocalContext.NetId = 1;
+        ModelDb.ResetForTest();
+        ModelDb.Init([typeof(BigDummy), typeof(Ironclad), typeof(StrikeIronclad),
+            typeof(DolorisPassivePower), typeof(IntangiblePower), typeof(NoDrawPower)]);
+        object turnState = Activator.CreateInstance(TurnStateField.FieldType, [_combat])!;
+        TurnStateField.FieldType.GetProperty("IsInProgress")!.SetValue(turnState, true);
+        TurnStateField.FieldType.GetProperty("IsStarting")!.SetValue(turnState, false);
+        TurnStateField.SetValue(CombatManager.Instance, turnState);
+        CombatManager.Instance.StateTracker.SetState(_combat);
+        var monster = ModelDb.Monster<BigDummy>().ToMutable();
+        _enemy = _combat.CreateCreature(monster, CombatSide.Enemy, null);
+        _combat.AddCreature(_enemy);
+        _enemy.SetMaxHpInternal(500);
+        _enemy.SetCurrentHpInternal(500);
+        monster.SetUpForCombat();
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4)]
+    [InlineData(5)]
+    public async Task EffectDrawWeakensImmediatelyRegardlessOfOpeningShortfall(int opening)
+    {
+        Player player = AddPlayer();
+        DolorisPassivePower power = await ApplyPassive();
+        await Draw(player, opening, true);
+        AssertReduction(power, player, 100);
+        await Draw(player, 1);
+        AssertReduction(power, player, 90);
+        Assert.Equal(1, power.DisplayAmount);
+        await CreatureCmd.Damage(_context, _enemy, 100m, ValueProp.Move, player.Creature, null, null);
+        Assert.Equal(490, _enemy.CurrentHp);
+    }
+
+    [Fact]
+    public async Task OpeningBonusCountsAfterFiveEvenWithInterleavedEffectDraw()
+    {
+        Player player = AddPlayer();
+        DolorisPassivePower power = await ApplyPassive();
+        await Draw(player, 2, true);
+        await Draw(player, 1);
+        await Draw(player, 3, true);
+        AssertReduction(power, player, 90);
+        await Draw(player, 2, true);
+        AssertReduction(power, player, 70);
+    }
+
+    [Fact]
+    public async Task MultiplayerExemptsEachOpeningAndSharesExtraDrawProgress()
+    {
+        Player first = AddPlayer();
+        Player second = AddPlayer();
+        DolorisPassivePower power = await ApplyPassive();
+        Assert.Equal(2m, power.DynamicVars["DrawCount"].BaseValue);
+        Assert.Equal(2, power.DisplayAmount);
+        await Draw(first, 5, true);
+        await Draw(second, 5, true);
+        AssertReduction(power, first, 100);
+        await Draw(first, 1);
+        AssertReduction(power, first, 100);
+        Assert.Equal(1, power.DisplayAmount);
+        await Draw(second, 1);
+        AssertReduction(power, second, 90);
+        Assert.Equal(2, power.DisplayAmount);
+    }
+
+    [Fact]
+    public async Task MultiplayerOpeningBonusDoesNotPayForAnotherPlayersShortfall()
+    {
+        Player first = AddPlayer();
+        Player second = AddPlayer();
+        DolorisPassivePower power = await ApplyPassive();
+        await Draw(first, 7, true);
+        await Draw(second, 3, true);
+        AssertReduction(power, first, 90);
+    }
+
+    [Fact]
+    public async Task EnemyTurnResetsDamageTooltipCounterAndOpeningAllowances()
+    {
+        Player player = AddPlayer();
+        DolorisPassivePower power = await ApplyPassive();
+        await Draw(player, 7, true);
+        AssertReduction(power, player, 80);
+        await power.BeforeSideTurnStart(_context, CombatSide.Player, [player.Creature], _combat);
+        AssertReduction(power, player, 80);
+        await power.BeforeSideTurnStart(_context, CombatSide.Enemy, [_enemy], _combat);
+        AssertReduction(power, player, 100);
+        Assert.Equal(1, power.DisplayAmount);
+        await Draw(player, 5, true);
+        AssertReduction(power, player, 100);
+        await Draw(player, 1);
+        AssertReduction(power, player, 90);
+    }
+
+    [Fact]
+    public async Task ReductionStopsAtZeroAndCounterShowsNoRemainingThreshold()
+    {
+        Player player = AddPlayer();
+        DolorisPassivePower power = await ApplyPassive();
+        await Draw(player, 10);
+        AssertReduction(power, player, 0);
+        Assert.Equal(0, power.DisplayAmount);
+        await Draw(player, 3);
+        AssertReduction(power, player, 0);
+        Assert.Equal(0, power.DisplayAmount);
+    }
+
+    [Fact]
+    public async Task GenerationAndPreventedDrawsDoNotWeakenPassive()
+    {
+        Player player = AddPlayer();
+        DolorisPassivePower power = await ApplyPassive();
+        CardModel generated = _combat.CreateCard<StrikeIronclad>(player);
+        await CardPileCmd.Add(generated, PileType.Hand);
+        AssertReduction(power, player, 100);
+        ModelDb.Power<NoDrawPower>().ToMutable().ApplyInternal(player.Creature, 1);
+        CardModel card = _combat.CreateCard<StrikeIronclad>(player);
+        player.PlayerCombatState!.DrawPile.AddInternal(card);
+        Assert.Empty(await CardPileCmd.Draw(_context, 1, player));
+        AssertReduction(power, player, 100);
+    }
+
+    [Fact]
+    public async Task FullHandDoesNotCountRequestedButUndrawnCards()
+    {
+        Player player = AddPlayer();
+        DolorisPassivePower power = await ApplyPassive();
+        for (int i = 0; i < CardPile.MaxCardsInHand; i++)
+            player.PlayerCombatState!.Hand.AddInternal(_combat.CreateCard<StrikeIronclad>(player));
+        player.PlayerCombatState!.DrawPile.AddInternal(_combat.CreateCard<StrikeIronclad>(player));
+        Assert.Empty(await CardPileCmd.Draw(_context, 1, player));
+        AssertReduction(power, player, 100);
+    }
+
+    [Fact]
+    public async Task IntangibleStillCapsDamageAfterPassiveIsFullyWeakened()
+    {
+        Player player = AddPlayer();
+        DolorisPassivePower power = await ApplyPassive();
+        await Draw(player, 10);
+        AssertReduction(power, player, 0);
+        ModelDb.Power<IntangiblePower>().ToMutable().ApplyInternal(_enemy, 1);
+        await CreatureCmd.Damage(_context, _enemy, 100m, ValueProp.Move, player.Creature, null, null);
+        Assert.Equal(499, _enemy.CurrentHp);
+        await PowerCmd.Remove<IntangiblePower>(_enemy);
+        await CreatureCmd.Damage(_context, _enemy, 100m, ValueProp.Move, player.Creature, null, null);
+        Assert.Equal(399, _enemy.CurrentHp);
+    }
+
+    private Player AddPlayer()
+    {
+        // Construct a real player without populating unrelated starting inventory/resources.
+        ConstructorInfo ctor = typeof(Player).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single();
+        var player = (Player)ctor.Invoke([ModelDb.Character<Ironclad>(), (ulong)(_combat.Players.Count + 1),
+            80, 80, 3, 0, 0, 0, new RelicGrabBag(), null, null, null, null, null, null]);
+        player.ResetCombatState();
+        _combat.AddPlayer(player);
+        return player;
+    }
+
+    private static bool SkipSaveManager(ref SaveManager? __result)
+    {
+        __result = null;
+        return false;
+    }
+
+    private static bool SkipThoughtBubble() => false;
+
+    private async Task<DolorisPassivePower> ApplyPassive()
+    {
+        var power = (DolorisPassivePower)ModelDb.Power<DolorisPassivePower>().ToMutable();
+        power.ApplyInternal(_enemy, 1);
+        await power.AfterApplied(null, null);
+        return power;
+    }
+
+    private async Task Draw(Player player, int count, bool fromHandDraw = false)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            CardModel card = _combat.CreateCard<StrikeIronclad>(player);
+            player.PlayerCombatState!.DrawPile.AddInternal(card);
+            Assert.Single(await CardPileCmd.Draw(_context, 1, player, fromHandDraw));
+            // Keep room in hand without shuffle/turn side effects.
+            await CardPileCmd.Add(card, PileType.Exhaust);
+        }
+    }
+
+    private void AssertReduction(DolorisPassivePower power, Player player, decimal percent)
+    {
+        Assert.Equal(percent, power.DynamicVars["DamegeReduce"].BaseValue);
+        Assert.Equal(100m - percent, Hook.ModifyDamage(player.RunState, _combat, _enemy,
+            player.Creature, 100m, ValueProp.Move, null, null, ModifyDamageHookType.All,
+            CardPreviewMode.Normal, out _));
+    }
+
+    public void Dispose()
+    {
+        _harmony.UnpatchAll(_harmony.Id);
+        TurnStateField.SetValue(CombatManager.Instance, _previousTurnState);
+        CombatManager.Instance.StateTracker.SetState(null!);
+        LocalContext.NetId = _previousNetId;
+        ModelDb.ResetForTest();
+        TestMode.IsOn = false;
+    }
+}

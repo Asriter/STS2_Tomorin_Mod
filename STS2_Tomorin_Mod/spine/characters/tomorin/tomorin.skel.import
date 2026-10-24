@@ -1,0 +1,14 @@
+[remap]
+
+importer="spine.skel"
+type="SpineSkeletonFileResource"
+uid="uid://b3t8282nccdxf"
+path="res://.godot/imported/tomorin.skel-1e26e38c541160a09fe93f919e0153d4.spskel"
+
+[deps]
+
+source_file="res://STS2_Tomorin_Mod/spine/characters/tomorin/tomorin.skel"
+dest_files=["res://.godot/imported/tomorin.skel-1e26e38c541160a09fe93f919e0153d4.spskel"]
+
+[params]
+

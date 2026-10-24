@@ -1,0 +1,139 @@
+using System.Reflection;
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Context;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.Hooks;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Powers;
+using MegaCrit.Sts2.Core.TestSupport;
+using MegaCrit.Sts2.Core.ValueProps;
+using STS2_Tomorin_Mod.Enemy;
+using STS2_Tomorin_Mod.Patch;
+using STS2_Tomorin_Mod.Powers;
+using Xunit;
+
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+
+public sealed class AnonDeathTests : IDisposable
+{
+    private readonly CombatState _combat = new();
+    private readonly Harmony _harmony = new("Tomorin.Tests.AnonDeath");
+    private readonly ulong? _previousNetId = LocalContext.NetId;
+    private static readonly FieldInfo TurnStateField = typeof(CombatManager)
+        .GetField("_turnState", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    private readonly object? _previousTurnState = TurnStateField.GetValue(CombatManager.Instance);
+    private Anon? _boss;
+
+    public AnonDeathTests()
+    {
+        TestMode.IsOn = true;
+        LocalContext.NetId = 1;
+        ModelDb.ResetForTest();
+        ModelDb.Init([typeof(Anon), typeof(AnonEscapePower), typeof(DoomPower)]);
+
+        // Speech bubbles require the Godot renderer; death, HP and combat hooks stay real.
+        _harmony.Patch(AccessTools.Method(typeof(TalkCmd), nameof(TalkCmd.Play)),
+            prefix: new HarmonyMethod(typeof(AnonDeathTests), nameof(SkipSpeechBubble)));
+        _harmony.CreateClassProcessor(typeof(AnonDeathAnimationPatch)).Patch();
+        object turnState = Activator.CreateInstance(TurnStateField.FieldType, [_combat])!;
+        TurnStateField.FieldType.GetProperty("IsInProgress")!.SetValue(turnState, true);
+        TurnStateField.FieldType.GetProperty("IsStarting")!.SetValue(turnState, false);
+        TurnStateField.SetValue(CombatManager.Instance, turnState);
+        CombatManager.Instance.StateTracker.SetState(_combat);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FirstDeathKeepsVisualsEligibleForRevivalAndUsesSameSecondPhase(bool doom)
+    {
+        _boss = (Anon)ModelDb.Monster<Anon>().ToMutable();
+        Creature creature = _combat.CreateCreature(_boss, CombatSide.Enemy, null);
+        _combat.AddCreature(creature);
+        creature.SetMaxHpInternal(210);
+        creature.SetCurrentHpInternal(210);
+        _boss.SetUpForCombat();
+        await _boss.AfterAddedToRoom();
+        ModelDb.Power<AnonEscapePower>().ToMutable().ApplyInternal(creature, 1);
+
+        List<bool> skippedDeathAnimations = [];
+        // Kill invokes Died immediately before StartDeathAnim, before the revival hook runs.
+        creature.Died += dying => skippedDeathAnimations.Add(
+            AnonDeathAnimationPatch.ShouldSkipDeathAnimation(dying,
+                Hook.ShouldCreatureBeRemovedFromCombatAfterDeath(_combat, dying)));
+
+        // This is the exact decision DoomPower.PlayVfx makes before firing death hooks.
+        Assert.True(Hook.ShouldDie(_combat.RunState, _combat, creature, out _));
+        Assert.False(_boss.ShouldDisappearFromDoom);
+        Assert.False(Hook.ShouldCreatureBeRemovedFromCombatAfterDeath(_combat, creature));
+
+        if (doom)
+        {
+            ModelDb.Power<DoomPower>().ToMutable().ApplyInternal(creature, 210);
+            Assert.Equal(new[] { creature }, DoomPower.GetDoomedCreatures([creature]));
+            await DoomPower.DoomKill([creature]);
+        }
+        else
+        {
+            await CreatureCmd.Damage(new ThrowingPlayerChoiceContext(), creature, 210m,
+                ValueProp.Unblockable | ValueProp.Unpowered, null, null, null);
+        }
+
+        Assert.True(creature.IsAlive);
+        Assert.Equal(new[] { true }, skippedDeathAnimations);
+        // Escaping while alive must never enter die, including a caller requesting node removal.
+        Assert.True(AnonDeathAnimationPatch.ShouldSkipDeathAnimation(creature, shouldRemove: true));
+        Assert.Contains(creature, _combat.Enemies);
+        Assert.Equal(999999999, creature.MaxHp);
+        Assert.Equal(creature.MaxHp, creature.CurrentHp);
+        Assert.Equal(HpDisplay.InfiniteWithoutNumbers, creature.HpDisplay);
+        Assert.Same(_boss.DeadState, _boss.NextMove);
+        Assert.True(_boss.DeadState.MustPerformOnceBeforeTransitioning);
+        Assert.Equal("RUN_PHASE_ONE_STATE", _boss.DeadState.FollowUpState!.Id);
+        Assert.True(_boss.ShouldAllowHitting(creature));
+        Assert.True(Hook.ShouldStopCombatFromEnding(_combat));
+
+        // The normal waiting move removes the revival power. Final death must remain removable.
+        await PowerCmd.Remove<AnonEscapePower>(creature);
+        Assert.True(_boss.ShouldDisappearFromDoom);
+        Assert.True(Hook.ShouldCreatureBeRemovedFromCombatAfterDeath(_combat, creature));
+        Assert.False(Hook.ShouldStopCombatFromEnding(_combat));
+        // Reward delivery requires a live CombatRoom and is outside this renderer-free regression.
+        _boss.OnAfterCombatEnd(null!);
+        if (doom) await DoomPower.DoomKill([creature]);
+        else await CreatureCmd.Kill(creature);
+        Assert.True(creature.IsDead);
+        Assert.Equal(new[] { true, false }, skippedDeathAnimations);
+        Assert.DoesNotContain(creature, _combat.Enemies);
+    }
+
+    [Fact]
+    public void OtherMonstersKeepTheirNormalDeathAnimation()
+    {
+        ModelDb.ResetForTest();
+        ModelDb.Init([typeof(Soyo)]);
+        var monster = (Soyo)ModelDb.Monster<Soyo>().ToMutable();
+        Creature creature = _combat.CreateCreature(monster, CombatSide.Enemy, null);
+        _combat.AddCreature(creature);
+        creature.SetMaxHpInternal(100);
+        creature.SetCurrentHpInternal(0);
+        Assert.False(AnonDeathAnimationPatch.ShouldSkipDeathAnimation(creature, shouldRemove: false));
+        Assert.False(AnonDeathAnimationPatch.ShouldSkipDeathAnimation(creature, shouldRemove: true));
+    }
+
+    private static bool SkipSpeechBubble() => false;
+
+    public void Dispose()
+    {
+        _boss?.OnAfterCombatEnd(null!);
+        _harmony.UnpatchAll(_harmony.Id);
+        TurnStateField.SetValue(CombatManager.Instance, _previousTurnState);
+        CombatManager.Instance.StateTracker.SetState(null!);
+        LocalContext.NetId = _previousNetId;
+        ModelDb.ResetForTest();
+        TestMode.IsOn = false;
+    }
+}

@@ -4,6 +4,7 @@ using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Powers;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.ValueProps;
 
 namespace STS2_Tomorin_Mod.Powers;
@@ -13,6 +14,7 @@ public class EnemyMaxDamageReceivedPower : BasePowerModel
     private class Data
     {
         public decimal damageReceivedThisPhase;
+        public bool resolvingDoom;
     }
 
     public override PowerType Type => PowerType.Buff;
@@ -63,7 +65,7 @@ public class EnemyMaxDamageReceivedPower : BasePowerModel
         {
             return Task.CompletedTask;
         }
-        if (result.WasFullyBlocked)
+        if (result.WasFullyBlocked || result.UnblockedDamage <= 0 || RemainingAllowance <= 0m)
         {
             return Task.CompletedTask;
         }
@@ -77,6 +79,63 @@ public class EnemyMaxDamageReceivedPower : BasePowerModel
         }
         
         return Task.CompletedTask;
+    }
+
+    // 与原版灾厄保持相同的回合结束时点；敌方此时已经完成全部行动。
+    public override Task BeforeSideTurnEnd(PlayerChoiceContext choiceContext, CombatSide side,
+        IEnumerable<Creature> participants) => side == CombatSide.Enemy
+        ? ResolveDoomAtTurnEndAsync(side, participants)
+        : Task.CompletedTask;
+
+    public override Task AfterSideTurnEnd(PlayerChoiceContext choiceContext, CombatSide side,
+        IEnumerable<Creature> participants) => side == CombatSide.Player
+        ? ResolveDoomAtTurnEndAsync(side, participants)
+        : Task.CompletedTask;
+
+    private async Task ResolveDoomAtTurnEndAsync(CombatSide side, IEnumerable<Creature> participants)
+    {
+        Data data = GetInternalData<Data>();
+        if (data.resolvingDoom || side != Owner.Side || !participants.Contains(Owner) ||
+            CombatManager.Instance.IsOverOrEnding || !Owner.IsAlive ||
+            Owner.CombatState is not { } combatState || !combatState.ContainsCreature(Owner) ||
+            !ReferenceEquals(Owner.GetPower<EnemyMaxDamageReceivedPower>(), this))
+        {
+            return;
+        }
+
+        DoomPower? doom = Owner.GetPower<DoomPower>();
+        decimal remaining = RemainingAllowance;
+        if (doom is null || doom.Amount <= 0 || doom.Amount < remaining)
+        {
+            return;
+        }
+
+        data.resolvingDoom = true;
+        try
+        {
+            if (remaining > 0m)
+            {
+                // 先占用额度，防止生命变化钩子重入。固定扣血不经过减伤或伤害记账钩子。
+                data.damageReceivedThisPhase += remaining;
+                await CreatureCmd.SetCurrentHp(Owner, Math.Max(0m, Owner.CurrentHp - remaining));
+                InvokeDisplayAmountChanged();
+                Flash();
+            }
+
+            // 致死结算可能已经移除所有 Power；重新取得当前灾厄，避免重复移除旧实例。
+            await PowerCmd.Remove<DoomPower>(Owner);
+
+            // 回调观察到的生命、额度和灾厄必须已完成结算；零额度不重复通知。
+            if (remaining > 0m && Owner.IsAlive &&
+                ReferenceEquals(Owner.GetPower<EnemyMaxDamageReceivedPower>(), this))
+            {
+                DamageCallBack?.Invoke();
+            }
+        }
+        finally
+        {
+            data.resolvingDoom = false;
+        }
     }
 
     /// <summary>

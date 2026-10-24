@@ -1,7 +1,7 @@
 [gd_scene load_steps=3 format=3 uid="uid://dbw6y63mr44gt"]
 
 [ext_resource type="Script" uid="uid://c2yrfx7bd5gc2" path="res://src/Core/Nodes/Combat/NCreatureVisuals.cs" id="1_5d28h"]
-[ext_resource type="Texture2D" uid="uid://l7k4qntvtrs6" path="res://STS2_Tomorin_Mod/Enemies/CrychicPhatom/CrychicPhatom.png" id="2_1e8tc"]
+[ext_resource type="Texture2D" uid="uid://l7k4qntvtrs6" path="res://STS2_Tomorin_Mod/spine/enemies/CrychicPhatom/CrychicPhatom.png" id="2_1e8tc"]
 
 [node name="TakiBoss" type="Node2D"]
 script = ExtResource("1_5d28h")

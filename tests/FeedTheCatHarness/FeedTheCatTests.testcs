@@ -1,0 +1,162 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using BaseLib.Abstracts;
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Events;
+using MegaCrit.Sts2.Core.Localization;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Characters;
+using MegaCrit.Sts2.Core.Random;
+using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.TestSupport;
+using STS2_Tomorin_Mod.Events;
+using STS2_Tomorin_Mod.Relics;
+using Xunit;
+
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+
+public sealed class FeedTheCatTests : IDisposable
+{
+    private readonly Harmony _harmony = new("Tomorin.Tests.FeedTheCat");
+    private static readonly List<(Player Player, Type Relic)> Obtained = [];
+
+    public FeedTheCatTests()
+    {
+        TestMode.IsOn = true;
+        ModelDb.ResetForTest();
+        ModelDb.Init([typeof(FeedTheCat), typeof(MatchaParfait), typeof(EmptyParfait), typeof(Ironclad)]);
+        Obtained.Clear();
+        // Only inventory/UI delivery is replaced; option callbacks, model cloning and page transitions are real.
+        _harmony.Patch(AccessTools.Method(typeof(RelicCmd), nameof(RelicCmd.Obtain),
+                [typeof(RelicModel), typeof(Player), typeof(int)]),
+            prefix: new HarmonyMethod(typeof(FeedTheCatTests), nameof(RecordObtain)));
+        _harmony.Patch(AccessTools.Method(typeof(LocString), nameof(LocString.GetIfExists)),
+            prefix: new HarmonyMethod(typeof(FeedTheCatTests), nameof(CreateLocString)));
+        _harmony.Patch(AccessTools.Method(typeof(CustomEventModel), "LockedOption"),
+            prefix: new HarmonyMethod(typeof(FeedTheCatTests), nameof(CreateLockedOption)));
+        _harmony.Patch(AccessTools.Method(typeof(CharacterModel), nameof(CharacterModel.AddDetailsTo)),
+            prefix: new HarmonyMethod(typeof(FeedTheCatTests), nameof(SkipCharacterLocalization)));
+    }
+
+    [Theory]
+    [InlineData(0, "REWARD", typeof(MatchaParfait), 3)]
+    [InlineData(1, "PENALTY", typeof(EmptyParfait), 2)]
+    public async Task SoloChoiceSkipsWaitingAndOpensSelectedBranch(
+        int option, string page, Type relic, int optionCount)
+    {
+        var events = await BeginEvents(1);
+        var feedTheCat = events[0];
+        List<string> pages = [];
+        feedTheCat.StateChanged += model => pages.Add(model.Description!.LocEntryKey);
+
+        await feedTheCat.CurrentOptions[option].Chosen().WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.DoesNotContain(pages, key => key.Contains(".WAITING."));
+        Assert.EndsWith($".pages.{page}.description", feedTheCat.Description!.LocEntryKey);
+        Assert.Equal(optionCount, feedTheCat.CurrentOptions.Count);
+        Assert.False(feedTheCat.IsFinished);
+        Assert.Equal((feedTheCat.Owner!, relic), Assert.Single(Obtained));
+    }
+
+    [Fact]
+    public async Task ReenteringSoloEventAppliesNewChoiceOnceToNewOwner()
+    {
+        var first = (await BeginEvents(1))[0];
+        await first.CurrentOptions[0].Chosen().WaitAsync(TimeSpan.FromSeconds(2));
+        first.EnsureCleanup();
+
+        var second = (await BeginEvents(1))[0];
+        await second.CurrentOptions[1].Chosen().WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.EndsWith(".pages.PENALTY.description", second.Description!.LocEntryKey);
+        Assert.Equal(2, Obtained.Count);
+        Assert.Equal((second.Owner!, typeof(EmptyParfait)), Obtained[1]);
+        Assert.NotSame(first.Owner, second.Owner);
+    }
+
+    [Fact]
+    public async Task MultiplayerClonesShareCoordinatorOnlyWithinCurrentEvent()
+    {
+        var first = await BeginEvents(2);
+        var coordinator = Coordinator(first[0]);
+        Assert.NotNull(coordinator);
+        Assert.Same(coordinator, Coordinator(first[1]));
+        foreach (var model in first) model.EnsureCleanup();
+
+        var second = await BeginEvents(2);
+        Assert.NotNull(Coordinator(second[0]));
+        Assert.Same(Coordinator(second[0]), Coordinator(second[1]));
+        Assert.NotSame(coordinator, Coordinator(second[0]));
+        Assert.Null(Coordinator(ModelDb.Event<FeedTheCat>()));
+        foreach (var model in second) model.EnsureCleanup();
+    }
+
+    private static async Task<FeedTheCat[]> BeginEvents(int playerCount)
+    {
+        // Minimal renderer-free run: BeginEvent only needs the player list, event RNG, HP and deck.
+        var run = (RunState)RuntimeHelpers.GetUninitializedObject(typeof(RunState));
+        List<Player> players = [];
+        SetField(run, "_players", players);
+        SetField(run, "<Rng>k__BackingField", new RunRngSet("feed-the-cat-regression"));
+        for (int i = 0; i < playerCount; i++)
+        {
+            var player = (Player)RuntimeHelpers.GetUninitializedObject(typeof(Player));
+            SetField(player, "_runState", run);
+            SetField(player, "<NetId>k__BackingField", (ulong)(i + 1));
+            SetField(player, "<Character>k__BackingField", ModelDb.Character<Ironclad>());
+            SetField(player, "<Deck>k__BackingField", new CardPile(PileType.Deck));
+            SetField(player, "<Creature>k__BackingField", new Creature(player, 50, 50));
+            players.Add(player);
+        }
+
+        List<FeedTheCat> events = [];
+        foreach (var player in players)
+        {
+            var model = (FeedTheCat)ModelDb.Event<FeedTheCat>().ToMutable();
+            await model.BeginEvent(player, null, false);
+            events.Add(model);
+        }
+        return events.ToArray();
+    }
+
+    private static object? Coordinator(FeedTheCat model) =>
+        AccessTools.Field(typeof(FeedTheCat), "_voteCoordinator").GetValue(model);
+
+    private static void SetField(object instance, string name, object value) =>
+        AccessTools.Field(instance.GetType(), name).SetValue(instance, value);
+
+    private static bool RecordObtain(RelicModel relic, Player player, ref Task<RelicModel> __result)
+    {
+        Obtained.Add((player, relic.GetType()));
+        __result = Task.FromResult(relic);
+        return false;
+    }
+
+    private static bool CreateLocString(string table, string key, ref LocString __result)
+    {
+        __result = new LocString(table, key);
+        return false;
+    }
+
+    private static bool SkipCharacterLocalization() => false;
+
+    private static bool CreateLockedOption(CustomEventModel __instance, string locKey, string pageKey,
+        ref EventOption __result)
+    {
+        string key = $"{__instance.Id.Entry}.pages.{pageKey}.options.{locKey}";
+        __result = new EventOption(__instance, null, new LocString("events", key + ".title"),
+            new LocString("events", key + ".description"), key, []);
+        return false;
+    }
+
+    public void Dispose()
+    {
+        _harmony.UnpatchAll(_harmony.Id);
+        ModelDb.ResetForTest();
+        TestMode.IsOn = false;
+    }
+}

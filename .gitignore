@@ -19,3 +19,11 @@ build/STS2_Tomorin_Mod.pck
 TestResults/
 *.TMP
 poetry-publish.log
+
+# Local build, validation, and asset-generation output
+obj/
+*.log
+/local-tests/
+/output/
+local.props
+~*.dll

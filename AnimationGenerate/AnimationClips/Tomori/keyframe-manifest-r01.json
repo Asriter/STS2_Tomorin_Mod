@@ -1,0 +1,148 @@
+{
+  "schema_version": 1,
+  "character": "Tomori",
+  "revision": "r01",
+  "status": "generated_pending_user_review",
+  "approval_status": "pending_user_review",
+  "production_ready": false,
+  "selected_references": [
+    {
+      "id": "neutral",
+      "path": "_shared/neutral-source.png",
+      "sha256": "4865d7ae0b948c27c22ec416e09229e3bb2da4da2b0fd4041757741abecaccc0",
+      "source": "user_attachment"
+    }
+  ],
+  "candidate_poses": [
+    {
+      "action": "attack",
+      "pose": "anticipation",
+      "planned_path": "attack/drafts/r01/anticipation.png",
+      "status": "generated_pending_user_review",
+      "selected": false,
+      "sha256": "cbd9bd6a08e6af4b26253240d34f6195c50f2114b7c5304ba35aa65b0bd5a50d",
+      "image_dimensions": [
+        1254,
+        1254
+      ],
+      "generator": "built-in image_gen",
+      "geometry_status": "visual_review_only_not_input_approved"
+    },
+    {
+      "action": "attack",
+      "pose": "peak",
+      "planned_path": "attack/drafts/r01/peak.png",
+      "status": "generated_pending_user_review",
+      "selected": false,
+      "sha256": "fde0eb2e1c8f64911f8d21ab86bb891dab5480f41fa9513d103052d3909a8702",
+      "image_dimensions": [
+        1254,
+        1254
+      ],
+      "generator": "built-in image_gen",
+      "geometry_status": "visual_review_only_not_input_approved"
+    },
+    {
+      "action": "die",
+      "pose": "collapse",
+      "planned_path": "die/drafts/r01/collapse.png",
+      "status": "generated_pending_user_review",
+      "selected": false,
+      "sha256": "9e500faa8ba1b6e63ade7bf37772b65e26bf9858e7d0928229958bd4cb876687",
+      "image_dimensions": [
+        1254,
+        1254
+      ],
+      "generator": "built-in image_gen",
+      "geometry_status": "visual_review_only_not_input_approved"
+    },
+    {
+      "action": "die",
+      "pose": "terminal",
+      "planned_path": "die/drafts/r01/terminal.png",
+      "status": "generated_pending_user_review",
+      "selected": false,
+      "sha256": "6f4599f9af914b0497d07204d4640d2469d79c4ac526472e92745a25ad008ded",
+      "image_dimensions": [
+        1254,
+        1254
+      ],
+      "generator": "built-in image_gen",
+      "geometry_status": "visual_review_only_not_input_approved"
+    },
+    {
+      "action": "idle_loop",
+      "pose": "breath",
+      "planned_path": "idle_loop/drafts/r01/breath.png",
+      "status": "generated_pending_user_review",
+      "selected": false,
+      "sha256": "be2a55dd7641eff3f7b8bdb7cec5de48f2a1a05613a5ee5f821713c5bc19c738",
+      "image_dimensions": [
+        1254,
+        1254
+      ],
+      "generator": "built-in image_gen",
+      "geometry_status": "visual_review_only_not_input_approved"
+    },
+    {
+      "action": "idle_loop",
+      "pose": "blink",
+      "planned_path": "idle_loop/drafts/r01/blink.png",
+      "status": "generated_pending_user_review",
+      "selected": false,
+      "sha256": "de4e778ace0c13b0bd5577a42bf7fd4daf563b7228ba8ad348987c66af43b3e8",
+      "image_dimensions": [
+        1254,
+        1254
+      ],
+      "generator": "built-in image_gen",
+      "geometry_status": "visual_review_only_not_input_approved"
+    },
+    {
+      "action": "cast",
+      "pose": "peak",
+      "planned_path": "cast/drafts/r01/peak.png",
+      "status": "generated_pending_user_review",
+      "selected": false,
+      "sha256": "dcf49ab64ff40b7a5ea3b5a7e02a120c82adb70b8de35d50413c9ffeadeceeb7",
+      "image_dimensions": [
+        1254,
+        1254
+      ],
+      "generator": "built-in image_gen",
+      "geometry_status": "visual_review_only_not_input_approved"
+    },
+    {
+      "action": "hurt",
+      "pose": "peak",
+      "planned_path": "hurt/drafts/r01/peak.png",
+      "status": "generated_pending_user_review",
+      "selected": false,
+      "sha256": "878804c4acb2eaffc44d7687ece29c0a8415e313972e4ba080e7018efcb13c30",
+      "image_dimensions": [
+        1254,
+        1254
+      ],
+      "generator": "built-in image_gen",
+      "geometry_status": "visual_review_only_not_input_approved"
+    }
+  ],
+  "video_jobs": [],
+  "generated_image_count": 9,
+  "unique_action_poses": 8,
+  "video_input_ready": false,
+  "recommended_die_terminal": "die/drafts/r02/terminal.png",
+  "alternate_candidates": [
+    {
+      "action": "die",
+      "pose": "terminal",
+      "revision": "r02",
+      "path": "die/drafts/r02/terminal.png",
+      "sha256": "95bc4e265745ea1dbf5eaecf414bc33b63688def08d6756295c5cd8a968c1cca",
+      "recommended_for_art_review": true,
+      "selected": false,
+      "status": "pending_user_review",
+      "reason": "Limp arms and lowered microphone make defeat clearer than the curled r01 pose."
+    }
+  ]
+}

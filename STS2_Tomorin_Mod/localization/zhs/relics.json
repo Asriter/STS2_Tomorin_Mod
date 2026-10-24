@@ -33,7 +33,7 @@
   "STS2_TOMORIN_MOD-HUNTING_STAGE_DEVICE.description": "每回合抽牌后，赋予抽卡堆中最多两张卡[gold]灵感[/gold]并将其[gold]消耗[/gold]，优先消耗[gold]收藏品[/gold]。每回合前[blue]3[/blue]次消耗牌时，获得[blue]3[/blue]层[gold]心之壁[/gold]并抽[blue]1[/blue]张牌。",
   "STS2_TOMORIN_MOD-HUNTING_STAGE_DEVICE.flavor": "来杀死我啊，丰川祥子！",
   "STS2_TOMORIN_MOD-FINALE_STAGE_DEVICE.title": "终幕的舞台装置",
-  "STS2_TOMORIN_MOD-FINALE_STAGE_DEVICE.description": "战斗开始时获得[blue]2[/blue]点能量、抽[blue]2[/blue]张牌并获得[blue]1[/blue]张星石。每回合首张非X费牌费用为0。第[blue]6[/blue]个正常玩家回合结束时失去[red]999[/red]点体力。",
+  "STS2_TOMORIN_MOD-FINALE_STAGE_DEVICE.description": "战斗开始时获得[blue]2[/blue]点能量、抽[blue]2[/blue]张牌并获得[blue]1[/blue]张星石。每回合首张非X费牌费用为0。第[blue]6[/blue]个正常玩家回合结束时受到不可格挡的[red]{FinaleDamage}[/red]点伤害。",
   "STS2_TOMORIN_MOD-FINALE_STAGE_DEVICE.flavor": "舞台终将结束。但是乐队少女呢？我们呢？",
   "STS2_TOMORIN_MOD-REPRODUCTION_STAGE_DEVICE.title": "再生产的舞台装置",
   "STS2_TOMORIN_MOD-REPRODUCTION_STAGE_DEVICE.description": "拾取时随机变化一张牌。此后获得的所有牌[gold]升级[/gold]并获得[gold]灵光乍现[/gold]。",

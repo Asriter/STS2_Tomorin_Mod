@@ -8,7 +8,11 @@
   "STS2_TOMORIN_MOD-OBLIVIONIS_BOSS.title": "Oblivionis",
   "STS2_TOMORIN_MOD-OBLIVIONIS_BOSS.loss": "Your song failed to reach Oblivionis...",
   "STS2_TOMORIN_MOD-BAND_MEMBER_ENCOUNTER.title": "Band",
+  "STS2_TOMORIN_MOD-BAND_MEMBER_ENCOUNTER.loss": "Your song was drowned out by the band.",
   "STS2_TOMORIN_MOD-CARD_INTENT_TEST_ENCOUNTER.title": "Card Intent Test",
+  "STS2_TOMORIN_MOD-CARD_INTENT_TEST_ENCOUNTER.loss": "You were defeated in the card intent test.",
+  "STS2_TOMORIN_MOD-RAANA_BOSS.title": "Raana Kaname",
+  "STS2_TOMORIN_MOD-RAANA_BOSS.loss": "Raana's guitar brought your performance to an end.",
   "STS2_TOMORIN_MOD-SHADOW_TOMORIN_BOSS.title": "‘Takamasu Tomori’",
   "STS2_TOMORIN_MOD-SHADOW_TOMORIN_BOSS.loss": "Your unfinished song was swallowed by its own shadow."
 }

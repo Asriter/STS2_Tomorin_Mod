@@ -1,0 +1,16 @@
+[remap]
+
+importer="spine.atlas"
+type="SpineAtlasResource"
+uid="uid://blahertx1bugj"
+path="res://.godot/imported/rana.atlas-a29b5b19378d9cf8a5d2f5d596249da9.spatlas"
+
+[deps]
+
+source_file="res://STS2_Tomorin_Mod/spine/enemies/Raana/rana.atlas"
+dest_files=["res://.godot/imported/rana.atlas-a29b5b19378d9cf8a5d2f5d596249da9.spatlas"]
+
+[params]
+
+normal_map_prefix="n"
+specular_map_prefix="s"

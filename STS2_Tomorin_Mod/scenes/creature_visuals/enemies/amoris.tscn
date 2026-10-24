@@ -1,7 +1,7 @@
 [gd_scene load_steps=3 format=3 uid="uid://b4a1jw0tkn7l4"]
 
 [ext_resource type="Script" uid="uid://c2yrfx7bd5gc2" path="res://src/Core/Nodes/Combat/NCreatureVisuals.cs" id="1_auf2l"]
-[ext_resource type="SpineSkeletonDataResource" uid="uid://coi8n33dd32a3" path="res://STS2_Tomorin_Mod/Enemies/Amoris/amoris.tres" id="2_auf2l"]
+[ext_resource type="SpineSkeletonDataResource" uid="uid://coi8n33dd32a3" path="res://STS2_Tomorin_Mod/spine/enemies/Amoris/amoris.tres" id="2_auf2l"]
 
 [node name="Amoris" type="Node2D"]
 script = ExtResource("1_auf2l")

@@ -1,0 +1,16 @@
+[remap]
+
+importer="spine.atlas"
+type="SpineAtlasResource"
+uid="uid://262fauv68bl"
+path="res://.godot/imported/taki.atlas-2bd16b4a59da6e15976acd6fe7b997b3.spatlas"
+
+[deps]
+
+source_file="res://STS2_Tomorin_Mod/spine/enemies/Taki/taki.atlas"
+dest_files=["res://.godot/imported/taki.atlas-2bd16b4a59da6e15976acd6fe7b997b3.spatlas"]
+
+[params]
+
+normal_map_prefix="n"
+specular_map_prefix="s"

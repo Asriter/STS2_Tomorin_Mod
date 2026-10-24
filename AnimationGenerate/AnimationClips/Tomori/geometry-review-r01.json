@@ -1,0 +1,211 @@
+{
+  "revision": "keyframes-r01-with-die-r02",
+  "status": "art_review_ready; video_input_gate_not_passed",
+  "no_image_pixels_modified_locally": true,
+  "files": [
+    {
+      "path": "_shared/neutral-source.png",
+      "sha256": "4865d7ae0b948c27c22ec416e09229e3bb2da4da2b0fd4041757741abecaccc0",
+      "width": 1254,
+      "height": 1254,
+      "mode": "RGBA",
+      "alpha_range": [
+        0,
+        255
+      ],
+      "alpha_ge_128_bbox": [
+        341,
+        60,
+        927,
+        1209
+      ],
+      "whole_bbox_is_not_a_body_scale_measurement": true
+    },
+    {
+      "path": "attack/drafts/r01/anticipation.png",
+      "sha256": "cbd9bd6a08e6af4b26253240d34f6195c50f2114b7c5304ba35aa65b0bd5a50d",
+      "width": 1254,
+      "height": 1254,
+      "mode": "RGBA",
+      "alpha_range": [
+        0,
+        255
+      ],
+      "alpha_ge_128_bbox": [
+        343,
+        75,
+        938,
+        1209
+      ],
+      "whole_bbox_is_not_a_body_scale_measurement": true
+    },
+    {
+      "path": "attack/drafts/r01/peak.png",
+      "sha256": "fde0eb2e1c8f64911f8d21ab86bb891dab5480f41fa9513d103052d3909a8702",
+      "width": 1254,
+      "height": 1254,
+      "mode": "RGBA",
+      "alpha_range": [
+        0,
+        255
+      ],
+      "alpha_ge_128_bbox": [
+        285,
+        59,
+        1009,
+        1216
+      ],
+      "whole_bbox_is_not_a_body_scale_measurement": true
+    },
+    {
+      "path": "hurt/drafts/r01/peak.png",
+      "sha256": "878804c4acb2eaffc44d7687ece29c0a8415e313972e4ba080e7018efcb13c30",
+      "width": 1254,
+      "height": 1254,
+      "mode": "RGBA",
+      "alpha_range": [
+        0,
+        255
+      ],
+      "alpha_ge_128_bbox": [
+        340,
+        56,
+        960,
+        1211
+      ],
+      "whole_bbox_is_not_a_body_scale_measurement": true
+    },
+    {
+      "path": "idle_loop/drafts/r01/breath.png",
+      "sha256": "be2a55dd7641eff3f7b8bdb7cec5de48f2a1a05613a5ee5f821713c5bc19c738",
+      "width": 1254,
+      "height": 1254,
+      "mode": "RGBA",
+      "alpha_range": [
+        0,
+        255
+      ],
+      "alpha_ge_128_bbox": [
+        336,
+        58,
+        932,
+        1210
+      ],
+      "whole_bbox_is_not_a_body_scale_measurement": true
+    },
+    {
+      "path": "idle_loop/drafts/r01/blink.png",
+      "sha256": "de4e778ace0c13b0bd5577a42bf7fd4daf563b7228ba8ad348987c66af43b3e8",
+      "width": 1254,
+      "height": 1254,
+      "mode": "RGBA",
+      "alpha_range": [
+        0,
+        255
+      ],
+      "alpha_ge_128_bbox": [
+        340,
+        59,
+        929,
+        1210
+      ],
+      "whole_bbox_is_not_a_body_scale_measurement": true
+    },
+    {
+      "path": "cast/drafts/r01/peak.png",
+      "sha256": "dcf49ab64ff40b7a5ea3b5a7e02a120c82adb70b8de35d50413c9ffeadeceeb7",
+      "width": 1254,
+      "height": 1254,
+      "mode": "RGBA",
+      "alpha_range": [
+        0,
+        255
+      ],
+      "alpha_ge_128_bbox": [
+        323,
+        55,
+        1087,
+        1211
+      ],
+      "whole_bbox_is_not_a_body_scale_measurement": true
+    },
+    {
+      "path": "die/drafts/r01/collapse.png",
+      "sha256": "9e500faa8ba1b6e63ade7bf37772b65e26bf9858e7d0928229958bd4cb876687",
+      "width": 1254,
+      "height": 1254,
+      "mode": "RGBA",
+      "alpha_range": [
+        0,
+        255
+      ],
+      "alpha_ge_128_bbox": [
+        338,
+        390,
+        1023,
+        1216
+      ],
+      "whole_bbox_is_not_a_body_scale_measurement": true
+    },
+    {
+      "path": "die/drafts/r01/terminal.png",
+      "sha256": "6f4599f9af914b0497d07204d4640d2469d79c4ac526472e92745a25ad008ded",
+      "width": 1254,
+      "height": 1254,
+      "mode": "RGBA",
+      "alpha_range": [
+        0,
+        255
+      ],
+      "alpha_ge_128_bbox": [
+        73,
+        539,
+        1202,
+        1172
+      ],
+      "whole_bbox_is_not_a_body_scale_measurement": true
+    },
+    {
+      "path": "die/drafts/r02/terminal.png",
+      "sha256": "95bc4e265745ea1dbf5eaecf414bc33b63688def08d6756295c5cd8a968c1cca",
+      "width": 1254,
+      "height": 1254,
+      "mode": "RGBA",
+      "alpha_range": [
+        0,
+        255
+      ],
+      "alpha_ge_128_bbox": [
+        40,
+        495,
+        1237,
+        1201
+      ],
+      "whole_bbox_is_not_a_body_scale_measurement": true
+    }
+  ],
+  "visual_checks": {
+    "identity": "hair, eyes, outfit, boots and microphone preserved",
+    "framing": "all intended anatomy and props visible in generated candidates",
+    "action_readability": "attack/cast distinct; die r02 preferred; hurt needs quick motion",
+    "geometry": "same canvas verified; same body scale is not inferred from canvas or silhouette bbox",
+    "ground": "die contact points require calibrated registration before video",
+    "alpha_edges": "true alpha verified; minor colored edge pixels need light/dark-background cleanup review"
+  },
+  "reference_observations": [
+    {
+      "source": "https://prts.wiki/w/三角初华",
+      "observed": "Spine front model; Idle 120 frames/4s, Skill_2_Loop 40 frames/1.33s; sampled midpoint. Musical performance posture and begin/loop/end structure."
+    },
+    {
+      "source": "https://prts.wiki/w/丰川祥子",
+      "observed": "Spine front model; Idle 120 frames/4s, Attack 39 frames/1.30s; sampled frame18/0.60s. Grounded keyboard performance and hand/torso articulation."
+    }
+  ],
+  "approval": {
+    "user_art": "pending",
+    "video_submitted": false,
+    "sprite_exported": false,
+    "godot_validated": false
+  }
+}

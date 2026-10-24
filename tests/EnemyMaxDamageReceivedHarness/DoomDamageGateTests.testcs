@@ -1,0 +1,350 @@
+using System.Reflection;
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Context;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Entities.Powers;
+using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Monsters;
+using MegaCrit.Sts2.Core.Models.Powers;
+using MegaCrit.Sts2.Core.TestSupport;
+using MegaCrit.Sts2.Core.ValueProps;
+using STS2_Tomorin_Mod.Enemy.CardIntents;
+using STS2_Tomorin_Mod.Powers;
+using Xunit;
+
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+
+public sealed class DoomDamageGateTests : IDisposable
+{
+    private readonly CombatState _combat = new();
+    private readonly ThrowingPlayerChoiceContext _context = new();
+    private readonly Harmony _harmony = new("Tomorin.Tests.DoomDamageGate");
+    private readonly Creature _owner;
+    private readonly EnemyMaxDamageReceivedPower _gate;
+    private readonly DoomObserverPower _observer;
+    private int _callbackCount;
+    private readonly ulong? _previousNetId = LocalContext.NetId;
+    private static readonly FieldInfo TurnStateField = typeof(CombatManager)
+        .GetField("_turnState", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    private readonly object? _previousTurnState = TurnStateField.GetValue(CombatManager.Instance);
+
+    public DoomDamageGateTests()
+    {
+        TestMode.IsOn = true;
+        LocalContext.NetId = 1;
+        ModelDb.ResetForTest();
+        ModelDb.Init([
+            typeof(BigDummy), typeof(EnemyMaxDamageReceivedPower), typeof(DoomPower),
+            typeof(IntangiblePower), typeof(AtFieldPower), typeof(DoomObserverPower)
+        ]);
+        foreach (string name in new[]
+                 { "EnemyMaxDamageReceivedDoomEligibilityPatch", "EnemyMaxDamageReceivedDoomKillPatch" })
+        {
+            Type patch = typeof(EnemyMaxDamageReceivedPower).Assembly
+                .GetType($"STS2_Tomorin_Mod.Patch.{name}", throwOnError: true)!;
+            _harmony.CreateClassProcessor(patch).Patch();
+        }
+
+        // Use the real combat state and hooks without the renderer-dependent SetUpCombat logging.
+        object turnState = Activator.CreateInstance(TurnStateField.FieldType, [_combat])!;
+        TurnStateField.FieldType.GetProperty("IsInProgress")!.SetValue(turnState, true);
+        TurnStateField.FieldType.GetProperty("IsStarting")!.SetValue(turnState, false);
+        TurnStateField.SetValue(CombatManager.Instance, turnState);
+        CombatManager.Instance.StateTracker.SetState(_combat);
+        _owner = CreateCreature(500);
+        _gate = Apply<EnemyMaxDamageReceivedPower>(_owner, 100);
+        _gate.RemoveAtEnemyTurnStartWhenDepleted = false;
+        _gate.DamageCallBack = () => _callbackCount++;
+        _observer = Apply<DoomObserverPower>(_owner, 1);
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(99, false)]
+    [InlineData(100, true)]
+    [InlineData(150, true)]
+    public async Task ThresholdUsesGreaterThanOrEqualAndClearsAllDoom(int doom, bool triggers)
+    {
+        if (doom > 0) Apply<DoomPower>(_owner, doom);
+        await EndOwnerTurn();
+
+        Assert.Equal(triggers ? 400 : 500, _owner.CurrentHp);
+        Assert.Equal(triggers ? 0m : 100m, _gate.RemainingAllowance);
+        Assert.Equal(triggers ? 0 : 100, _gate.DisplayAmount);
+        Assert.Equal(triggers ? 1 : 0, _callbackCount);
+        Assert.Equal(!triggers && doom > 0, _owner.HasPower<DoomPower>());
+    }
+
+    [Fact]
+    public async Task PartialDamageUsesRemainingAllowanceAndCallbackSeesCommittedState()
+    {
+        await CreatureCmd.Damage(_context, _owner, 40m, ValueProp.Unblockable | ValueProp.Unpowered,
+            null, null, null);
+        Assert.Equal(60m, _gate.RemainingAllowance);
+        Apply<DoomPower>(_owner, 60);
+        _gate.DamageCallBack = () =>
+        {
+            _callbackCount++;
+            Assert.Equal(400, _owner.CurrentHp);
+            Assert.Equal(0m, _gate.RemainingAllowance);
+            Assert.False(_owner.HasPower<DoomPower>());
+        };
+
+        await EndOwnerTurn();
+        Assert.Equal(1, _callbackCount);
+        Assert.Equal(1, _observer.DamageEvents); // Only the initial ordinary damage.
+    }
+
+    [Fact]
+    public async Task FixedHpLossIgnoresBlockIntangibleAndCompleteDamagePrevention()
+    {
+        _owner.GainBlockInternal(999);
+        Apply<IntangiblePower>(_owner, 1);
+        AtFieldPower wall = Apply<AtFieldPower>(_owner, 70);
+        _observer.PreventDamage = true;
+        Apply<DoomPower>(_owner, 100);
+
+        await CreatureCmd.Damage(_context, _owner, 20m, ValueProp.Unblockable | ValueProp.Unpowered,
+            null, null, null);
+        Assert.Equal(500, _owner.CurrentHp); // The test's ordinary damage really is prevented.
+        await EndOwnerTurn();
+
+        Assert.Equal(400, _owner.CurrentHp);
+        Assert.Equal(999, _owner.Block);
+        Assert.Equal(70, wall.Amount);
+        Assert.Equal(0m, _gate.RemainingAllowance);
+        Assert.Equal(1, _callbackCount);
+        Assert.Contains(-100m, _observer.HpChanges);
+    }
+
+    [Fact]
+    public async Task DepletedGateClearsDoomWithoutRepeatedDamageOrCallback()
+    {
+        Apply<DoomPower>(_owner, 100);
+        await EndOwnerTurn();
+        Apply<DoomPower>(_owner, 500);
+        Assert.Empty(DoomPower.GetDoomedCreatures([_owner]));
+        await DoomPower.DoomKill([_owner]);
+        Assert.True(_owner.IsAlive);
+        await EndOwnerTurn();
+        await CreatureCmd.Damage(_context, _owner, 50m, ValueProp.Unblockable | ValueProp.Unpowered,
+            null, null, null);
+
+        Assert.Equal(400, _owner.CurrentHp);
+        Assert.Equal(1, _callbackCount);
+        Assert.False(_owner.HasPower<DoomPower>());
+    }
+
+    [Fact]
+    public async Task HpChangeReentryCannotDoubleChargeOrNotify()
+    {
+        Apply<DoomPower>(_owner, 100);
+        _observer.OnHpChanged = EndOwnerTurn;
+        await EndOwnerTurn();
+
+        Assert.Equal(400, _owner.CurrentHp);
+        Assert.Equal(new[] { -100m }, _observer.HpChanges);
+        Assert.Equal(1, _callbackCount);
+    }
+
+    [Fact]
+    public async Task WrongSideNonParticipantAndWrongEndHookDoNothing()
+    {
+        Apply<DoomPower>(_owner, 100);
+        await _gate.BeforeSideTurnEnd(_context, CombatSide.Player, [_owner]);
+        await _gate.AfterSideTurnEnd(_context, CombatSide.Player, [_owner]);
+        await _gate.BeforeSideTurnEnd(_context, CombatSide.Enemy, []);
+        await _gate.AfterSideTurnEnd(_context, CombatSide.Enemy, [_owner]);
+
+        Assert.Equal(500, _owner.CurrentHp);
+        Assert.Equal(100m, _gate.RemainingAllowance);
+        Assert.Equal(0, _callbackCount);
+        Assert.True(_owner.HasPower<DoomPower>());
+    }
+
+    [Theory]
+    [InlineData("removedPower")]
+    [InlineData("removedCreature")]
+    [InlineData("dead")]
+    [InlineData("endedCombat")]
+    public async Task InactiveOwnerOrCombatDoesNotSettle(string state)
+    {
+        Apply<DoomPower>(_owner, 100);
+        switch (state)
+        {
+            case "removedPower": await PowerCmd.Remove(_gate); break;
+            case "removedCreature": _combat.RemoveCreature(_owner); break;
+            case "dead": _owner.SetCurrentHpInternal(0); break;
+            case "endedCombat": TurnStateField.SetValue(CombatManager.Instance, null); break;
+        }
+        int hp = _owner.CurrentHp;
+        await EndOwnerTurn();
+
+        Assert.Equal(hp, _owner.CurrentHp);
+        Assert.Equal(100m, _gate.RemainingAllowance);
+        Assert.Equal(0, _callbackCount);
+    }
+
+    [Fact]
+    public async Task PlayerSideHolderUsesAfterSideTurnEnd()
+    {
+        Creature ally = CreateCreature(300, CombatSide.Player);
+        EnemyMaxDamageReceivedPower gate = Apply<EnemyMaxDamageReceivedPower>(ally, 80);
+        Apply<DoomPower>(ally, 80);
+        await gate.BeforeSideTurnEnd(_context, CombatSide.Player, [ally]);
+        Assert.Equal(300, ally.CurrentHp);
+        await gate.AfterSideTurnEnd(_context, CombatSide.Player, [ally]);
+        Assert.Equal(220, ally.CurrentHp);
+        Assert.Equal(0m, gate.RemainingAllowance);
+        Assert.False(ally.HasPower<DoomPower>());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EligibilityAndDirectKillPreserveUnprotectedTargets(bool direct)
+    {
+        Creature ordinary = CreateCreature(80);
+        Apply<DoomPower>(_owner, 999);
+        Apply<DoomPower>(ordinary, 80);
+        IReadOnlyList<Creature> original = new[] { _owner, ordinary };
+        Assert.Equal(new[] { ordinary }, DoomPower.GetDoomedCreatures(original));
+
+        if (direct)
+            await DoomPower.DoomKill(original);
+        else
+            await ordinary.GetPower<DoomPower>()!.BeforeSideTurnEnd(_context, CombatSide.Enemy, original);
+
+        Assert.True(_owner.IsAlive);
+        Assert.Equal(500, _owner.CurrentHp);
+        Assert.True(ordinary.IsDead);
+        Assert.Equal(new[] { ordinary }, _observer.DoomDeaths);
+        Assert.Equal(new[] { _owner, ordinary }, original); // Caller's list is never mutated.
+    }
+
+    [Fact]
+    public async Task RemovingGateRestoresNativeDoomKill()
+    {
+        Creature witness = CreateCreature(500);
+        DoomObserverPower observer = Apply<DoomObserverPower>(witness, 1);
+        Apply<DoomPower>(_owner, 500);
+        Assert.Empty(DoomPower.GetDoomedCreatures([_owner]));
+        await PowerCmd.Remove(_gate);
+        Assert.Equal(new[] { _owner }, DoomPower.GetDoomedCreatures([_owner]));
+        await DoomPower.DoomKill([_owner]);
+        Assert.True(_owner.IsDead);
+        Assert.Equal(new[] { _owner }, observer.DoomDeaths);
+    }
+
+    [Fact]
+    public async Task ConvertedHpLossCanKillNormallyWithoutDoomDeathEvent()
+    {
+        Creature witness = CreateCreature(500);
+        DoomObserverPower observer = Apply<DoomObserverPower>(witness, 1);
+        _owner.SetCurrentHpInternal(100);
+        Apply<DoomPower>(_owner, 100);
+        await EndOwnerTurn();
+
+        Assert.True(_owner.IsDead);
+        Assert.DoesNotContain(_owner, _combat.Enemies);
+        Assert.Empty(observer.DoomDeaths);
+        Assert.Equal(0, _callbackCount); // A dead owner must not start another phase.
+    }
+
+    [Fact]
+    public async Task ReplenishedShadowScheduleKeepsHpThresholdAndDefersToIdle()
+    {
+        _owner.SetCurrentHpInternal(500);
+        ShadowTomorinDamageSchedule schedule = new();
+        schedule.Begin(200, 2);
+        _gate.DamageCallBack = () => { _callbackCount++; schedule.MarkDepleted(); };
+        Apply<DoomPower>(_owner, 100);
+        await EndOwnerTurn();
+        Assert.Equal(400, _owner.CurrentHp);
+        Assert.Equal(0, schedule.CurrentTurnIndex);
+        Assert.Equal(ShadowTomorinDamageScheduleResult.NextTurn, schedule.SettleEnemyAction());
+
+        await PowerCmd.ModifyAmount(_context, _gate, schedule.CurrentAllowance, null, null);
+        Assert.Equal(100m, _gate.RemainingAllowance);
+        Apply<DoomPower>(_owner, 100);
+        await EndOwnerTurn();
+        Assert.Equal(300, _owner.CurrentHp);
+        Assert.Equal(2, _callbackCount);
+        Assert.Equal(0m, _gate.RemainingAllowance);
+        Assert.Equal(ShadowTomorinDamageScheduleResult.PhaseComplete, schedule.SettleEnemyAction());
+    }
+
+    private Task EndOwnerTurn() => _gate.BeforeSideTurnEnd(_context, CombatSide.Enemy, [_owner]);
+
+    private Creature CreateCreature(int hp, CombatSide side = CombatSide.Enemy)
+    {
+        var monster = ModelDb.Monster<BigDummy>().ToMutable();
+        Creature creature = _combat.CreateCreature(monster, side, null);
+        _combat.AddCreature(creature);
+        creature.SetMaxHpInternal(hp);
+        creature.SetCurrentHpInternal(hp);
+        monster.SetUpForCombat();
+        return creature;
+    }
+
+    private static T Apply<T>(Creature owner, int amount) where T : PowerModel
+    {
+        T power = (T)ModelDb.Power<T>().ToMutable();
+        power.ApplyInternal(owner, amount);
+        return power;
+    }
+
+    public void Dispose()
+    {
+        _harmony.UnpatchAll(_harmony.Id);
+        TurnStateField.SetValue(CombatManager.Instance, _previousTurnState);
+        CombatManager.Instance.StateTracker.SetState(null!);
+        LocalContext.NetId = _previousNetId;
+        ModelDb.ResetForTest();
+        TestMode.IsOn = false;
+    }
+}
+
+public sealed class DoomObserverPower : PowerModel
+{
+    public override PowerType Type => PowerType.Buff;
+    public override PowerStackType StackType => PowerStackType.Single;
+    public bool PreventDamage { get; set; }
+    public Func<Task>? OnHpChanged { get; set; }
+    public List<decimal> HpChanges { get; private set; } = [];
+    public List<Creature> DoomDeaths { get; private set; } = [];
+    public int DamageEvents { get; private set; }
+
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        HpChanges = [];
+        DoomDeaths = [];
+    }
+
+    public override decimal ModifyHpLostBeforeOstyLate(Creature target, decimal amount, ValueProp props,
+        Creature? dealer, CardModel? cardSource) => PreventDamage && target == Owner ? 0m : amount;
+
+    public override async Task AfterCurrentHpChanged(Creature creature, decimal delta)
+    {
+        if (creature != Owner) return;
+        HpChanges.Add(delta);
+        if (OnHpChanged is not null) await OnHpChanged();
+    }
+
+    public override Task AfterDamageReceived(PlayerChoiceContext choiceContext, Creature target,
+        DamageResult result, ValueProp props, Creature? dealer, CardModel? cardSource)
+    {
+        if (target == Owner) DamageEvents++;
+        return Task.CompletedTask;
+    }
+
+    public override Task AfterDiedToDoom(PlayerChoiceContext choiceContext, IReadOnlyList<Creature> creatures)
+    {
+        DoomDeaths.AddRange(creatures);
+        return Task.CompletedTask;
+    }
+}

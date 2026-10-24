@@ -1,0 +1,13 @@
+namespace STS2_Tomorin_Mod.Characters
+{
+    public class Tomorin : MegaCrit.Sts2.Core.Models.CharacterModel { }
+}
+namespace PlaylistTests { public class ModBoss : MegaCrit.Sts2.Core.Models.EncounterModel { } }
+namespace PlaylistTests
+{
+    internal sealed class KeepOrderRandom : Random
+    {
+        public override int Next(int maxValue) => maxValue - 1;
+        public override int Next(int minValue, int maxValue) => maxValue - 1;
+    }
+}

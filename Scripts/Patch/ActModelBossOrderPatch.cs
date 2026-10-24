@@ -33,25 +33,6 @@ public class ActModelBossOrderPatch
     [HarmonyPostfix]
     public static void Postfix(object __instance, ref IEnumerable<EncounterModel> __result)
     {
-        if (TomorinModConfig.LoadModBoss)
-        {
-            //根据房间类型判断要给的boss
-            if (__instance is Underdocks)
-                __result = [ModelDb.Encounter<AnonBoss>()];
-            if (__instance is Overgrowth)
-                __result = [ModelDb.Encounter<TakiBoss>()];
-            if (__instance is Hive)
-                __result =
-                [
-                    ModelDb.Encounter<SoyoBoss>(),
-                    ModelDb.Encounter<RaanaBoss>(),
-                ];
-            if (__instance is Glory)
-                __result =
-                [
-                    ModelDb.Encounter<CrychicPhatomBoss>(),
-                    ModelDb.Encounter<OblivionisBoss>()
-                ];
-        }
+        __result = ActModelBossPatch.ApplyBossConfig(__instance, __result);
     }
 }

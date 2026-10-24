@@ -182,8 +182,10 @@ public sealed class CompetitionStageDevice : GiraffeStageDeviceRelic
 {
     protected override IEnumerable<IHoverTip> ExtraHoverTips => new[]
     {
-        HoverTipFactory.FromKeyword(CustomKeyWord.Inspiration)
+        HoverTipFactory.FromKeyword(CustomKeyWord.Inspiration),
+        HoverTipFactory.FromCard<StolenShine>(),
     };
+    
 
     private const int SelectionCount = 3;
 

@@ -41,6 +41,11 @@ public abstract class BaseCardIntentMonsterModel : CustomMonsterModel
         CardIntentMoveState state,
         CancellationToken cancellationToken = default) => Task.CompletedTask;
 
+    /// <summary>执行条件通过后、实际牌效开始前播放单元表现；不参与准备或投影。</summary>
+    protected internal virtual Task BeforeCardIntentUnitExecutionAsync(
+        BaseEnemyCard card,
+        CancellationToken cancellationToken = default) => Task.CompletedTask;
+
     /// <summary>
     /// 注册派生怪物创建的卡牌行动状态；同 StateId 重建时先解除旧订阅。
     /// </summary>

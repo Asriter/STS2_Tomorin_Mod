@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $PSScriptRoot
 
@@ -57,7 +57,7 @@ $paths = @(
     "Scripts/Services/BossMapVisualSynchronizer.cs",
     "STS2_Tomorin_Mod/localization/eng/events.json",
     "STS2_Tomorin_Mod/localization/zhs/events.json",
-    "STS2_Tomorin_Mod/images/events/Giraffe.png")
+    "STS2_Tomorin_Mod/images/events/FateGuidance.png")
 
 foreach ($path in $paths) {
     Assert-FileExists $path
@@ -72,15 +72,17 @@ $allSources = (Get-ChildItem -LiteralPath (Join-Path $root "Scripts") -Recurse -
 Assert-Contains $event "sealed\s+class\s+FateGuidance\s*:\s*CustomEventModel" "FateGuidance must be a sealed CustomEventModel."
 Assert-Contains $event "IsShared\s*=>\s*true" "FateGuidance must use the native shared-event flow."
 Assert-Contains $event "IsAllowed\s*\([^)]*IRunState[^)]*\)[\s\S]{0,300}(?:is\s+STS2_Tomorin_Mod\.Acts\.Stage|Acts\.Stage)" "FateGuidance must only be allowed in Stage."
-Assert-Contains $event "res://STS2_Tomorin_Mod/images/events/Giraffe\.png" "FateGuidance must reuse the approved Giraffe portrait."
+# 验证事件当前独立肖像与资源存在，避免继续锁定历史占位图。
+Assert-Contains $event "res://STS2_Tomorin_Mod/images/events/FateGuidance\.png" "FateGuidance must reference its shipped portrait."
 Assert-PatternsInOrder $event @(
     "CreateOption\s*\(\s*ChooseCrychic\s*,\s*InitialPage\s*,\s*nameof\s*\(\s*ChooseCrychic\s*\)\s*\)",
     "LockedOption\s*\(\s*nameof\s*\(\s*ChooseOblivionis\s*\)\s*,\s*InitialPage\s*\)",
     "LockedOption\s*\(\s*nameof\s*\(\s*ChooseTaki\s*\)\s*,\s*InitialPage\s*\)"
 ) "FateGuidance named options must keep the approved order, with only Crychic selectable and the other choices natively locked."
 
+# 验证当前 Stage 默认首领分支与独立结算页，保留锁定分支映射检查。
 foreach ($mapping in @(
-    @{ Handler = "ChooseCrychic"; Boss = "CrychicPhatomBoss"; Page = "CrychicPage" },
+    @{ Handler = "ChooseCrychic"; Boss = "ShadowTomorinBoss"; Page = "NormalPage" },
     @{ Handler = "ChooseOblivionis"; Boss = "OblivionisBoss"; Page = "OblivionisPage" },
     @{ Handler = "ChooseTaki"; Boss = "TakiBoss"; Page = "TakiPage" })) {
     Assert-Contains $event ("{0}[\s\S]{{0,900}}ModelDb\.Encounter<{1}>" -f $mapping.Handler, $mapping.Boss) `
@@ -138,7 +140,7 @@ $requiredLocalizationKeys = @(
     "${localizationPrefix}pages.INITIAL.options.ChooseOblivionis.description",
     "${localizationPrefix}pages.INITIAL.options.ChooseTaki.title",
     "${localizationPrefix}pages.INITIAL.options.ChooseTaki.description",
-    "${localizationPrefix}pages.CRYCHIC.description",
+    "${localizationPrefix}pages.NORMAL.description",
     "${localizationPrefix}pages.OBLIVIONIS.description",
     "${localizationPrefix}pages.TAKI.description")
 

@@ -28,49 +28,22 @@ namespace STS2_Tomorin_Mod.Powers;
 /// </summary>
 public sealed class OblivionisHiddenRevivalPower : BasePowerModel
 {
-    private class Data
-    {
-        public bool isHalfDead;
-    }
-
-    public bool IsHalfDead => GetInternalData<Data>().isHalfDead;
     // protected override bool IsVisibleInternal => false;
 
     public override PowerType Type => PowerType.Buff;
     public override PowerStackType StackType => PowerStackType.Single;
 
-    protected override object InitInternalData() => new Data();
-
-    public override Task BeforeDeath(Creature creature)
-    {
-        if (creature == base.Owner)
-        {
-            GetInternalData<Data>().isHalfDead = true;
-        }
-
-        return Task.CompletedTask;
-    }
-
     public override async Task AfterDeath(PlayerChoiceContext choiceContext, Creature creature,
         bool wasRemovalPrevented, float deathAnimLength)
     {
-        if (creature != base.Owner) return;
+        if (creature != base.Owner || wasRemovalPrevented) return;
 
         //判断是否能够叫隐藏boss
         var subBossCount = base.CombatState.Enemies.Count(e => e != base.Owner && e.IsAlive);
 
 
-        if (wasRemovalPrevented)
-        {
-            GetInternalData<Data>().isHalfDead = false;
-            return;
-        }
-
-        if (subBossCount < 4)
-        {
-            GetInternalData<Data>().isHalfDead = false;
-            return;
-        }
+        if (subBossCount < 4 || creature.Monster is not Oblivionis oblivionis ||
+            !oblivionis.TryBeginHiddenDeath()) return;
 
         // 1. 所有存活子Boss逃脱
         var subBosses = base.CombatState.Enemies
@@ -82,11 +55,7 @@ public sealed class OblivionisHiddenRevivalPower : BasePowerModel
         }
 
         // 2. Oblivionis进入DeadState
-        if (base.Owner.Monster is Oblivionis oblivionis)
-        {
-            oblivionis.PrepareForHiddenDeath();
-            oblivionis.SetMoveImmediate(oblivionis.DeadState);
-        }
+        oblivionis.SetMoveImmediate(oblivionis.DeadState);
         
         //播放bgm
         CustomAudioController.PlayMusic("FullPowerOblivionisBgm");
@@ -106,7 +75,7 @@ public sealed class OblivionisHiddenRevivalPower : BasePowerModel
         }
 
         // 5. 移除原Oblivionis尸体
-        GetInternalData<Data>().isHalfDead = false;
+        oblivionis.CompleteHiddenDeath();
         NCreature nCreature = NCombatRoom.Instance?.GetCreatureNode(creature);
         if (nCreature != null)
         {
@@ -114,16 +83,4 @@ public sealed class OblivionisHiddenRevivalPower : BasePowerModel
         }
     }
 
-    public override bool ShouldAllowHitting(Creature creature)
-    {
-        if (creature != base.Owner) return true;
-        return !IsHalfDead;
-    }
-
-    public override bool ShouldStopCombatFromEnding()
-    {
-        if (!IsHalfDead) return false;
-        return true;
-    }
-    // public override bool ShouldPowerBeRemovedAfterOwnerDeath() => false;
 }

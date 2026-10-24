@@ -15,7 +15,7 @@ namespace STS2_Tomorin_Mod.Cards;
 /// <summary>
 /// 碧天伴走 Hekitenbansou
 /// 金卡 1费 技能
-/// 作词 攻击卡*1
+/// 作词 状态卡*1
 /// 将一张"HekitenbansouToken"加入手牌，将这张卡的复制品加入手牌
 /// </summary>
 [Pool(typeof(TomorinCardPool))]
@@ -24,7 +24,7 @@ public class Hekitenbansou : BaseCardModel
     protected override IEnumerable<DynamicVar> CanonicalVars =>
         new List<DynamicVar>()
         {
-            new ComposeVar(new Dictionary<CardType, int>() { { CardType.Attack, 1 } }, ModelDb.Card<HekitenbansouToken>()),
+            new ComposeVar(new Dictionary<CardType, int>() { { CardType.Status, 1 } }, ModelDb.Card<HekitenbansouToken>()),
         };
 
     protected override IEnumerable<IHoverTip> ExtraHoverTips

@@ -73,13 +73,13 @@ public class Raana : CustomMonsterModel
         var context = new ThrowingPlayerChoiceContext();
         await PowerCmd.Apply<RaanaInterestPower>(context, Creature, 1, Creature, null);
 
-        if (CombatState.Players.Any(HasRelic<EmptyParfait>))
+        if (CombatState.Players.Any(HasRelic<MatchaParfait>))
         {
             await ApplyEmpoweredRoute(context);
             return;
         }
 
-        if (CombatState.Players.Any(HasRelic<MatchaParfait>))
+        if (CombatState.Players.Any(HasRelic<EmptyParfait>))
         {
             await ApplyWeakenedRoute(context);
             return;
@@ -204,6 +204,7 @@ public class Raana : CustomMonsterModel
 
     private async Task SleepMove(IReadOnlyList<Creature> targets)
     {
+        await CreatureCmd.TriggerAnim(Creature, "Cast", 0.25f);
         await ApplyPendingUnwell();
     }
 
@@ -212,6 +213,7 @@ public class Raana : CustomMonsterModel
         // await ApplyPendingUnwell();
         await DamageCmd.Attack(S1Attack)
             .FromMonster(this)
+            .WithAttackerAnim("Attack", 0.3f)
             .WithHitFx("vfx/vfx_attack_blunt")
             .Execute(null);
     }
@@ -226,6 +228,7 @@ public class Raana : CustomMonsterModel
         await DamageCmd.Attack(S2Attack)
             .WithHitCount(S2HitCount)
             .FromMonster(this)
+            .WithAttackerAnim("Attack", 0.3f)
             .WithHitFx("vfx/vfx_attack_blunt")
             .Execute(null);
         await CreatureCmd.GainBlock(Creature, S2Block, ValueProp.Move, null);
@@ -233,6 +236,7 @@ public class Raana : CustomMonsterModel
 
     private async Task S3Move(IReadOnlyList<Creature> targets)
     {
+        await CreatureCmd.TriggerAnim(Creature, "Cast", 0.25f);
         var debuffs = Creature.Powers
             .Where(power => power.Type == PowerType.Debuff && power is not RaanaUnwellPower)
             .ToList();
@@ -268,6 +272,7 @@ public class Raana : CustomMonsterModel
         _isResolvingS4 = true;
         await DamageCmd.Attack(S4Attack)
             .FromMonster(this)
+            .WithAttackerAnim("Attack", 0.3f)
             .WithHitFx("vfx/vfx_attack_blunt")
             .Execute(null);
         await PowerCmd.Apply<WeakPower>(new ThrowingPlayerChoiceContext(), targets, 2, Creature, null);
@@ -280,6 +285,7 @@ public class Raana : CustomMonsterModel
         _isResolvingS4 = true;
         await DamageCmd.Attack(S4Attack)
             .FromMonster(this)
+            .WithAttackerAnim("Attack", 0.3f)
             .WithHitFx("vfx/vfx_attack_blunt")
             .Execute(null);
         await PowerCmd.Apply<VulnerablePower>(new ThrowingPlayerChoiceContext(), targets, 2, Creature, null);
@@ -293,6 +299,7 @@ public class Raana : CustomMonsterModel
         await DamageCmd.Attack(S4HighAttack)
             .WithHitCount(S4HighHitCount)
             .FromMonster(this)
+            .WithAttackerAnim("Attack", 0.3f)
             .WithHitFx("vfx/vfx_attack_blunt")
             .Execute(null);
         await PowerCmd.Apply<StrengthPower>(new ThrowingPlayerChoiceContext(), Creature, 1, Creature, null);

@@ -1,0 +1,16 @@
+[remap]
+
+importer="spine.atlas"
+type="SpineAtlasResource"
+uid="uid://cwojhk1hnstxe"
+path="res://.godot/imported/skeleton.atlas-670377ccb69a3ca869807b693da3a139.spatlas"
+
+[deps]
+
+source_file="res://STS2_Tomorin_Mod/spine/characters/tomorin/skeleton.atlas"
+dest_files=["res://.godot/imported/skeleton.atlas-670377ccb69a3ca869807b693da3a139.spatlas"]
+
+[params]
+
+normal_map_prefix="n"
+specular_map_prefix="s"

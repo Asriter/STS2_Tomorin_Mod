@@ -1,6 +1,6 @@
 [gd_scene load_steps=2 format=3 uid="uid://b6rqph13y6mb6"]
 
-[ext_resource type="Texture2D" uid="uid://c643ckqyff4kw" path="res://STS2_Tomorin_Mod/animations/characters/tomorin/tomorin.png" id="2_ff6up"]
+[ext_resource type="Texture2D" uid="uid://c643ckqyff4kw" path="res://STS2_Tomorin_Mod/spine/characters/tomorin/tomorin.png" id="2_ff6up"]
 
 [node name="TomorinMerchant" type="Node2D"]
 

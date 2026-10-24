@@ -24,6 +24,8 @@ public partial class MainFile : Godot.Node
         harmony.PatchAll();
         
         //加载设置
-        ModConfigRegistry.Register(ModId, new TomorinModConfig());
+        var config = new TomorinModConfig();
+        ModConfigRegistry.Register(ModId, config);
+        Audio.CharacterPlaylistSession.Initialize(config);
     }
 }

@@ -11,7 +11,6 @@ public class MusicControllerUpdateTrackPatch
     [HarmonyPostfix]
     private static void Postfix(string label, float trackIndex)
     {
-        if (Math.Abs(trackIndex - 7) < 0.001f)
-            CustomAudioController.StopMusic();
+        CharacterPlaylistSession.TrackUpdated(label, trackIndex);
     }
 }

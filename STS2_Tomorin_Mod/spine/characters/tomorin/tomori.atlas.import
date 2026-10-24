@@ -1,0 +1,16 @@
+[remap]
+
+importer="spine.atlas"
+type="SpineAtlasResource"
+uid="uid://cn7ffopkvwwoi"
+path="res://.godot/imported/tomori.atlas-f61eefde82c28c397c8bae042f8f18ed.spatlas"
+
+[deps]
+
+source_file="res://STS2_Tomorin_Mod/spine/characters/tomorin/tomori.atlas"
+dest_files=["res://.godot/imported/tomori.atlas-f61eefde82c28c397c8bae042f8f18ed.spatlas"]
+
+[params]
+
+normal_map_prefix="n"
+specular_map_prefix="s"

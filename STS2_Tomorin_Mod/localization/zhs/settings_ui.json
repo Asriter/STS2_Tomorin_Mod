@@ -1,4 +1,7 @@
 {
   "STS2_TOMORIN_MOD.mod_title": "高松灯Mod",
-  "STS2_TOMORIN_MOD-LOAD_MOD_BOSS.title": "是否使用mod boss"
+  "STS2_TOMORIN_MOD-USE_MOD_BGM.title": "使用角色歌单 BGM",
+  "STS2_TOMORIN_MOD-USE_MOD_BGM.hover.desc": "为 Tomorin 在地图与非 Mod Boss 战中播放角色歌单；进入下一章切换下一首。关闭不影响 Mod Boss 专属音乐。",
+  "STS2_TOMORIN_MOD-LOAD_MOD_BOSS.title": "是否使用mod boss",
+  "STS2_TOMORIN_MOD-RANDOM_LOAD_MOD_BOSS.title": "随机混合原版与Mod Boss（需开启Mod Boss）"
 }

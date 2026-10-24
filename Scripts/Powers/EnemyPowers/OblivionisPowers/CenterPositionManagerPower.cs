@@ -30,7 +30,6 @@ public class CenterPositionManagerPower : BasePowerModel
     {
         public Creature? centerPositionCreature;
         public HashSet<Type> killRegistry = new();
-        public int phaseState; // 0=Phase1, 1=Phase2, 2=Hidden
         public bool cPositionMechanismActive = true;
         public bool isInitialized;
     }
@@ -61,13 +60,12 @@ public class CenterPositionManagerPower : BasePowerModel
 
     #region Death Prevention Hooks
 
-    public override bool ShouldStopCombatFromEnding() => true;
-
     public override bool ShouldCreatureBeRemovedFromCombatAfterDeath(Creature creature)
     {
         var data = GetInternalData<Data>();
-        if (creature != base.Owner || data.killRegistry.Count == 0) return true;
-        return false; // Oblivionis stays for revival
+        if (creature != base.Owner || creature.Monster is not Oblivionis oblivionis) return true;
+        return !(oblivionis.IsWaitingForRevival ||
+                 (oblivionis.CanStartDeathTransition && data.killRegistry.Count > 0));
     }
 
     public override bool ShouldPowerBeRemovedAfterOwnerDeath() => false;
@@ -80,6 +78,8 @@ public class CenterPositionManagerPower : BasePowerModel
         IReadOnlyList<Creature> participants, ICombatState combatState)
     {
         var data = GetInternalData<Data>();
+
+        if (!data.cPositionMechanismActive) return;
 
         // 首次玩家回合：初始化C位、给非C位敌人施加Intangible、发放PositionZero
         if (side == CombatSide.Player)
@@ -132,8 +132,6 @@ public class CenterPositionManagerPower : BasePowerModel
             }
         }
 
-        // if (side != CombatSide.Enemy) return;
-        // if (!data.cPositionMechanismActive) return;
     }
 
     #endregion
@@ -143,7 +141,7 @@ public class CenterPositionManagerPower : BasePowerModel
     public override async Task AfterCardPlayed(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         var data = GetInternalData<Data>();
-        // if (!data.cPositionMechanismActive) return;
+        if (!data.cPositionMechanismActive) return;
 
         if (cardPlay.Card is Cards.EnemyCards.PositionZero)
         {
@@ -192,12 +190,13 @@ public class CenterPositionManagerPower : BasePowerModel
         else if (creature == base.Owner)
         {
             // Oblivionis死亡
-            if (wasRemovalPrevented) return;
+            if (wasRemovalPrevented || creature.Monster is not Oblivionis boss ||
+                !boss.CanStartDeathTransition) return;
 
             if (data.killRegistry.Count == 0)
             {
                 // 0子Boss死亡 → 隐藏Boss（由OblivionisHiddenRevivalPower处理）
-                data.phaseState = 2;
+                data.cPositionMechanismActive = false;
             }
             else
             {
@@ -317,12 +316,12 @@ public class CenterPositionManagerPower : BasePowerModel
         }
     }
 
-    private bool _isReliving = false;
-
     private async Task TransitionToPhase2(Data data)
     {
+        // Latch before the first await: death callbacks must not schedule another revival.
+        if (Owner.Monster is not Oblivionis oblivionis || !oblivionis.TryBeginPhase2Revival()) return;
+
         data.cPositionMechanismActive = false;
-        data.phaseState = 1;
 
         // 普通二阶段转场：隐藏Boss路径由OblivionisHiddenRevivalPower单独处理。
         var subBosses = base.CombatState.Enemies
@@ -344,23 +343,7 @@ public class CenterPositionManagerPower : BasePowerModel
         await PowerCmd.Apply<OblivionisPhase2Power>(new ThrowingPlayerChoiceContext(), base.Owner, 1, base.Owner, null);
 
         // 切换到二阶段状态机
-        if (base.Owner.Monster is Oblivionis oblivionis)
-        {
-            base.Owner.Monster.SetMoveImmediate(oblivionis.WaitRelive, forceTransition: true);
-        }
-
-        _isReliving = true;
-        // await CreatureCmd.TriggerAnim(Owner, "Skill_2_Loop_B", 3.0f);
-
-        // //移除自身和复活buff
-        // await PowerCmd.Remove<CenterPositionManagerPower>(Owner);
-        // await PowerCmd.Remove<OblivionisHiddenRevivalPower>(Owner);
-    }
-    
-    public override bool ShouldAllowHitting(Creature creature)
-    {
-        if (creature != base.Owner) return true;
-        return !_isReliving;
+        oblivionis.SetMoveImmediate(oblivionis.WaitRelive, forceTransition: true);
     }
 
     #endregion

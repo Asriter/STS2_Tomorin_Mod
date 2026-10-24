@@ -1,0 +1,14 @@
+[remap]
+
+importer="spine.skel"
+type="SpineSkeletonFileResource"
+uid="uid://dv3pkhuxqcqsq"
+path="res://.godot/imported/tmoris.skel-3d455817121ce6c248be66edc5e4b0c3.spskel"
+
+[deps]
+
+source_file="res://STS2_Tomorin_Mod/spine/enemies/Tmoris/tmoris.skel"
+dest_files=["res://.godot/imported/tmoris.skel-3d455817121ce6c248be66edc5e4b0c3.spskel"]
+
+[params]
+

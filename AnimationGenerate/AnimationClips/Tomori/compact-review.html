@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>高松灯 · 关键帧一屏预览</title>
+  <style>
+    :root { color-scheme:light; --ink:#29374a; --muted:#748094; --accent:#47618f; --line:#dde3ec; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:#f4f6f9; color:var(--ink); font-family:"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif; font-size:12px; line-height:1.5; }
+    main { width:1198px; margin:18px auto 16px; }
+    header { display:flex; justify-content:space-between; align-items:center; gap:22px; margin-bottom:13px; }
+    h1 { margin:0; font-size:22px; letter-spacing:.03em; line-height:1.35; }
+    .subtitle { margin:4px 0 0; color:var(--muted); font-size:11px; }
+    .review-link { flex:none; padding:7px 12px; border:1px solid #ced8e8; border-radius:6px; background:#fff; color:var(--accent); font-size:12px; text-decoration:none; }
+    .review-link:hover { background:#eaf0f8; }
+    .grid { display:grid; grid-template-columns:repeat(5,230px); column-gap:12px; row-gap:9px; }
+    .column-head { display:flex; align-items:baseline; justify-content:space-between; padding:0 2px 3px; border-bottom:1px solid var(--line); }
+    h2 { margin:0; font-size:16px; line-height:1.55; }
+    .duration { color:var(--accent); font-size:11px; font-variant-numeric:tabular-nums; }
+    figure { margin:0; }
+    .canvas { display:block; width:230px; height:230px; border:1px solid var(--line); border-radius:7px; overflow:hidden; background:#e9edf3; }
+    .canvas img { display:block; width:100%; height:100%; object-fit:contain; }
+    figcaption { display:flex; align-items:baseline; justify-content:space-between; gap:5px; margin:6px 2px 3px; height:19px; }
+    .label { font-size:12px; font-weight:600; }
+    .time { color:var(--muted); font:10px/1.5 ui-monospace,"SFMono-Regular",Consolas,monospace; }
+    footer { display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; margin-top:12px; padding-top:10px; border-top:1px solid var(--line); font-size:10px; color:var(--muted); }
+    footer strong { color:var(--accent); font-weight:500; }
+    a:focus-visible { outline:3px solid #9eb3d9; outline-offset:3px; }
+    @media(max-width:1225px) { main { width:calc(100% - 28px); margin-top:14px; } .grid { grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; } .canvas { width:100%; height:auto; aspect-ratio:1; } h2 { font-size:13px; } }
+    @media(max-width:650px) { main { min-width:590px; } body { overflow-x:auto; } header { gap:10px; } h1 { font-size:18px; } .subtitle { font-size:10px; } .label { font-size:10px; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div><h1>高松灯 · 关键帧一屏预览</h1><p class="subtitle">8 个关键姿态＋1 个倒地备选 · 等待确认 · 非成品动画</p></div>
+    <a class="review-link" href="review.html">完整审阅与倒地备选 →</a>
+  </header>
+  <div class="grid" aria-label="五个动作各两张关键帧预览">
+    <div class="column-head"><h2>attack</h2><span class="duration">1.3 秒</span></div>
+    <div class="column-head"><h2>die</h2><span class="duration">1 秒</span></div>
+    <div class="column-head"><h2>idle_loop</h2><span class="duration">4 秒</span></div>
+    <div class="column-head"><h2>cast</h2><span class="duration">1 秒</span></div>
+    <div class="column-head"><h2>hurt</h2><span class="duration">0.33 秒</span></div>
+
+    <figure><a class="canvas" href="attack/drafts/r01/anticipation.png" target="_blank" rel="noopener"><img src="attack/drafts/r01/anticipation.png" alt="attack 蓄势关键帧"></a><figcaption><span class="label">蓄势 · 收肩吸气</span><span class="time">0.22 s</span></figcaption></figure>
+    <figure><a class="canvas" href="die/drafts/r01/collapse.png" target="_blank" rel="noopener"><img src="die/drafts/r01/collapse.png" alt="die 失力下沉关键帧"></a><figcaption><span class="label">失力 · 护住麦克风</span><span class="time">0.55 s</span></figcaption></figure>
+    <figure><a class="canvas" href="idle_loop/drafts/r01/breath.png" target="_blank" rel="noopener"><img src="idle_loop/drafts/r01/breath.png" alt="idle_loop 轻微呼吸关键帧"></a><figcaption><span class="label">呼吸 · 轻微起伏</span><span class="time">1.00 s</span></figcaption></figure>
+    <figure><a class="canvas" href="_shared/neutral-source.png" target="_blank" rel="noopener"><img src="_shared/neutral-source.png" alt="cast 中性站姿起点"></a><figcaption><span class="label">起点 · 中性站姿</span><span class="time">0.00 s</span></figcaption></figure>
+    <figure><a class="canvas" href="_shared/neutral-source.png" target="_blank" rel="noopener"><img src="_shared/neutral-source.png" alt="hurt 中性站姿起点"></a><figcaption><span class="label">起点 · 中性站姿</span><span class="time">0.00 s</span></figcaption></figure>
+
+    <figure><a class="canvas" href="attack/drafts/r01/peak.png" target="_blank" rel="noopener"><img src="attack/drafts/r01/peak.png" alt="attack 前倾发声关键帧"></a><figcaption><span class="label">发声 · 前倾唱出</span><span class="time">0.55 s</span></figcaption></figure>
+    <figure><a class="canvas" href="die/drafts/r02/terminal.png" target="_blank" rel="noopener"><img src="die/drafts/r02/terminal.png" alt="die r02 倒地终态关键帧"></a><figcaption><span class="label">倒下 · 保持终态</span><span class="time">0.90 s · r02</span></figcaption></figure>
+    <figure><a class="canvas" href="idle_loop/drafts/r01/blink.png" target="_blank" rel="noopener"><img src="idle_loop/drafts/r01/blink.png" alt="idle_loop 自然眨眼关键帧"></a><figcaption><span class="label">眨眼 · 安静握麦</span><span class="time">2.00 s</span></figcaption></figure>
+    <figure><a class="canvas" href="cast/drafts/r01/peak.png" target="_blank" rel="noopener"><img src="cast/drafts/r01/peak.png" alt="cast 展开手势传递诗句关键帧"></a><figcaption><span class="label">吟咏 · 向外传递</span><span class="time">0.50 s</span></figcaption></figure>
+    <figure><a class="canvas" href="hurt/drafts/r01/peak.png" target="_blank" rel="noopener"><img src="hurt/drafts/r01/peak.png" alt="hurt 短促后缩关键帧"></a><figcaption><span class="label">受击 · 短促后缩</span><span class="time">0.10 s</span></figcaption></figure>
+  </div>
+  <footer><span><strong>动作姿态待确认</strong>；接地与透明边缘仍需在视频输入前校准。</span><span>同尺寸方形画布等比展示 · 点击图片查看原文件</span></footer>
+</main>
+</body>
+</html>

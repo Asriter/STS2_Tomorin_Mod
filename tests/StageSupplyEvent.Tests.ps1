@@ -55,12 +55,15 @@ Assert-Contains $event "PlayerCmd\.GainGold\(100m,\s*Owner,\s*false\)" `
     "The first layer must grant exactly 100 ordinary reward gold, not stolen gold."
 Assert-Contains $event "new\s+CardCreationOptions\([\s\S]*?Owner\.Character\.CardPool[\s\S]*?card\.Rarity\s*==\s*CardRarity\.Rare" `
     "The card pack must contain only rare cards from the owner's character pool."
-Assert-Contains $event "CardFactory\.CreateForReward\(Owner,\s*3,\s*options\)\.ToList\(\)" `
-    "The second layer must populate three visible card candidates before opening selection."
-Assert-Contains $event "SelectCardsToAddToDeckFromGrid\(" `
-    "The second layer must use the event card-grid workflow that adds the selected card to the deck."
-Assert-Contains $event "new\s+CardSelectorPrefs\([\s\S]*?0,\s*1\)" `
-    "The rare pack must allow selecting at most one of the three candidates."
+# 验证原生奖励结果转成可见候选，再通过可跳过的选一界面加入牌组并记录未选历史。
+Assert-Contains $event "CardFactory\.CreateForReward\(Owner,\s*3,\s*options\)\.Select[\s\S]*?r\s*=>\s*r\.Card[\s\S]*?\.ToList<CardModel>\(\)" `
+    "The second layer must populate visible candidates from each native reward result."
+Assert-Contains $event "CardSelectCmd\.FromChooseACardScreen\([\s\S]*?cards,[\s\S]*?Owner,[\s\S]*?canSkip:\s*true\)" `
+    "The second layer must use the native choose-one card screen and allow skipping."
+Assert-Contains $event "if\s*\(chosenCard\s*!=\s*null\)[\s\S]*?CardPileCmd\.Add\(chosenCard,\s*PileType\.Deck\)" `
+    "Only the selected non-null candidate may be added to the deck."
+Assert-Contains $event "foreach\s*\(CardModel\s+card\s+in\s+cards\)[\s\S]*?card\s*!=\s*chosenCard[\s\S]*?CardChoices\.Add\(new\s+CardChoiceHistoryEntry\(card,\s*false\)\)" `
+    "Unselected candidates must still be recorded in card-choice history."
 Assert-NotContains $event "ClaimableCardReward|OnSelect\(\)" `
     "The event must not bypass CardReward.Populate by invoking its protected selection method directly."
 Assert-Contains $event "RelicFactory\.PullNextRelicFromFront\(Owner\)\.ToMutable\(\)" `

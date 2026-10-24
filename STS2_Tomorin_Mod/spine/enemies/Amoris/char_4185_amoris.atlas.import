@@ -1,0 +1,16 @@
+[remap]
+
+importer="spine.atlas"
+type="SpineAtlasResource"
+uid="uid://da1cx0wsxvpji"
+path="res://.godot/imported/char_4185_amoris.atlas-1216f28a957fd4635eb4d31d5fbbd73d.spatlas"
+
+[deps]
+
+source_file="res://STS2_Tomorin_Mod/spine/enemies/Amoris/char_4185_amoris.atlas"
+dest_files=["res://.godot/imported/char_4185_amoris.atlas-1216f28a957fd4635eb4d31d5fbbd73d.spatlas"]
+
+[params]
+
+normal_map_prefix="n"
+specular_map_prefix="s"

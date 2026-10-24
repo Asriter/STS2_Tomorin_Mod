@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>高松灯 · 关键帧姿态审阅 r01</title>
+  <style>
+    :root { color-scheme: light; --ink:#263348; --muted:#6b7789; --page:#f3f5f8; --paper:#fff; --line:#dce2eb; --accent:#425b91; --check-a:#eef1f5; --check-b:#e4e9f0; --guide:#ef947b; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--page); color:var(--ink); font-family:"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif; font-size:14px; line-height:1.65; }
+    button { font:inherit; }
+    main { max-width:1300px; margin:0 auto; padding:38px 36px 50px; }
+    .intro { display:grid; grid-template-columns:1fr 186px; align-items:center; gap:36px; padding-bottom:25px; border-bottom:1px solid var(--line); }
+    .eyebrow { margin:0 0 9px; color:var(--accent); font-size:11px; font-weight:700; letter-spacing:.19em; text-transform:uppercase; }
+    h1 { margin:0 0 12px; font-size:30px; line-height:1.3; letter-spacing:.03em; }
+    .subline { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:13px; }
+    .badge { display:inline-block; padding:3px 10px; border:1px solid #d6deed; border-radius:5px; background:#eaf0f9; color:#415b88; font-size:12px; }
+    .badge.neutral { border-color:var(--line); background:#fff; color:var(--muted); }
+    .intro p { max-width:790px; margin:9px 0 0; color:var(--muted); }
+    .reference { margin:0; }
+    .reference .canvas { border:1px solid var(--line); border-radius:10px; }
+    .reference figcaption { margin-top:6px; text-align:center; color:var(--muted); font-size:11px; }
+    .toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:22px 0 25px; }
+    .toolbar-label { color:var(--muted); margin-right:4px; font-size:12px; }
+    .toolbar button { padding:6px 12px; background:var(--paper); border:1px solid var(--line); color:var(--ink); border-radius:6px; cursor:pointer; font-size:12px; }
+    .toolbar button:hover { border-color:#90a3c2; }
+    .toolbar button[aria-pressed="true"] { color:#fff; border-color:var(--accent); background:var(--accent); }
+    .toolbar .hint { margin-left:auto; color:var(--muted); font-size:11px; }
+    .action { margin:0 0 26px; padding:20px; background:var(--paper); border:1px solid var(--line); border-radius:12px; }
+    .action-heading { display:flex; flex-wrap:wrap; align-items:baseline; gap:12px; margin:0 0 5px; }
+    h2 { margin:0; font-size:19px; letter-spacing:.025em; font-weight:700; }
+    h2 .cn { color:var(--muted); font-size:13px; font-weight:400; margin-left:8px; }
+    .duration { font-variant-numeric:tabular-nums; color:var(--accent); font-size:13px; font-weight:600; }
+    .behavior { margin-left:auto; font-size:11px; color:var(--muted); }
+    .design { margin:0 0 16px; color:var(--muted); font-size:12px; }
+    .frames { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
+    .frame { margin:0; min-width:0; }
+    .canvas { position:relative; aspect-ratio:1; overflow:hidden; background-color:var(--check-a); background-image:linear-gradient(45deg,var(--check-b) 25%,transparent 25%),linear-gradient(-45deg,var(--check-b) 25%,transparent 25%),linear-gradient(45deg,transparent 75%,var(--check-b) 75%),linear-gradient(-45deg,transparent 75%,var(--check-b) 75%); background-size:20px 20px; background-position:0 0,0 10px,10px -10px,-10px 0; border:1px solid #e0e5ed; border-radius:7px; }
+    .canvas a { position:absolute; inset:0; display:block; }
+    .canvas img { display:block; position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
+    .missing { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; color:#76849b; font-size:12px; pointer-events:none; }
+    .missing small { font-size:10px; opacity:.75; }
+    .has-image .missing { display:none; }
+    .failed img { visibility:hidden; }
+    body.guides .canvas::after { content:""; position:absolute; left:0; right:0; top:96%; border-top:1px dashed var(--guide); pointer-events:none; }
+    figcaption { margin-top:8px; }
+    .caption-top { display:flex; align-items:baseline; justify-content:space-between; gap:6px; }
+    .pose { font-size:12px; font-weight:600; }
+    .time { white-space:nowrap; color:var(--accent); font:11px/1.4 ui-monospace,"SFMono-Regular",Consolas,monospace; }
+    .caption-note { display:block; color:var(--muted); font-size:10px; margin-top:2px; }
+    .alternative { margin-top:17px; border-top:1px solid var(--line); padding-top:12px; color:var(--muted); font-size:12px; }
+    .alternative summary { cursor:pointer; color:var(--accent); }
+    .alternative-content { display:flex; align-items:center; gap:16px; padding-top:12px; }
+    .alternative .canvas { width:165px; flex:none; }
+    .alternative p { margin:0; max-width:470px; }
+    body.dark-preview { --check-a:#313b4b; --check-b:#293240; }
+    body.dark-preview .canvas { border-color:#445066; }
+    body.dark-preview .missing { color:#bcc8da; }
+    footer { display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px; color:var(--muted); font-size:11px; padding:0 2px; }
+    footer a { color:var(--accent); text-decoration:none; }
+    footer a:hover { text-decoration:underline; }
+    button:focus-visible,a:focus-visible { outline:3px solid #9eb3d9; outline-offset:3px; }
+    @media(max-width:850px) { main { padding:22px 18px 35px; } .intro { grid-template-columns:1fr 135px; gap:18px; } h1 { font-size:24px; } .action { padding:14px; } .frames { gap:8px; } .toolbar .hint { flex-basis:100%; margin-left:0; } }
+    @media(max-width:560px) { .intro { grid-template-columns:1fr; } .reference { width:155px; } .frames { grid-template-columns:repeat(2,minmax(0,1fr)); gap:17px 10px; } .behavior { margin-left:0; } .action-heading { gap:8px; } }
+    @media print { .toolbar { display:none; } main { padding:0; } .action { break-inside:avoid; } body { background:#fff; } }
+  </style>
+</head>
+<body>
+<main>
+  <header class="intro">
+    <div>
+      <p class="eyebrow">Tomori · Pose review</p>
+      <h1>高松灯 · 关键帧姿态审阅 r01</h1>
+      <div class="subline"><span class="badge">等待确认</span><span class="badge neutral">非成品动画</span><span class="badge neutral">8 个关键姿态＋1 个倒地备选</span></div>
+      <p>以原图为身份与比例基准，保留右向视角、服装和有线麦克风。动作围绕「拘谨蓄势 → 真诚发声」展开；请重点看表情、发力方式与角色感。</p>
+      <p>各格按同一方形画布等比显示，未单独放大人物。共享起止姿态直接引用原图；几何检查和用户确认完成后，再进入视频制作。</p>
+    </div>
+    <figure class="reference">
+      <div class="canvas"><a href="_shared/neutral-source.png" target="_blank" rel="noopener"><img src="_shared/neutral-source.png" alt="用户提供的高松灯中性站姿原图"></a><div class="missing">原图待载入</div></div>
+      <figcaption>中性原图 · 1254 × 1254<br>头部尺度与角色身份基准</figcaption>
+    </figure>
+  </header>
+
+  <div class="toolbar" aria-label="审阅显示选项">
+    <span class="toolbar-label">透明底预览</span>
+    <button type="button" id="light" aria-pressed="true">浅色背景</button>
+    <button type="button" id="dark" aria-pressed="false">深色背景</button>
+    <button type="button" id="ground" aria-pressed="false">接地辅助线</button>
+    <span class="hint">点击图片查看原文件 · 辅助线仅供观察，不代表已完成配准</span>
+  </div>
+
+  <section class="action" aria-labelledby="attack-title">
+    <div class="action-heading"><h2 id="attack-title">attack<span class="cn">攻击</span></h2><span class="duration">1.3 秒</span><span class="behavior">一次性 · 回到中性站姿</span></div>
+    <p class="design">收肩吸气，握紧麦克风；向右前倾唱出一句，再收回重心。用歌声的决心体现攻击感。</p>
+    <div class="frames">
+      <figure class="frame"><div class="canvas"><a href="_shared/neutral-source.png" target="_blank" rel="noopener"><img src="_shared/neutral-source.png" alt="attack 起点：中性站姿"></a><div class="missing">待载入</div></div><figcaption><div class="caption-top"><span class="pose">01 · 起点</span><span class="time">0.00 s</span></div><span class="caption-note">共享中性原图</span></figcaption></figure>
+      <figure class="frame"><div class="canvas"><a href="attack/drafts/r01/anticipation.png" target="_blank" rel="noopener"><img src="attack/drafts/r01/anticipation.png" alt="attack 蓄势：收肩吸气，双手握麦"></a><div class="missing">待生成<small>anticipation</small></div></div><figcaption><div class="caption-top"><span class="pose">02 · 蓄势</span><span class="time">0.22 s</span></div><span class="caption-note">吸气、收肩、握紧麦克风</span></figcaption></figure>
+      <figure class="frame"><div class="canvas"><a href="attack/drafts/r01/peak.png" target="_blank" rel="noopener"><img src="attack/drafts/r01/peak.png" alt="attack 峰值：向右前倾，坚定地唱出一句"></a><div class="missing">待生成<small>peak</small></div></div><figcaption><div class="caption-top"><span class="pose">03 · 发声</span><span class="time">0.55 s</span></div><span class="caption-note">前倾、坚定目光、歌声发力</span></figcaption></figure>
+      <figure class="frame"><div class="canvas"><a href="_shared/neutral-source.png" target="_blank" rel="noopener"><img src="_shared/neutral-source.png" alt="attack 终点：回到共享中性站姿"></a><div class="missing">待载入</div></div><figcaption><div class="caption-top"><span class="pose">04 · 收势</span><span class="time">1.30 s</span></div><span class="caption-note">与起点引用同一文件</span></figcaption></figure>
+    </div>
+  </section>
+
+  <section class="action" aria-labelledby="die-title">
+    <div class="action-heading"><h2 id="die-title">die<span class="cn">倒下</span></h2><span class="duration">1 秒</span><span class="behavior">一次性 · 保持倒地终态</span></div>
+    <p class="design">膝部失力，身体下沉，仍本能地护住麦克风；倒下后保持安静的终态。</p>
+    <div class="frames">
+      <figure class="frame"><div class="canvas"><a href="_shared/neutral-source.png" target="_blank" rel="noopener"><img src="_shared/neutral-source.png" alt="die 起点：中性站姿"></a><div class="missing">待载入</div></div><figcaption><div class="caption-top"><span class="pose">01 · 起点</span><span class="time">0.00 s</span></div><span class="caption-note">共享中性原图</span></figcaption></figure>
+      <figure class="frame"><div class="canvas"><a href="die/drafts/r01/collapse.png" target="_blank" rel="noopener"><img src="die/drafts/r01/collapse.png" alt="die 下沉：双膝失力，护住麦克风"></a><div class="missing">待生成<small>collapse</small></div></div><figcaption><div class="caption-top"><span class="pose">02 · 失力</span><span class="time">0.55 s</span></div><span class="caption-note">膝部下沉、身体蜷收</span></figcaption></figure>
+      <figure class="frame"><div class="canvas"><a href="die/drafts/r02/terminal.png" target="_blank" rel="noopener"><img src="die/drafts/r02/terminal.png" alt="die 倒地终态：头低垂，麦克风留在身边"></a><div class="missing">待生成<small>terminal · r02</small></div></div><figcaption><div class="caption-top"><span class="pose">03 · 倒下</span><span class="time">0.90 s</span></div><span class="caption-note">身体接地、头部低垂 · r02</span></figcaption></figure>
+      <figure class="frame"><div class="canvas"><a href="die/drafts/r02/terminal.png" target="_blank" rel="noopener"><img src="die/drafts/r02/terminal.png" alt="die 最终保持：与倒地关键帧相同"></a><div class="missing">待生成<small>terminal · hold</small></div></div><figcaption><div class="caption-top"><span class="pose">04 · 保持</span><span class="time">1.00 s</span></div><span class="caption-note">复用倒地终态，不返回站姿</span></figcaption></figure>
+    </div>
+    <details class="alternative">
+      <summary>倒地备选：蜷缩侧卧</summary>
+      <div class="alternative-content">
+        <div class="canvas"><a href="die/drafts/r01/terminal.png" target="_blank" rel="noopener"><img src="die/drafts/r01/terminal.png" alt="倒地备选 r01：蜷缩侧卧"></a><div class="missing">待载入<small>terminal · r01</small></div></div>
+        <p>保留 r01 作为姿态备选。主序列使用上方 r02；此图用于比较倒下后的身体轮廓与角色感。</p>
+      </div>
+    </details>
+  </section>
+
+  <section class="action" aria-labelledby="idle-title">
+    <div class="action-heading"><h2 id="idle-title">idle_loop<span class="cn">待机</span></h2><span class="duration">4 秒</span><span class="behavior">完整循环 · 首尾共用中性站姿</span></div>
+    <p class="design">安静地握住麦克风，小幅呼吸、轻微重心变化与自然眨眼。发梢和衣摆随身体轻动。</p>
+    <div class="frames">
+      <figure class="frame"><div class="canvas"><a href="_shared/neutral-source.png" target="_blank" rel="noopener"><img src="_shared/neutral-source.png" alt="idle_loop 循环起点：中性站姿"></a><div class="missing">待载入</div></div><figcaption><div class="caption-top"><span class="pose">01 · 起点</span><span class="time">0.00 s</span></div><span class="caption-note">共享中性原图</span></figcaption></figure>
+      <figure class="frame"><div class="canvas"><a href="idle_loop/drafts/r01/breath.png" target="_blank" rel="noopener"><img src="idle_loop/drafts/r01/breath.png" alt="idle_loop 呼吸：胸肩轻微起伏，保持拘谨站姿"></a><div class="missing">待生成<small>breath</small></div></div><figcaption><div class="caption-top"><span class="pose">02 · 呼吸</span><span class="time">1.00 s</span></div><span class="caption-note">胸肩轻抬，幅度克制</span></figcaption></figure>
+      <figure class="frame"><div class="canvas"><a href="idle_loop/drafts/r01/blink.png" target="_blank" rel="noopener"><img src="idle_loop/drafts/r01/blink.png" alt="idle_loop 眨眼：自然短暂闭眼，保持握麦"></a><div class="missing">待生成<small>blink</small></div></div><figcaption><div class="caption-top"><span class="pose">03 · 眨眼</span><span class="time">2.00 s</span></div><span class="caption-note">短暂闭眼，手与脚稳定</span></figcaption></figure>
+      <figure class="frame"><div class="canvas"><a href="_shared/neutral-source.png" target="_blank" rel="noopener"><img src="_shared/neutral-source.png" alt="idle_loop 循环终点：共享中性站姿"></a><div class="missing">待载入</div></div><figcaption><div class="caption-top"><span class="pose">04 · 闭合</span><span class="time">4.00 s</span></div><span class="caption-note">首尾相同，流畅度待视频验证</span></figcaption></figure>
+    </div>
+  </section>
+
+  <section class="action" aria-labelledby="cast-title">
+    <div class="action-heading"><h2 id="cast-title">cast<span class="cn">吟咏</span></h2><span class="duration">1 秒</span><span class="behavior">一次性 · 回到中性站姿</span></div>
+    <p class="design">将想传递的情绪唱成诗句：一手握麦，另一只手从胸口缓缓向外展开，短暂停留后收回。</p>
+    <div class="frames">
+      <figure class="frame"><div class="canvas"><a href="_shared/neutral-source.png" target="_blank" rel="noopener"><img src="_shared/neutral-source.png" alt="cast 起点：中性站姿"></a><div class="missing">待载入</div></div><figcaption><div class="caption-top"><span class="pose">01 · 起点</span><span class="time">0.00 s</span></div><span class="caption-note">共享中性原图</span></figcaption></figure>
+      <figure class="frame"><div class="canvas"><a href="cast/drafts/r01/peak.png" target="_blank" rel="noopener"><img src="cast/drafts/r01/peak.png" alt="cast 展开：一手握麦，另一只手向外传递诗句"></a><div class="missing">待生成<small>peak</small></div></div><figcaption><div class="caption-top"><span class="pose">02 · 展开</span><span class="time">0.50 s</span></div><span class="caption-note">手从胸口伸向前方</span></figcaption></figure>
+      <figure class="frame"><div class="canvas"><a href="cast/drafts/r01/peak.png" target="_blank" rel="noopener"><img src="cast/drafts/r01/peak.png" alt="cast 短暂停留：复用展开姿态"></a><div class="missing">待生成<small>peak · hold</small></div></div><figcaption><div class="caption-top"><span class="pose">03 · 传递</span><span class="time">0.70 s</span></div><span class="caption-note">复用峰值，表示短暂停留</span></figcaption></figure>
+      <figure class="frame"><div class="canvas"><a href="_shared/neutral-source.png" target="_blank" rel="noopener"><img src="_shared/neutral-source.png" alt="cast 终点：回到中性站姿"></a><div class="missing">待载入</div></div><figcaption><div class="caption-top"><span class="pose">04 · 收回</span><span class="time">1.00 s</span></div><span class="caption-note">与起点引用同一文件</span></figcaption></figure>
+    </div>
+  </section>
+
+  <section class="action" aria-labelledby="hurt-title">
+    <div class="action-heading"><h2 id="hurt-title">hurt<span class="cn">受击</span></h2><span class="duration">0.33 秒</span><span class="behavior">短促一次性 · 回到中性站姿</span></div>
+    <p class="design">突如其来的冲击使上身后缩，眉眼收紧，双手护住麦克风；快速稳住身体，避免大幅位移。</p>
+    <div class="frames">
+      <figure class="frame"><div class="canvas"><a href="_shared/neutral-source.png" target="_blank" rel="noopener"><img src="_shared/neutral-source.png" alt="hurt 起点：中性站姿"></a><div class="missing">待载入</div></div><figcaption><div class="caption-top"><span class="pose">01 · 起点</span><span class="time">0.00 s</span></div><span class="caption-note">共享中性原图</span></figcaption></figure>
+      <figure class="frame"><div class="canvas"><a href="hurt/drafts/r01/peak.png" target="_blank" rel="noopener"><img src="hurt/drafts/r01/peak.png" alt="hurt 冲击峰值：上身后缩，护住麦克风"></a><div class="missing">待生成<small>peak</small></div></div><figcaption><div class="caption-top"><span class="pose">02 · 冲击</span><span class="time">0.10 s</span></div><span class="caption-note">上身后缩、眉眼收紧</span></figcaption></figure>
+      <figure class="frame"><div class="canvas"><a href="hurt/drafts/r01/peak.png" target="_blank" rel="noopener"><img src="hurt/drafts/r01/peak.png" alt="hurt 反应保持：复用受击峰值"></a><div class="missing">待生成<small>peak · hold</small></div></div><figcaption><div class="caption-top"><span class="pose">03 · 稳住</span><span class="time">0.16 s</span></div><span class="caption-note">复用峰值，表示反应停顿</span></figcaption></figure>
+      <figure class="frame"><div class="canvas"><a href="_shared/neutral-source.png" target="_blank" rel="noopener"><img src="_shared/neutral-source.png" alt="hurt 终点：恢复中性站姿"></a><div class="missing">待载入</div></div><figcaption><div class="caption-top"><span class="pose">04 · 恢复</span><span class="time">0.33 s</span></div><span class="caption-note">保持要求的精确总时长</span></figcaption></figure>
+    </div>
+  </section>
+
+  <footer><span>此页展示姿态与时间规划，不播放插值动画。动作姿态待确认；接地与透明边缘仍需在视频输入前校准。</span><span><a href="compact-review.html">一屏预览</a> · <a href="animation-plan-v1.json">动作计划</a> · <a href="keyframe-manifest-r01.json">关键帧清单</a></span></footer>
+</main>
+<script>
+  const lightButton = document.getElementById('light');
+  const darkButton = document.getElementById('dark');
+  const groundButton = document.getElementById('ground');
+  function setDark(enabled) {
+    document.body.classList.toggle('dark-preview', enabled);
+    lightButton.setAttribute('aria-pressed', String(!enabled));
+    darkButton.setAttribute('aria-pressed', String(enabled));
+  }
+  lightButton.addEventListener('click', () => setDark(false));
+  darkButton.addEventListener('click', () => setDark(true));
+  groundButton.addEventListener('click', () => {
+    const enabled = document.body.classList.toggle('guides');
+    groundButton.setAttribute('aria-pressed', String(enabled));
+  });
+  document.querySelectorAll('.canvas img').forEach(img => {
+    const canvas = img.closest('.canvas');
+    function loaded() { canvas.classList.add('has-image'); canvas.classList.remove('failed'); }
+    function failed() { canvas.classList.remove('has-image'); canvas.classList.add('failed'); }
+    img.addEventListener('load', loaded);
+    img.addEventListener('error', failed);
+    if (img.complete) { img.naturalWidth > 0 ? loaded() : failed(); }
+  });
+</script>
+</body>
+</html>

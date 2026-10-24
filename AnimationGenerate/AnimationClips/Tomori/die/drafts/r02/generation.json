@@ -1,0 +1,11 @@
+{
+  "generator": "built-in image_gen",
+  "prompt": "Use case: identity-preserve. Create one improved terminal key pose for the 1-second defeat/death animation of the chibi girl Takamatsu Tomori. Image 1 is the exact immutable identity/costume/paint style reference. Image 2 is the previous terminal pose to correct. True transparent background, 1254 x 1254 square, fixed camera, full figure and every boot and microphone inside canvas. Preserve Image 1 gray lavender bob with bluish hair tips, amber eyes (closed in this pose), white navy coat and yellow lime straps, black outfit, thigh strap and chunky boots, original face and head-to-body proportions. Preserve a single wired microphone and one continuous cable. No text, no scenery, no shadow, no blood or injury.\nChange Image 2's pose so she reads unmistakably as exhausted and defeated instead of comfortably asleep. She is collapsed on her right hip and side, facing SCREEN RIGHT, legs loosely folded toward screen left. Her torso droops forward; her head hangs limply down, chin toward chest, partially hidden closed eyes and slack small mouth. Her left palm rests slack on the ground in front of her instead of acting as a pillow. Her right arm hangs low and slack, still lightly holding the microphone with its grille and cable resting on the ground beside her hand, AWAY from the mouth. Do not place either forearm under her head; do not create a sleeping pillow pose, do not clasp the microphone against the face, do not smile. The coat should drape with the loss of strength. Her hip, supporting hand and boots contact the same floor line as the original reference boots, y approximately 1205; ample blank transparent space above the collapsed figure. Reference head width about 560 pixels, retain that anatomical scale rather than enlarging the head or whole body to fill the canvas. Anatomically plausible folded limbs, exactly two arms and two legs. Crisp detailed Japanese game sprite illustration matching Image 1. One isolated pose only.",
+  "source": "C:\\Users\\Asriter\\.codex\\generated_images\\01a163d0-bf62-7083-a8a6-137e2d383ff2\\exec-2ebeb2a7-2344-4be8-86b8-f988a1e5cced.png",
+  "reference_paths": [
+    "_shared/neutral-source.png",
+    "die/drafts/r01/terminal.png"
+  ],
+  "output": "die/drafts/r02/terminal.png",
+  "status": "generated_pending_user_review"
+}

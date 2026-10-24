@@ -1,0 +1,14 @@
+[remap]
+
+importer="spine.json"
+type="SpineSkeletonFileResource"
+uid="uid://c6uhhjnojwf8q"
+path="res://.godot/imported/soyo.spine-json-a9af26d342a9fc6d284d3f32e60742d9.spjson"
+
+[deps]
+
+source_file="res://STS2_Tomorin_Mod/spine/enemies/Soyo/soyo.spine-json"
+dest_files=["res://.godot/imported/soyo.spine-json-a9af26d342a9fc6d284d3f32e60742d9.spjson"]
+
+[params]
+

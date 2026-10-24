@@ -25,6 +25,15 @@ public sealed class ShadowTomorin : BaseCardIntentMonsterModel
     public CardIntentMoveState CardState => _cardState ?? throw new InvalidOperationException(
         "影灯状态机尚未生成。");
 
+    protected internal override Task BeforeCardIntentUnitExecutionAsync(
+        BaseEnemyCard card, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return !card.Definition.Tags.HasFlag(EnemyCardTag.Attack) && Creature.IsAlive
+            ? CreatureCmd.TriggerAnim(Creature, "Cast", 0.25f)
+            : Task.CompletedTask;
+    }
+
     protected override MonsterMoveStateMachine GenerateMoveStateMachine()
     {
         ShadowTomorinDeck.EnsureRegistered();

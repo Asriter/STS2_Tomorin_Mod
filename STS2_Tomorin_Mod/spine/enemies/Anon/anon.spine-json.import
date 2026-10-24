@@ -1,0 +1,14 @@
+[remap]
+
+importer="spine.json"
+type="SpineSkeletonFileResource"
+uid="uid://wmlxag2c8sl7"
+path="res://.godot/imported/anon.spine-json-c113bc3f85d70bba7947af0af5c30b47.spjson"
+
+[deps]
+
+source_file="res://STS2_Tomorin_Mod/spine/enemies/Anon/anon.spine-json"
+dest_files=["res://.godot/imported/anon.spine-json-c113bc3f85d70bba7947af0af5c30b47.spjson"]
+
+[params]
+

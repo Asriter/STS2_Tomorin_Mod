@@ -6,9 +6,15 @@
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- 仅测试宿主跳过未发布探针模型的本地化诊断，生产项目仍保留全部检查。 -->
+    <NoWarn>$(NoWarn);STS001;STS002;STS003</NoWarn>
+    <!-- 测试宿主复用仓库 Godot 根目录，探针模型不参与发布内容的本地化分析。 -->
+    <GodotProjectDir>$(MSBuildProjectDirectory)/../..</GodotProjectDir>
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- 显式向 Godot 源生成器公开项目根目录。 -->
+    <CompilerVisibleProperty Include="GodotProjectDir" />
     <Compile Include="*.testcs" />
   </ItemGroup>
 

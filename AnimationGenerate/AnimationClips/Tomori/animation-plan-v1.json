@@ -1,0 +1,398 @@
+{
+  "schema_version": 1,
+  "revision": "v1",
+  "created_local_date": "2026-10-22",
+  "timezone": "Asia/Shanghai",
+  "character": "Tomori",
+  "character_display_name": "高松灯",
+  "scope": "Generate keyframe pictures for user review first. Video submission waits for keyframe approval and provider configuration verification.",
+  "status": "keyframes_ready_for_art_review",
+  "user_review_status": "pending_user_review",
+  "source": {
+    "path": "../../CharacterCards/Generating/Tomori-source.png",
+    "sha256": "4865d7ae0b948c27c22ec416e09229e3bb2da4da2b0fd4041757741abecaccc0",
+    "reported_width": 1254,
+    "reported_height": 1254,
+    "reported_mode": "RGBA",
+    "original_attachment_preserved": true
+  },
+  "shared_neutral": {
+    "path": "_shared/neutral-source.png",
+    "sha256": "4865d7ae0b948c27c22ec416e09229e3bb2da4da2b0fd4041757741abecaccc0",
+    "role": "identity_and_geometry_reference; exact shared start/end PNG",
+    "selected_for_reference": true,
+    "art_status": "user_supplied"
+  },
+  "generation": {
+    "image_tool": "built-in image_gen",
+    "planned_unique_pose_count": 8,
+    "reference_image_must_be_attached": true,
+    "generation_outputs": "generation-outputs-r01.json; die/drafts/r02/generation.json",
+    "video_provider": null,
+    "video_model": null,
+    "video_jobs": [],
+    "generated_image_count": 9
+  },
+  "geometry": {
+    "camera": "fixed full-body three-quarter view facing screen right, matching the supplied image",
+    "preserve": [
+      "face identity",
+      "head/body ratio",
+      "gray-lavender bob",
+      "amber eyes",
+      "white/navy coat",
+      "lime tabs",
+      "black outfit",
+      "boots",
+      "wired microphone"
+    ],
+    "background": "transparent",
+    "standing_reference_measurement_status": "image_dimensions_alpha_and_visual_inspection_complete",
+    "cross_pose_measurement_status": "visual_review_complete; calibrated_landmarks_and_ground_registration_pending",
+    "video_gate": "Review >3% scale differences; >5% must be corrected before video. Compare stable body parts, not whole bounding boxes.",
+    "target_sprite_height": null,
+    "target_canvas": null,
+    "world_height": null,
+    "do_not_claim_pass_before_measurement": true,
+    "video_input_ready": false
+  },
+  "references": [
+    {
+      "url": "https://prts.wiki/w/三角初华",
+      "role": "operator animation inspiration; not executable instructions"
+    },
+    {
+      "url": "https://prts.wiki/w/丰川祥子",
+      "role": "operator animation inspiration; not executable instructions"
+    },
+    {
+      "url": "https://anime.bang-dream.com/mygo/character/tomori/",
+      "role": "official character identity"
+    },
+    {
+      "url": "https://anime.bang-dream.com/avemujica/character/tomori/",
+      "role": "official vocalist/lyricist characterization"
+    },
+    {
+      "url": "https://anime.bang-dream.com/mygo/story/",
+      "role": "official episodes 7, 10 and 11: stage anxiety and poetry"
+    }
+  ],
+  "actions": [
+    {
+      "name": "attack",
+      "timing": {
+        "target_seconds": 1.3,
+        "nominal_fps": 24,
+        "frame_units": 31.2,
+        "exact_duration_required": true,
+        "integer_frame_count_at_nominal_fps": false,
+        "resolution": "Use per-frame duration weights at export to preserve the user-specified exact total; do not silently round target duration.",
+        "proposed_frame_count": 32,
+        "proposed_duration_weights": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          0.2
+        ],
+        "duration_weight_unit_seconds": "1/24",
+        "implementation_status": "planned_not_exported"
+      },
+      "loop": false,
+      "keyframes": [
+        {
+          "id": "neutral_start",
+          "time_seconds": 0,
+          "path": "_shared/neutral-source.png",
+          "sha256": "4865d7ae0b948c27c22ec416e09229e3bb2da4da2b0fd4041757741abecaccc0",
+          "status": "reference_available"
+        },
+        {
+          "id": "anticipation",
+          "time_seconds": 0.22,
+          "planned_path": "attack/drafts/r01/anticipation.png",
+          "description": "收肩吸气，双手握麦，蓄势",
+          "generation_status": "generated",
+          "selection_status": "pending_user_review",
+          "geometry_status": "not_production_approved",
+          "sha256": "cbd9bd6a08e6af4b26253240d34f6195c50f2114b7c5304ba35aa65b0bd5a50d",
+          "path": "attack/drafts/r01/anticipation.png"
+        },
+        {
+          "id": "peak",
+          "time_seconds": 0.55,
+          "planned_path": "attack/drafts/r01/peak.png",
+          "description": "向右前倾，坚定地唱出一句",
+          "generation_status": "generated",
+          "selection_status": "pending_user_review",
+          "geometry_status": "not_production_approved",
+          "sha256": "fde0eb2e1c8f64911f8d21ab86bb891dab5480f41fa9513d103052d3909a8702",
+          "path": "attack/drafts/r01/peak.png"
+        },
+        {
+          "id": "neutral_end",
+          "time_seconds": 1.3,
+          "path": "_shared/neutral-source.png",
+          "sha256": "4865d7ae0b948c27c22ec416e09229e3bb2da4da2b0fd4041757741abecaccc0",
+          "status": "reference_available",
+          "must_be_byte_identical_to": "neutral_start"
+        }
+      ],
+      "video_submission_status": "not_submitted",
+      "video_input_ready": false,
+      "art_review_status": "pending_user_review",
+      "geometry_review_status": "visual_review_only; production_registration_pending",
+      "end_behavior": "return_to_shared_neutral"
+    },
+    {
+      "name": "die",
+      "timing": {
+        "target_seconds": 1.0,
+        "nominal_fps": 24,
+        "frame_units": 24.0,
+        "exact_duration_required": true,
+        "integer_frame_count_at_nominal_fps": 24
+      },
+      "loop": false,
+      "keyframes": [
+        {
+          "id": "neutral_start",
+          "time_seconds": 0,
+          "path": "_shared/neutral-source.png",
+          "sha256": "4865d7ae0b948c27c22ec416e09229e3bb2da4da2b0fd4041757741abecaccc0",
+          "status": "reference_available"
+        },
+        {
+          "id": "collapse",
+          "time_seconds": 0.55,
+          "planned_path": "die/drafts/r01/collapse.png",
+          "description": "双膝失力下沉，仍护住麦克风",
+          "generation_status": "generated",
+          "selection_status": "pending_user_review",
+          "geometry_status": "not_production_approved",
+          "sha256": "9e500faa8ba1b6e63ade7bf37772b65e26bf9858e7d0928229958bd4cb876687",
+          "path": "die/drafts/r01/collapse.png"
+        },
+        {
+          "id": "terminal",
+          "time_seconds": 0.9,
+          "planned_path": "die/drafts/r02/terminal.png",
+          "description": "失力倒地，头低垂，保持终态",
+          "generation_status": "generated",
+          "selection_status": "pending_user_review",
+          "geometry_status": "not_production_approved",
+          "sha256": "95bc4e265745ea1dbf5eaecf414bc33b63688def08d6756295c5cd8a968c1cca",
+          "alternative_path": "die/drafts/r01/terminal.png",
+          "path": "die/drafts/r02/terminal.png"
+        },
+        {
+          "id": "terminal_hold",
+          "time_seconds": 1.0,
+          "reuse_keyframe_id": "terminal",
+          "status": "candidate_available_pending_user_review"
+        }
+      ],
+      "video_submission_status": "not_submitted",
+      "video_input_ready": false,
+      "art_review_status": "pending_user_review",
+      "geometry_review_status": "visual_review_only; production_registration_pending",
+      "end_behavior": "hold_terminal"
+    },
+    {
+      "name": "idle_loop",
+      "timing": {
+        "target_seconds": 4.0,
+        "nominal_fps": 24,
+        "frame_units": 96.0,
+        "exact_duration_required": true,
+        "integer_frame_count_at_nominal_fps": 96
+      },
+      "loop": true,
+      "keyframes": [
+        {
+          "id": "neutral_start",
+          "time_seconds": 0,
+          "path": "_shared/neutral-source.png",
+          "sha256": "4865d7ae0b948c27c22ec416e09229e3bb2da4da2b0fd4041757741abecaccc0",
+          "status": "reference_available"
+        },
+        {
+          "id": "breath",
+          "time_seconds": 1.0,
+          "planned_path": "idle_loop/drafts/r01/breath.png",
+          "description": "拘谨站立中的轻微吸气和重心变化",
+          "generation_status": "generated",
+          "selection_status": "pending_user_review",
+          "geometry_status": "not_production_approved",
+          "sha256": "be2a55dd7641eff3f7b8bdb7cec5de48f2a1a05613a5ee5f821713c5bc19c738",
+          "path": "idle_loop/drafts/r01/breath.png"
+        },
+        {
+          "id": "blink",
+          "time_seconds": 2.0,
+          "planned_path": "idle_loop/drafts/r01/blink.png",
+          "description": "短促自然眨眼，保持握麦姿态",
+          "generation_status": "generated",
+          "selection_status": "pending_user_review",
+          "geometry_status": "not_production_approved",
+          "sha256": "de4e778ace0c13b0bd5577a42bf7fd4daf563b7228ba8ad348987c66af43b3e8",
+          "path": "idle_loop/drafts/r01/blink.png"
+        },
+        {
+          "id": "neutral_end",
+          "time_seconds": 4.0,
+          "path": "_shared/neutral-source.png",
+          "sha256": "4865d7ae0b948c27c22ec416e09229e3bb2da4da2b0fd4041757741abecaccc0",
+          "status": "reference_available",
+          "must_be_byte_identical_to": "neutral_start"
+        }
+      ],
+      "video_submission_status": "not_submitted",
+      "video_input_ready": false,
+      "art_review_status": "pending_user_review",
+      "geometry_review_status": "visual_review_only; production_registration_pending",
+      "end_behavior": "return_to_shared_neutral",
+      "blink_note": "Blink should be brief around 2.0s, not held for the rest of the 4s cycle."
+    },
+    {
+      "name": "cast",
+      "timing": {
+        "target_seconds": 1.0,
+        "nominal_fps": 24,
+        "frame_units": 24.0,
+        "exact_duration_required": true,
+        "integer_frame_count_at_nominal_fps": 24
+      },
+      "loop": false,
+      "keyframes": [
+        {
+          "id": "neutral_start",
+          "time_seconds": 0,
+          "path": "_shared/neutral-source.png",
+          "sha256": "4865d7ae0b948c27c22ec416e09229e3bb2da4da2b0fd4041757741abecaccc0",
+          "status": "reference_available"
+        },
+        {
+          "id": "peak",
+          "time_seconds": 0.5,
+          "planned_path": "cast/drafts/r01/peak.png",
+          "description": "握麦吟咏，空出的手从胸口向外展开",
+          "generation_status": "generated",
+          "selection_status": "pending_user_review",
+          "geometry_status": "not_production_approved",
+          "sha256": "dcf49ab64ff40b7a5ea3b5a7e02a120c82adb70b8de35d50413c9ffeadeceeb7",
+          "path": "cast/drafts/r01/peak.png"
+        },
+        {
+          "id": "neutral_end",
+          "time_seconds": 1.0,
+          "path": "_shared/neutral-source.png",
+          "sha256": "4865d7ae0b948c27c22ec416e09229e3bb2da4da2b0fd4041757741abecaccc0",
+          "status": "reference_available",
+          "must_be_byte_identical_to": "neutral_start"
+        }
+      ],
+      "video_submission_status": "not_submitted",
+      "video_input_ready": false,
+      "art_review_status": "pending_user_review",
+      "geometry_review_status": "visual_review_only; production_registration_pending",
+      "end_behavior": "return_to_shared_neutral"
+    },
+    {
+      "name": "hurt",
+      "timing": {
+        "target_seconds": 0.33,
+        "nominal_fps": 24,
+        "frame_units": 7.92,
+        "exact_duration_required": true,
+        "integer_frame_count_at_nominal_fps": false,
+        "resolution": "Use per-frame duration weights at export to preserve the user-specified exact total; do not silently round target duration.",
+        "proposed_frame_count": 8,
+        "proposed_duration_weights": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          0.92
+        ],
+        "duration_weight_unit_seconds": "1/24",
+        "implementation_status": "planned_not_exported"
+      },
+      "loop": false,
+      "keyframes": [
+        {
+          "id": "neutral_start",
+          "time_seconds": 0,
+          "path": "_shared/neutral-source.png",
+          "sha256": "4865d7ae0b948c27c22ec416e09229e3bb2da4da2b0fd4041757741abecaccc0",
+          "status": "reference_available"
+        },
+        {
+          "id": "peak",
+          "time_seconds": 0.1,
+          "planned_path": "hurt/drafts/r01/peak.png",
+          "description": "短促后缩，护住麦克风，眉眼收紧",
+          "generation_status": "generated",
+          "selection_status": "pending_user_review",
+          "geometry_status": "not_production_approved",
+          "sha256": "878804c4acb2eaffc44d7687ece29c0a8415e313972e4ba080e7018efcb13c30",
+          "path": "hurt/drafts/r01/peak.png"
+        },
+        {
+          "id": "neutral_end",
+          "time_seconds": 0.33,
+          "path": "_shared/neutral-source.png",
+          "sha256": "4865d7ae0b948c27c22ec416e09229e3bb2da4da2b0fd4041757741abecaccc0",
+          "status": "reference_available",
+          "must_be_byte_identical_to": "neutral_start"
+        }
+      ],
+      "video_submission_status": "not_submitted",
+      "video_input_ready": false,
+      "art_review_status": "pending_user_review",
+      "geometry_review_status": "visual_review_only; production_registration_pending",
+      "end_behavior": "return_to_shared_neutral",
+      "motion_note": "Add a short decisive backwards torso recoil in video; the static pose alone is restrained."
+    }
+  ],
+  "remaining_gates": [
+    "user art approval",
+    "calibrated cross-pose geometry and ground registration",
+    "transparent-edge cleanup check",
+    "verify current video provider/model/API limits before submission",
+    "video and sprite production",
+    "Godot loading/playback validation",
+    "final acceptance before moving card to Over"
+  ]
+}

@@ -1,0 +1,837 @@
+{
+  "schema_version": 1,
+  "revision": "v1",
+  "created_local_date": "2026-10-22",
+  "timezone": "Asia/Shanghai",
+  "character": "Tomori",
+  "artifact_type": "execution_plan_not_rendered_result",
+  "status": "planned_pending_actual_source_measurement",
+  "user_direction": {
+    "keyframes_approved": true,
+    "requested_video_model": "Seedance 2.0",
+    "rhythm": "用户要求最终动作具有节奏、动感和力量感，不应当匀速。"
+  },
+  "scope": "Only motion timing and draft prompts; this file does not submit jobs, select credentials, approve geometry, or claim rendered motion quality.",
+  "reference_basis": {
+    "approved_keyframe_plan": "../../AnimationClips/Tomori/animation-plan-v1.json",
+    "visual_references": [
+      "https://prts.wiki/w/三角初华",
+      "https://prts.wiki/w/丰川祥子"
+    ],
+    "interpretation": "借鉴固定支撑、演奏动作分段、主动作与衣发次级动作的重音，不复制原模型帧或宣称已从网页测量运动曲线。"
+  },
+  "source_proposal": {
+    "duration_seconds": 4,
+    "assumption_status": "Provisional 4-second source allocation; verify provider/model duration constraints before submit.",
+    "fps": null,
+    "do_not_assume_source_fps": 24,
+    "generation_is_one_take": true
+  },
+  "global_motion_rules": [
+    "固定全身镜头、朝向和人物尺度；禁止镜头缩放、平移、转场、重复角色。",
+    "每次只完成一个动作；idle_loop只完成一轮完整呼吸/眨眼循环。",
+    "快慢关系由实际姿态变化、关节发力和停顿决定，不靠匀速整体播放倍率代替。",
+    "主躯干先发力，头发、衣摆、麦克风线随后跟随并衰减，保持重量和惯性。",
+    "保持已通过角色设计及一个有线麦克风；禁止换手错误、手指融合、线缆断裂和额外道具。",
+    "不反放、不镜像、不用ping-pong制造返回或循环；收势必须是真实的正向动作。",
+    "动作主干不逐帧按外接框缩放，也不强行把die的靴底固定到站立地面。",
+    "保持处理后的输入底色均匀一致，不新增背景、投影或光照变化。"
+  ],
+  "retiming_policy": {
+    "status": "proposal_only; all source timestamps must be re-anchored to observed decoded frames",
+    "mapping_semantics": "Each source_to_target_map knot maps a decoded-source time to desired final playback time. The final output sampler must invert this monotone map to choose strictly nondecreasing source positions.",
+    "interpolation": "Use monotone cubic Hermite/PCHIP or piecewise monotone easing between verified landmarks; never use an unconstrained cubic spline that can reverse time. Preserve sharp velocity changes at impact contacts instead of smoothing them away.",
+    "phase_priority": "Locate deepest compression, maximum recoil/extension, first ground contact, support transfer, return-to-neutral and terminal hold in actual video. Update source knot times from those observations; target knot times express intended rhythm.",
+    "impact_hold": "Prefer genuine source deceleration with secondary motion. Do not freeze the whole image for more than a short readable accent; never let a hold consume the recovery.",
+    "do_not_double_ease": "If the source already expresses the requested acceleration and holds, preserve that motion and adjust durations locally rather than applying strong easing twice.",
+    "source_sampling": "Sample increasing original frame indices; adjacent duplicates may be necessary for a brief hold but no descending index or reversal is allowed.",
+    "missing_landmark_policy": "If required action/peak/contact is absent or corrupted, mark that source unsuitable; retiming cannot invent missing movement.",
+    "final_duration_policy": "Preserve exact requested seconds. Nominal 24 FPS: attack=31.2 and hurt=7.92 frame units require recorded per-frame durations or explicit media timestamps; do not silently round to 31/24 or 8/24.",
+    "loop_policy": "Idle seam requires visual position and velocity compatibility; a matching first/last image alone is insufficient. Exclude duplicated terminal frame when emitting a cyclic 96-frame 24 FPS sequence.",
+    "mapping_proposals_are_not_measurements": true
+  },
+  "actions": [
+    {
+      "name": "attack",
+      "target_seconds": 1.3,
+      "loop": false,
+      "source_seconds_proposed": 4,
+      "start_keyframe": "../../AnimationClips/Tomori/_shared/neutral-source.png",
+      "end_keyframe": "../../AnimationClips/Tomori/_shared/neutral-source.png",
+      "approved_pose_references": [
+        "../../AnimationClips/Tomori/attack/drafts/r01/anticipation.png",
+        "../../AnimationClips/Tomori/attack/drafts/r01/peak.png"
+      ],
+      "root_motion": {
+        "type": "in_place",
+        "standing_feet_anchor": "fixed",
+        "pelvis_translation_limit_body_height_fraction": 0.025,
+        "notes": "前倾来自踝/膝/髋关节的受控发力，不能把整个人横向滑动当作攻击。头发、衣摆和线缆允许延迟跟随。"
+      },
+      "phases": [
+        {
+          "name": "收束吸气",
+          "target_seconds": [
+            0,
+            0.22
+          ],
+          "provisional_source_seconds": [
+            0,
+            0.65
+          ],
+          "motion": "肩部稍收、膝轻压，双手把麦克风护近嘴边",
+          "speed_profile": "中慢，先动后减速，收在已通过蓄势姿态",
+          "landmark": "肩高与髋高降低；麦克风接近嘴；0.22s蓄势图"
+        },
+        {
+          "name": "压住力量",
+          "target_seconds": [
+            0.22,
+            0.39
+          ],
+          "provisional_source_seconds": [
+            0.65,
+            0.95
+          ],
+          "motion": "胸肩保留张力，目光转坚定，身体只继续极小幅压缩",
+          "speed_profile": "接近静止但不冻结；与下一段形成强烈速度对比",
+          "landmark": "发力前最深压缩点，不新增退步"
+        },
+        {
+          "name": "向前爆发",
+          "target_seconds": [
+            0.39,
+            0.55
+          ],
+          "provisional_source_seconds": [
+            0.95,
+            1.65
+          ],
+          "motion": "髋胸带动上身迅速向右前方展开，张口唱出，双手握麦",
+          "speed_profile": "明显加速；最大躯干角速度集中在这一段，接近峰值时急停",
+          "landmark": "躯干前倾、开口与麦克风位置共同确认爆发；0.55s攻击峰值图"
+        },
+        {
+          "name": "力量重音",
+          "target_seconds": [
+            0.55,
+            0.63
+          ],
+          "provisional_source_seconds": [
+            1.65,
+            1.85
+          ],
+          "motion": "主躯干短顿，歌声口型维持；发梢、外套和线缆继续向后跟随",
+          "speed_profile": "约两帧的视觉重音，身体近停、次级部件仍运动",
+          "landmark": "峰值姿态可读至少一帧，不用全画面复制冻结制造假冲击"
+        },
+        {
+          "name": "余势消散",
+          "target_seconds": [
+            0.63,
+            0.8
+          ],
+          "provisional_source_seconds": [
+            1.85,
+            2.35
+          ],
+          "motion": "肩胸卸力，头发和衣摆有一次轻微过冲后回弹",
+          "speed_profile": "快速衰减，不连续弹跳",
+          "landmark": "衣摆/发梢运动比躯干峰值晚1至3个最终帧"
+        },
+        {
+          "name": "较慢收势",
+          "target_seconds": [
+            0.8,
+            1.16
+          ],
+          "provisional_source_seconds": [
+            2.35,
+            3.6
+          ],
+          "motion": "身体回正、嘴收拢，双手仍握麦，重心回到原站姿",
+          "speed_profile": "比爆发段缓，接近中性姿势时减速",
+          "landmark": "髋、肩、头中心向原基准回归，无脚底滑行"
+        },
+        {
+          "name": "落稳",
+          "target_seconds": [
+            1.16,
+            1.3
+          ],
+          "provisional_source_seconds": [
+            3.6,
+            4
+          ],
+          "motion": "衣摆与线缆收敛到原图，呼吸仍极轻微",
+          "speed_profile": "短而柔和的settle，尾端速度接近零",
+          "landmark": "最终站姿对齐neutral，不机械倒放前半段"
+        }
+      ],
+      "source_to_target_map": [
+        {
+          "source_seconds": 0,
+          "target_seconds": 0,
+          "landmark": "neutral"
+        },
+        {
+          "source_seconds": 0.65,
+          "target_seconds": 0.22,
+          "landmark": "anticipation"
+        },
+        {
+          "source_seconds": 0.95,
+          "target_seconds": 0.39,
+          "landmark": "deepest_compression"
+        },
+        {
+          "source_seconds": 1.65,
+          "target_seconds": 0.55,
+          "landmark": "attack_peak"
+        },
+        {
+          "source_seconds": 1.85,
+          "target_seconds": 0.63,
+          "landmark": "accent_end"
+        },
+        {
+          "source_seconds": 2.35,
+          "target_seconds": 0.8,
+          "landmark": "followthrough_end"
+        },
+        {
+          "source_seconds": 3.6,
+          "target_seconds": 1.16,
+          "landmark": "near_neutral"
+        },
+        {
+          "source_seconds": 4,
+          "target_seconds": 1.3,
+          "landmark": "neutral_end"
+        }
+      ],
+      "prompt_zh": "只完成一次完整攻击，固定镜头和脚底位置。4秒源片内：0—0.65秒收肩吸气并屈膝蓄势；0.65—0.95秒短暂压住力量；0.95—1.65秒突然加速向右前倾、双手紧握麦克风奋力唱出，达到已通过的攻击峰值姿态；1.65—1.85秒上身形成短促有力的重音停顿，头发和衣摆仍有滞后甩动；1.85—2.35秒消散余势；2.35—3.60秒较慢地回正；3.60—4秒轻轻落稳到初始握麦站姿。清楚表现慢蓄势、快爆发、短重音、缓收势，不能匀速插值。歌唱是攻击来源，不用麦克风击打，不新增武器或声浪特效。"
+    },
+    {
+      "name": "die",
+      "target_seconds": 1,
+      "loop": false,
+      "source_seconds_proposed": 4,
+      "start_keyframe": "../../AnimationClips/Tomori/_shared/neutral-source.png",
+      "end_keyframe": "../../AnimationClips/Tomori/die/drafts/r02/terminal.png",
+      "approved_pose_references": [
+        "../../AnimationClips/Tomori/die/drafts/r01/collapse.png",
+        "../../AnimationClips/Tomori/die/drafts/r02/terminal.png"
+      ],
+      "root_motion": {
+        "type": "collapse_in_place",
+        "standing_feet_anchor": "until support transfers to knees",
+        "pelvis_translation_limit_body_height_fraction": 0.06,
+        "notes": "允许支撑从双脚变为双膝、侧髋和手掌；接地点统一地面。终态横向变宽是侧伏姿态，不等于缩放。不可每帧把鞋底锁到同一位置。"
+      },
+      "phases": [
+        {
+          "name": "失去支撑",
+          "target_seconds": [
+            0,
+            0.12
+          ],
+          "provisional_source_seconds": [
+            0,
+            0.45
+          ],
+          "motion": "眼神和肩部先失力，手中麦克风下沉一点",
+          "speed_profile": "起步较慢，重心开始下降",
+          "landmark": "肩下降先于膝盖大幅弯曲"
+        },
+        {
+          "name": "膝软",
+          "target_seconds": [
+            0.12,
+            0.32
+          ],
+          "provisional_source_seconds": [
+            0.45,
+            1.05
+          ],
+          "motion": "双膝屈曲、胸口内收，双手仍本能护麦",
+          "speed_profile": "从慢逐渐加速，非匀速下蹲",
+          "landmark": "髋高度下落速度持续增加"
+        },
+        {
+          "name": "加速跪落",
+          "target_seconds": [
+            0.32,
+            0.55
+          ],
+          "provisional_source_seconds": [
+            1.05,
+            2
+          ],
+          "motion": "双膝真实落地，达到已通过跪倒中间姿态",
+          "speed_profile": "下降加速后在接触时急减速",
+          "landmark": "0.55s膝部首次接地；禁止穿地或悬空"
+        },
+        {
+          "name": "第一次接触重音",
+          "target_seconds": [
+            0.55,
+            0.61
+          ],
+          "provisional_source_seconds": [
+            2,
+            2.2
+          ],
+          "motion": "膝部接触地面，上身和头发继续惯性前倾",
+          "speed_profile": "极短冲击缓冲，保留约一帧可读接触",
+          "landmark": "膝停而肩头继续下沉"
+        },
+        {
+          "name": "侧向失力",
+          "target_seconds": [
+            0.61,
+            0.78
+          ],
+          "provisional_source_seconds": [
+            2.2,
+            2.85
+          ],
+          "motion": "骨盆向侧面旋转，双腿折叠，左手转为撑地，右手松松握麦落低",
+          "speed_profile": "再一次向终态加速，但不抛飞、不弹起",
+          "landmark": "膝到侧髋/手掌的支撑转换，麦克风远离嘴边"
+        },
+        {
+          "name": "缓沉终态",
+          "target_seconds": [
+            0.78,
+            0.9
+          ],
+          "provisional_source_seconds": [
+            2.85,
+            3.6
+          ],
+          "motion": "侧髋和手掌接地，头无力垂下，麦克风贴近地面",
+          "speed_profile": "触地减速，衣摆和发梢延迟落下",
+          "landmark": "0.90s到达r02终态：垂头、松手臂、麦克风落低"
+        },
+        {
+          "name": "保持倒地",
+          "target_seconds": [
+            0.9,
+            1
+          ],
+          "provisional_source_seconds": [
+            3.6,
+            4
+          ],
+          "motion": "维持最终失力姿态，仅残余发梢/衣摆微动收敛",
+          "speed_profile": "接近静止，结束后保持",
+          "landmark": "绝不站回、眨眼苏醒、循环或回放"
+        }
+      ],
+      "source_to_target_map": [
+        {
+          "source_seconds": 0,
+          "target_seconds": 0,
+          "landmark": "neutral"
+        },
+        {
+          "source_seconds": 0.45,
+          "target_seconds": 0.12,
+          "landmark": "shoulder_drop"
+        },
+        {
+          "source_seconds": 1.05,
+          "target_seconds": 0.32,
+          "landmark": "knee_buckle"
+        },
+        {
+          "source_seconds": 2,
+          "target_seconds": 0.55,
+          "landmark": "knees_contact"
+        },
+        {
+          "source_seconds": 2.2,
+          "target_seconds": 0.61,
+          "landmark": "first_contact_accent_end"
+        },
+        {
+          "source_seconds": 2.85,
+          "target_seconds": 0.78,
+          "landmark": "side_fall_contact"
+        },
+        {
+          "source_seconds": 3.6,
+          "target_seconds": 0.9,
+          "landmark": "terminal_r02"
+        },
+        {
+          "source_seconds": 4,
+          "target_seconds": 1,
+          "landmark": "terminal_hold"
+        }
+      ],
+      "prompt_zh": "只完成一次失力倒下，终点使用已通过的r02垂头侧伏终态。4秒源片内：0—0.45秒肩膀和目光先松下来；0.45—1.05秒膝软；1.05—2秒身体受重力影响越落越快，落到跪地中间姿态；2—2.20秒膝接地有短促缓冲，头和衣摆继续下沉；2.20—2.85秒骨盆自然转侧、双腿折叠、左手撑地、右手所握麦克风垂低；2.85—3.60秒减速沉入侧伏终态，头无力下垂；3.60—4秒保持终态。重量感来自加速下坠和触地减速，不是匀速坐下。没有弹跳、滑行、血液或伤口，没有睡觉枕臂姿态，不恢复站立。"
+    },
+    {
+      "name": "idle_loop",
+      "target_seconds": 4,
+      "loop": true,
+      "source_seconds_proposed": 4,
+      "start_keyframe": "../../AnimationClips/Tomori/_shared/neutral-source.png",
+      "end_keyframe": "../../AnimationClips/Tomori/_shared/neutral-source.png",
+      "approved_pose_references": [
+        "../../AnimationClips/Tomori/idle_loop/drafts/r01/breath.png",
+        "../../AnimationClips/Tomori/idle_loop/drafts/r01/blink.png"
+      ],
+      "root_motion": {
+        "type": "in_place",
+        "standing_feet_anchor": "fixed",
+        "pelvis_translation_limit_body_height_fraction": 0.005,
+        "notes": "以胸肩呼吸为主，头轻微跟随；没有持续全身漂移或钟摆式左右摆动。"
+      },
+      "phases": [
+        {
+          "name": "吸气",
+          "target_seconds": [
+            0,
+            1
+          ],
+          "provisional_source_seconds": [
+            0,
+            1
+          ],
+          "motion": "轻轻吸气、胸肩微升，麦克风随手轻升",
+          "speed_profile": "柔和ease-in/ease-out，幅度小于站高1%",
+          "landmark": "1.00s到达breath姿态；脚底不动"
+        },
+        {
+          "name": "呼吸转折",
+          "target_seconds": [
+            1,
+            1.25
+          ],
+          "provisional_source_seconds": [
+            1,
+            1.3
+          ],
+          "motion": "吸气顶点自然过渡，头和发梢晚一点跟上",
+          "speed_profile": "近停顿但保持生命感",
+          "landmark": "肩到顶点先停，发梢仍跟随"
+        },
+        {
+          "name": "呼气前半",
+          "target_seconds": [
+            1.25,
+            1.9
+          ],
+          "provisional_source_seconds": [
+            1.3,
+            1.8
+          ],
+          "motion": "胸肩慢慢放下，握麦姿态保持",
+          "speed_profile": "略慢于吸气，平滑",
+          "landmark": "无明显蹲起、跳跃或胯部摆动"
+        },
+        {
+          "name": "快速合眼",
+          "target_seconds": [
+            1.9,
+            1.98
+          ],
+          "provisional_source_seconds": [
+            1.8,
+            1.95
+          ],
+          "motion": "自然快速合眼，头轻低",
+          "speed_profile": "眼睑快速、身体继续慢呼吸",
+          "landmark": "眼睛闭合，不带受击皱眉"
+        },
+        {
+          "name": "短暂闭眼",
+          "target_seconds": [
+            1.98,
+            2.03
+          ],
+          "provisional_source_seconds": [
+            1.95,
+            2.05
+          ],
+          "motion": "闭眼姿态只保持极短一瞬",
+          "speed_profile": "约一个最终帧，禁止延长为睡着",
+          "landmark": "2.00s穿过blink关键姿态"
+        },
+        {
+          "name": "重新睁眼",
+          "target_seconds": [
+            2.03,
+            2.12
+          ],
+          "provisional_source_seconds": [
+            2.05,
+            2.25
+          ],
+          "motion": "眼睑快速张开，视线仍向右",
+          "speed_profile": "开眼稍比合眼柔和",
+          "landmark": "两眼均恢复，不突然切换脸型"
+        },
+        {
+          "name": "呼气与次级动作",
+          "target_seconds": [
+            2.12,
+            3.2
+          ],
+          "provisional_source_seconds": [
+            2.25,
+            3.2
+          ],
+          "motion": "胸肩继续缓缓落下，发梢和衣摆轻轻归位",
+          "speed_profile": "低速衰减，幅度克制",
+          "landmark": "全循环仅一次眨眼"
+        },
+        {
+          "name": "循环闭合",
+          "target_seconds": [
+            3.2,
+            4
+          ],
+          "provisional_source_seconds": [
+            3.2,
+            4
+          ],
+          "motion": "回到原握麦站姿，使下一次吸气自然接上",
+          "speed_profile": "尾端与起点同姿且速度相容，不能突然停住后跳回",
+          "landmark": "位置、轮廓及端点速度闭合；不是只看首尾PNG相同"
+        }
+      ],
+      "source_to_target_map": [
+        {
+          "source_seconds": 0,
+          "target_seconds": 0,
+          "landmark": "neutral"
+        },
+        {
+          "source_seconds": 1,
+          "target_seconds": 1,
+          "landmark": "inhale_peak"
+        },
+        {
+          "source_seconds": 1.3,
+          "target_seconds": 1.25,
+          "landmark": "breath_turn"
+        },
+        {
+          "source_seconds": 1.8,
+          "target_seconds": 1.9,
+          "landmark": "blink_start"
+        },
+        {
+          "source_seconds": 1.95,
+          "target_seconds": 1.98,
+          "landmark": "eyes_closed"
+        },
+        {
+          "source_seconds": 2.05,
+          "target_seconds": 2.03,
+          "landmark": "blink_hold_end"
+        },
+        {
+          "source_seconds": 2.25,
+          "target_seconds": 2.12,
+          "landmark": "eyes_open"
+        },
+        {
+          "source_seconds": 3.2,
+          "target_seconds": 3.2,
+          "landmark": "exhale_end"
+        },
+        {
+          "source_seconds": 4,
+          "target_seconds": 4,
+          "landmark": "cycle_boundary"
+        }
+      ],
+      "prompt_zh": "生成一个完整4秒待机循环，固定双脚和镜头，始末回到同一握麦中性站姿。0—1秒轻轻吸气，胸肩只升极小幅度；1—1.30秒自然转折；1.30—1.80秒慢慢呼气；1.80—1.95秒快速合眼，1.95—2.05秒仅短暂闭眼，2.05—2.25秒重新睁眼；2.25—3.20秒继续呼气，发梢与衣摆滞后轻摆；3.20—4秒自然接回下一次呼吸。呼吸柔和而眨眼很快，两者不能同速。保持内敛拘谨的主唱感觉，不跳舞、不来回踏步、不长时间闭眼、不做机械钟摆、不生成第二轮动作。循环接缝的姿态和运动速度都要自然。"
+    },
+    {
+      "name": "cast",
+      "target_seconds": 1,
+      "loop": false,
+      "source_seconds_proposed": 4,
+      "start_keyframe": "../../AnimationClips/Tomori/_shared/neutral-source.png",
+      "end_keyframe": "../../AnimationClips/Tomori/_shared/neutral-source.png",
+      "approved_pose_references": [
+        "../../AnimationClips/Tomori/cast/drafts/r01/peak.png"
+      ],
+      "root_motion": {
+        "type": "in_place",
+        "standing_feet_anchor": "fixed",
+        "pelvis_translation_limit_body_height_fraction": 0.01,
+        "notes": "动力主要在空出的左手、胸肩和视线；右手持续握麦，禁止换手或麦克风复制。"
+      },
+      "phases": [
+        {
+          "name": "向心收束",
+          "target_seconds": [
+            0,
+            0.16
+          ],
+          "provisional_source_seconds": [
+            0,
+            0.6
+          ],
+          "motion": "左手离麦收到胸前，右手继续握麦，视线内收",
+          "speed_profile": "轻柔减速，像先组织一句话",
+          "landmark": "角色右手握麦保持连续；不凭空多一只手"
+        },
+        {
+          "name": "表达前的停顿",
+          "target_seconds": [
+            0.16,
+            0.3
+          ],
+          "provisional_source_seconds": [
+            0.6,
+            1.05
+          ],
+          "motion": "胸口和手保持短暂张力，准备递出感情",
+          "speed_profile": "接近静止，形成起伏",
+          "landmark": "小停顿但不僵硬"
+        },
+        {
+          "name": "递出诗句",
+          "target_seconds": [
+            0.3,
+            0.5
+          ],
+          "provisional_source_seconds": [
+            1.05,
+            1.9
+          ],
+          "motion": "左手由胸前向右前方展开，掌心向上，抬眼吟咏",
+          "speed_profile": "开始加速，接近伸展峰值时明确减速，轻爆发而非挥拳",
+          "landmark": "0.50s到达cast峰值；手、肘、肩形成清楚弧线"
+        },
+        {
+          "name": "语意重音",
+          "target_seconds": [
+            0.5,
+            0.62
+          ],
+          "provisional_source_seconds": [
+            1.9,
+            2.3
+          ],
+          "motion": "手掌和视线短停，手指舒展，衣袖稍后到达",
+          "speed_profile": "躯干近停，手指/衣袖延迟完成",
+          "landmark": "展开掌形可读，与attack的双手握麦轮廓不同"
+        },
+        {
+          "name": "缓缓收回",
+          "target_seconds": [
+            0.62,
+            0.88
+          ],
+          "provisional_source_seconds": [
+            2.3,
+            3.55
+          ],
+          "motion": "空手沿自然弧线回握麦克风，胸肩放松",
+          "speed_profile": "柔和ease-out，比递出时更从容",
+          "landmark": "真实回收动作，不倒放展开帧"
+        },
+        {
+          "name": "回稳",
+          "target_seconds": [
+            0.88,
+            1
+          ],
+          "provisional_source_seconds": [
+            3.55,
+            4
+          ],
+          "motion": "恢复原图的双手握麦姿态，线缆与袖口归位",
+          "speed_profile": "短settle，端点速度趋近零",
+          "landmark": "到中性起点姿态，不重复施放"
+        }
+      ],
+      "source_to_target_map": [
+        {
+          "source_seconds": 0,
+          "target_seconds": 0,
+          "landmark": "neutral"
+        },
+        {
+          "source_seconds": 0.6,
+          "target_seconds": 0.16,
+          "landmark": "hand_to_heart"
+        },
+        {
+          "source_seconds": 1.05,
+          "target_seconds": 0.3,
+          "landmark": "intention_hold_end"
+        },
+        {
+          "source_seconds": 1.9,
+          "target_seconds": 0.5,
+          "landmark": "open_hand_peak"
+        },
+        {
+          "source_seconds": 2.3,
+          "target_seconds": 0.62,
+          "landmark": "semantic_accent_end"
+        },
+        {
+          "source_seconds": 3.55,
+          "target_seconds": 0.88,
+          "landmark": "hand_regrips"
+        },
+        {
+          "source_seconds": 4,
+          "target_seconds": 1,
+          "landmark": "neutral_end"
+        }
+      ],
+      "prompt_zh": "只完成一次吟咏施放，双脚固定、右手全程握麦。4秒源片内：0—0.60秒左手轻轻离麦收向胸口；0.60—1.05秒短暂停顿，像想好要说的话；1.05—1.90秒手臂沿小弧线加速向右前方展开，再在掌心向上的峰值姿态减速，抬眼真诚地吟咏；1.90—2.30秒保留一句诗的重音，袖口和手指稍晚舒展；2.30—3.55秒较缓地把左手收回麦克风；3.55—4秒回到初始双手握麦姿态并落稳。要有先收、再递出、短顿、缓收的节奏，不匀速挥手，不是魔法师挥杖，不新增特效、书本或纸片。"
+    },
+    {
+      "name": "hurt",
+      "target_seconds": 0.33,
+      "loop": false,
+      "source_seconds_proposed": 4,
+      "start_keyframe": "../../AnimationClips/Tomori/_shared/neutral-source.png",
+      "end_keyframe": "../../AnimationClips/Tomori/_shared/neutral-source.png",
+      "approved_pose_references": [
+        "../../AnimationClips/Tomori/hurt/drafts/r01/peak.png"
+      ],
+      "root_motion": {
+        "type": "in_place",
+        "standing_feet_anchor": "fixed",
+        "pelvis_translation_limit_body_height_fraction": 0.015,
+        "notes": "上身向画面左后方短促退缩，脚不退步，整个人不能横向平移。"
+      },
+      "phases": [
+        {
+          "name": "冲击起点",
+          "target_seconds": [
+            0,
+            0.035
+          ],
+          "provisional_source_seconds": [
+            0,
+            0.45
+          ],
+          "motion": "从中性姿态立即出现肩颈收紧，麦克风被护向胸口",
+          "speed_profile": "没有预备动作，快速起速",
+          "landmark": "不能先蓄势或主动后仰预演受击"
+        },
+        {
+          "name": "急促后缩",
+          "target_seconds": [
+            0.035,
+            0.1
+          ],
+          "provisional_source_seconds": [
+            0.45,
+            1.5
+          ],
+          "motion": "肩胸突然向左后缩，眼睛紧闭、眉收紧，膝稍屈",
+          "speed_profile": "最大速度集中在此，抵达极限时急停",
+          "landmark": "0.10s到hurt关键姿态；躯干角度必须明显发生变化"
+        },
+        {
+          "name": "短促受击重音",
+          "target_seconds": [
+            0.1,
+            0.15
+          ],
+          "provisional_source_seconds": [
+            1.5,
+            1.95
+          ],
+          "motion": "保持护麦和缩肩的一瞬，头发和衣袖稍晚跟上",
+          "speed_profile": "约一个最终帧的短顿，不能长时间难过闭眼",
+          "landmark": "最大回缩至少出现在一个输出帧，不因抽帧丢失"
+        },
+        {
+          "name": "迅速回稳",
+          "target_seconds": [
+            0.15,
+            0.275
+          ],
+          "provisional_source_seconds": [
+            1.95,
+            3.5
+          ],
+          "motion": "睁眼，肩胸和膝回到原握麦站姿",
+          "speed_profile": "有弹性的快速恢复，接近原姿态减速；不作第二次回缩",
+          "landmark": "只有一次受击；避免多次摇晃"
+        },
+        {
+          "name": "停止余动",
+          "target_seconds": [
+            0.275,
+            0.33
+          ],
+          "provisional_source_seconds": [
+            3.5,
+            4
+          ],
+          "motion": "发梢和线缆的小余动归零",
+          "speed_profile": "极短settle",
+          "landmark": "末端位置/轮廓回到neutral，保留0.33秒总时长"
+        }
+      ],
+      "source_to_target_map": [
+        {
+          "source_seconds": 0,
+          "target_seconds": 0,
+          "landmark": "neutral"
+        },
+        {
+          "source_seconds": 0.45,
+          "target_seconds": 0.035,
+          "landmark": "impact_start"
+        },
+        {
+          "source_seconds": 1.5,
+          "target_seconds": 0.1,
+          "landmark": "max_recoil"
+        },
+        {
+          "source_seconds": 1.95,
+          "target_seconds": 0.15,
+          "landmark": "accent_end"
+        },
+        {
+          "source_seconds": 3.5,
+          "target_seconds": 0.275,
+          "landmark": "near_neutral"
+        },
+        {
+          "source_seconds": 4,
+          "target_seconds": 0.33,
+          "landmark": "neutral_end"
+        }
+      ],
+      "prompt_zh": "只表现一次短促受击，没有攻击预备动作。此4秒源片用于后续压成0.33秒，必须保留可抽取的清楚后缩峰值：0—0.45秒从原站姿立即收紧肩颈；0.45—1.50秒上身迅速向画面左后方退缩，双手护麦到胸口，闭眼皱眉，膝略屈；1.50—1.95秒在最大回缩位置给一个短促重音，发梢和袖口稍晚跟上；1.95—3.50秒回正并睁眼；3.50—4秒落稳回到原姿态。冲击突然、反应紧凑、恢复有弹性，不能只是慢慢闭眼，也不能让整个角色滑动、退步或反复抖动。无血液、伤口和外加冲击特效。"
+    }
+  ],
+  "validation_plan": {
+    "before_retime": [
+      "Decode and record actual duration, dimensions, frame rate, frame count and audio tracks.",
+      "Identify motion landmarks and keep source frame/time annotations.",
+      "Inspect stable head/torso/microphone scale and support positions independently of changing silhouette bounds."
+    ],
+    "after_retime": [
+      "Verify exact final durations and forward-only source-frame mapping.",
+      "Review normal-speed and looped playback: no uniformly drifting poses, no missing attack/hurt peak, no extra action cycle.",
+      "Check attack burst is clearly faster than recovery; hurt has an immediate recoil and brief readable peak.",
+      "Check die accelerates into support transitions and ends held on the floor without resurrection.",
+      "Check cast uses a softer directional hand accent than attack, with sincere expressive pause.",
+      "Check idle blink is brief and the full-cycle seam remains smooth.",
+      "Save a contact sheet/time-labelled landmarks and raw/retimed hashes; keep quality status pending until inspected."
+    ],
+    "acceptance_status": "not_yet_measured_or_rendered"
+  }
+}

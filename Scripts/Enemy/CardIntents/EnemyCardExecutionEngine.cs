@@ -178,6 +178,8 @@ public sealed class EnemyCardExecutionEngine
                 return false;
             }
 
+            await context.Owner.BeforeCardIntentUnitExecutionAsync(executing, context.CancellationToken);
+            ThrowIfStopped(context);
             foreach (PreparedEnemyResolutionStep step in unit.OrderedSteps)
             {
                 await ExecuteStepAsync(state, executing, step, context, session, collectionProgram: null);

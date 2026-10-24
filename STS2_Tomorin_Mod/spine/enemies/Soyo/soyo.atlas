@@ -1,0 +1,601 @@
+soyo-1.png
+size: 2048, 2048
+filter: Linear, Linear
+pma: false
+cast_003
+  bounds: 2, 2, 402, 452
+  offsets: 0, 0, 402, 452
+cast_002
+  bounds: 408, 2, 397, 450
+  offsets: 0, 0, 397, 450
+cast_004
+  bounds: 809, 2, 395, 450
+  offsets: 0, 0, 395, 450
+cast_005
+  bounds: 1208, 2, 393, 450
+  offsets: 0, 0, 393, 450
+cast_006
+  bounds: 1605, 2, 394, 450
+  offsets: 0, 0, 394, 450
+cast_007
+  bounds: 2, 458, 393, 450
+  offsets: 0, 0, 393, 450
+cast_008
+  bounds: 399, 458, 394, 450
+  offsets: 0, 0, 394, 450
+cast_009
+  bounds: 797, 458, 394, 450
+  offsets: 0, 0, 394, 450
+cast_010
+  bounds: 1195, 458, 393, 450
+  offsets: 0, 0, 393, 450
+cast_014
+  bounds: 1592, 458, 390, 450
+  offsets: 0, 0, 390, 450
+cast_015
+  bounds: 2, 912, 378, 450
+  offsets: 0, 0, 378, 450
+attack_007
+  bounds: 384, 912, 396, 449
+  offsets: 0, 0, 396, 449
+attack_006
+  bounds: 784, 912, 395, 448
+  offsets: 0, 0, 395, 448
+attack_008
+  bounds: 1183, 912, 402, 448
+  offsets: 0, 0, 402, 448
+attack_017
+  bounds: 1589, 912, 394, 448
+  offsets: 0, 0, 394, 448
+attack_018
+  bounds: 2, 1366, 380, 448
+  offsets: 0, 0, 380, 448
+attack_019
+  bounds: 386, 1366, 381, 448
+  offsets: 0, 0, 381, 448
+attack_020
+  bounds: 771, 1366, 390, 448
+  offsets: 0, 0, 390, 448
+attack_021
+  bounds: 1165, 1366, 399, 448
+  offsets: 0, 0, 399, 448
+attack_022
+  bounds: 1568, 1366, 398, 448
+  offsets: 0, 0, 398, 448
+
+soyo-2.png
+size: 2048, 2048
+filter: Linear, Linear
+pma: false
+attack_023
+  bounds: 2, 2, 391, 448
+  offsets: 0, 0, 391, 448
+attack_024
+  bounds: 397, 2, 386, 448
+  offsets: 0, 0, 386, 448
+attack_027
+  bounds: 787, 2, 391, 448
+  offsets: 0, 0, 391, 448
+attack_028
+  bounds: 1182, 2, 388, 448
+  offsets: 0, 0, 388, 448
+attack_029
+  bounds: 1574, 2, 387, 448
+  offsets: 0, 0, 387, 448
+attack_030
+  bounds: 2, 454, 387, 448
+  offsets: 0, 0, 387, 448
+attack_031
+  bounds: 393, 454, 387, 448
+  offsets: 0, 0, 387, 448
+cast_013
+  bounds: 784, 454, 400, 448
+  offsets: 0, 0, 400, 448
+cast_016
+  bounds: 1188, 454, 370, 448
+  offsets: 0, 0, 370, 448
+idle_loop_037
+  bounds: 1562, 454, 371, 448
+  offsets: 0, 0, 371, 448
+idle_loop_038
+  bounds: 2, 906, 372, 448
+  offsets: 0, 0, 372, 448
+idle_loop_039
+  bounds: 378, 906, 370, 448
+  offsets: 0, 0, 370, 448
+idle_loop_046
+  bounds: 752, 906, 367, 448
+  offsets: 0, 0, 367, 448
+idle_loop_047
+  bounds: 1123, 906, 366, 448
+  offsets: 0, 0, 366, 448
+idle_loop_048
+  bounds: 1493, 906, 366, 448
+  offsets: 0, 0, 366, 448
+idle_loop_054
+  bounds: 2, 1358, 359, 448
+  offsets: 0, 0, 359, 448
+idle_loop_055
+  bounds: 365, 1358, 359, 448
+  offsets: 0, 0, 359, 448
+idle_loop_056
+  bounds: 728, 1358, 359, 448
+  offsets: 0, 0, 359, 448
+idle_loop_057
+  bounds: 1091, 1358, 359, 448
+  offsets: 0, 0, 359, 448
+idle_loop_058
+  bounds: 1454, 1358, 359, 448
+  offsets: 0, 0, 359, 448
+
+soyo-3.png
+size: 2048, 2048
+filter: Linear, Linear
+pma: false
+idle_loop_065
+  bounds: 2, 2, 367, 448
+  offsets: 0, 0, 367, 448
+idle_loop_066
+  bounds: 373, 2, 368, 448
+  offsets: 0, 0, 368, 448
+idle_loop_067
+  bounds: 745, 2, 369, 448
+  offsets: 0, 0, 369, 448
+idle_loop_068
+  bounds: 1118, 2, 370, 448
+  offsets: 0, 0, 370, 448
+idle_loop_074
+  bounds: 1492, 2, 366, 448
+  offsets: 0, 0, 366, 448
+idle_loop_075
+  bounds: 2, 454, 365, 448
+  offsets: 0, 0, 365, 448
+idle_loop_076
+  bounds: 371, 454, 364, 448
+  offsets: 0, 0, 364, 448
+idle_loop_082
+  bounds: 739, 454, 368, 448
+  offsets: 0, 0, 368, 448
+idle_loop_083
+  bounds: 1111, 454, 368, 448
+  offsets: 0, 0, 368, 448
+idle_loop_084
+  bounds: 1483, 454, 370, 448
+  offsets: 0, 0, 370, 448
+idle_loop_085
+  bounds: 2, 906, 372, 448
+  offsets: 0, 0, 372, 448
+idle_loop_092
+  bounds: 378, 906, 371, 448
+  offsets: 0, 0, 371, 448
+idle_loop_093
+  bounds: 753, 906, 370, 448
+  offsets: 0, 0, 370, 448
+idle_loop_094
+  bounds: 1127, 906, 370, 448
+  offsets: 0, 0, 370, 448
+attack_003
+  bounds: 1501, 906, 391, 447
+  offsets: 0, 0, 391, 447
+attack_004
+  bounds: 2, 1358, 394, 447
+  offsets: 0, 0, 394, 447
+attack_005
+  bounds: 400, 1358, 394, 447
+  offsets: 0, 0, 394, 447
+attack_016
+  bounds: 798, 1358, 400, 447
+  offsets: 0, 0, 400, 447
+attack_025
+  bounds: 1202, 1358, 387, 447
+  offsets: 0, 0, 387, 447
+idle_loop_004
+  bounds: 1593, 1358, 363, 447
+  offsets: 0, 0, 363, 447
+
+soyo-4.png
+size: 2048, 2048
+filter: Linear, Linear
+pma: false
+idle_loop_005
+  bounds: 2, 2, 362, 447
+  offsets: 0, 0, 362, 447
+idle_loop_006
+  bounds: 368, 2, 360, 447
+  offsets: 0, 0, 360, 447
+idle_loop_007
+  bounds: 732, 2, 361, 447
+  offsets: 0, 0, 361, 447
+idle_loop_008
+  bounds: 1097, 2, 360, 447
+  offsets: 0, 0, 360, 447
+idle_loop_009
+  bounds: 1461, 2, 359, 447
+  offsets: 0, 0, 359, 447
+idle_loop_016
+  bounds: 2, 453, 366, 447
+  offsets: 0, 0, 366, 447
+idle_loop_017
+  bounds: 372, 453, 367, 447
+  offsets: 0, 0, 367, 447
+idle_loop_018
+  bounds: 743, 453, 368, 447
+  offsets: 0, 0, 368, 447
+idle_loop_019
+  bounds: 1115, 453, 370, 447
+  offsets: 0, 0, 370, 447
+idle_loop_027
+  bounds: 1489, 453, 364, 447
+  offsets: 0, 0, 364, 447
+idle_loop_028
+  bounds: 2, 904, 364, 447
+  offsets: 0, 0, 364, 447
+idle_loop_029
+  bounds: 370, 904, 365, 447
+  offsets: 0, 0, 365, 447
+idle_loop_040
+  bounds: 739, 904, 370, 447
+  offsets: 0, 0, 370, 447
+idle_loop_045
+  bounds: 1113, 904, 368, 447
+  offsets: 0, 0, 368, 447
+idle_loop_049
+  bounds: 1485, 904, 365, 447
+  offsets: 0, 0, 365, 447
+idle_loop_064
+  bounds: 2, 1355, 366, 447
+  offsets: 0, 0, 366, 447
+idle_loop_073
+  bounds: 372, 1355, 367, 447
+  offsets: 0, 0, 367, 447
+idle_loop_086
+  bounds: 743, 1355, 374, 447
+  offsets: 0, 0, 374, 447
+idle_loop_091
+  bounds: 1121, 1355, 373, 447
+  offsets: 0, 0, 373, 447
+idle_loop_095
+  bounds: 1498, 1355, 369, 447
+  offsets: 0, 0, 369, 447
+
+soyo-5.png
+size: 2048, 2048
+filter: Linear, Linear
+pma: false
+attack_015
+  bounds: 2, 2, 408, 446
+  offsets: 0, 0, 408, 446
+attack_026
+  bounds: 414, 2, 392, 446
+  offsets: 0, 0, 392, 446
+cast_000
+  bounds: 810, 2, 368, 446
+  offsets: 0, 0, 368, 446
+cast_011
+  bounds: 1182, 2, 394, 446
+  offsets: 0, 0, 394, 446
+cast_017
+  bounds: 1580, 2, 367, 446
+  offsets: 0, 0, 367, 446
+cast_018
+  bounds: 2, 452, 368, 446
+  offsets: 0, 0, 368, 446
+cast_019
+  bounds: 374, 452, 368, 446
+  offsets: 0, 0, 368, 446
+cast_020
+  bounds: 746, 452, 368, 446
+  offsets: 0, 0, 368, 446
+cast_021
+  bounds: 1118, 452, 368, 446
+  offsets: 0, 0, 368, 446
+cast_022
+  bounds: 1490, 452, 368, 446
+  offsets: 0, 0, 368, 446
+cast_023
+  bounds: 2, 902, 368, 446
+  offsets: 0, 0, 368, 446
+die_002
+  bounds: 374, 902, 365, 446
+  offsets: 0, 0, 365, 446
+hurt_001
+  bounds: 743, 902, 367, 446
+  offsets: 0, 0, 367, 446
+hurt_007
+  bounds: 1114, 902, 368, 446
+  offsets: 0, 0, 368, 446
+idle_loop_010
+  bounds: 1486, 902, 359, 446
+  offsets: 0, 0, 359, 446
+idle_loop_020
+  bounds: 2, 1352, 370, 446
+  offsets: 0, 0, 370, 446
+idle_loop_030
+  bounds: 376, 1352, 364, 446
+  offsets: 0, 0, 364, 446
+idle_loop_036
+  bounds: 744, 1352, 370, 446
+  offsets: 0, 0, 370, 446
+idle_loop_041
+  bounds: 1118, 1352, 370, 446
+  offsets: 0, 0, 370, 446
+idle_loop_044
+  bounds: 1492, 1352, 368, 446
+  offsets: 0, 0, 368, 446
+
+soyo-6.png
+size: 2048, 2048
+filter: Linear, Linear
+pma: false
+idle_loop_053
+  bounds: 2, 2, 361, 446
+  offsets: 0, 0, 361, 446
+idle_loop_059
+  bounds: 367, 2, 360, 446
+  offsets: 0, 0, 360, 446
+idle_loop_060
+  bounds: 731, 2, 361, 446
+  offsets: 0, 0, 361, 446
+idle_loop_062
+  bounds: 1096, 2, 364, 446
+  offsets: 0, 0, 364, 446
+idle_loop_063
+  bounds: 1464, 2, 365, 446
+  offsets: 0, 0, 365, 446
+idle_loop_069
+  bounds: 2, 452, 370, 446
+  offsets: 0, 0, 370, 446
+idle_loop_077
+  bounds: 376, 452, 365, 446
+  offsets: 0, 0, 365, 446
+idle_loop_081
+  bounds: 745, 452, 368, 446
+  offsets: 0, 0, 368, 446
+idle_loop_087
+  bounds: 1117, 452, 373, 446
+  offsets: 0, 0, 373, 446
+idle_loop_090
+  bounds: 1494, 452, 373, 446
+  offsets: 0, 0, 373, 446
+attack_000
+  bounds: 2, 902, 368, 445
+  offsets: 0, 0, 368, 445
+attack_001
+  bounds: 374, 902, 368, 445
+  offsets: 0, 0, 368, 445
+attack_002
+  bounds: 746, 902, 384, 445
+  offsets: 0, 0, 384, 445
+attack_009
+  bounds: 1134, 902, 411, 445
+  offsets: 0, 0, 411, 445
+die_000
+  bounds: 1549, 902, 368, 445
+  offsets: 0, 0, 368, 445
+die_001
+  bounds: 2, 1351, 366, 445
+  offsets: 0, 0, 366, 445
+hurt_006
+  bounds: 372, 1351, 387, 445
+  offsets: 0, 0, 387, 445
+idle_loop_003
+  bounds: 763, 1351, 365, 445
+  offsets: 0, 0, 365, 445
+idle_loop_011
+  bounds: 1132, 1351, 359, 445
+  offsets: 0, 0, 359, 445
+idle_loop_014
+  bounds: 1495, 1351, 363, 445
+  offsets: 0, 0, 363, 445
+
+soyo-7.png
+size: 2048, 2048
+filter: Linear, Linear
+pma: false
+idle_loop_015
+  bounds: 2, 2, 364, 445
+  offsets: 0, 0, 364, 445
+idle_loop_021
+  bounds: 370, 2, 370, 445
+  offsets: 0, 0, 370, 445
+idle_loop_025
+  bounds: 744, 2, 367, 445
+  offsets: 0, 0, 367, 445
+idle_loop_026
+  bounds: 1115, 2, 365, 445
+  offsets: 0, 0, 365, 445
+idle_loop_031
+  bounds: 1484, 2, 366, 445
+  offsets: 0, 0, 366, 445
+idle_loop_035
+  bounds: 2, 451, 370, 445
+  offsets: 0, 0, 370, 445
+idle_loop_042
+  bounds: 376, 451, 370, 445
+  offsets: 0, 0, 370, 445
+idle_loop_043
+  bounds: 750, 451, 368, 445
+  offsets: 0, 0, 368, 445
+idle_loop_050
+  bounds: 1122, 451, 364, 445
+  offsets: 0, 0, 364, 445
+idle_loop_051
+  bounds: 1490, 451, 363, 445
+  offsets: 0, 0, 363, 445
+idle_loop_052
+  bounds: 2, 900, 362, 445
+  offsets: 0, 0, 362, 445
+idle_loop_088
+  bounds: 368, 900, 372, 445
+  offsets: 0, 0, 372, 445
+attack_014
+  bounds: 744, 900, 414, 444
+  offsets: 0, 0, 414, 444
+cast_001
+  bounds: 1162, 900, 374, 444
+  offsets: 0, 0, 374, 444
+die_003
+  bounds: 1540, 900, 374, 444
+  offsets: 0, 0, 374, 444
+hurt_000
+  bounds: 2, 1349, 368, 444
+  offsets: 0, 0, 368, 444
+idle_loop_000
+  bounds: 374, 1349, 368, 444
+  offsets: 0, 0, 368, 444
+idle_loop_001
+  bounds: 746, 1349, 367, 444
+  offsets: 0, 0, 367, 444
+idle_loop_002
+  bounds: 1117, 1349, 366, 444
+  offsets: 0, 0, 366, 444
+idle_loop_022
+  bounds: 1487, 1349, 369, 444
+  offsets: 0, 0, 369, 444
+
+soyo-8.png
+size: 2048, 2048
+filter: Linear, Linear
+pma: false
+idle_loop_032
+  bounds: 2, 2, 367, 444
+  offsets: 0, 0, 367, 444
+idle_loop_034
+  bounds: 373, 2, 368, 444
+  offsets: 0, 0, 368, 444
+idle_loop_061
+  bounds: 745, 2, 362, 444
+  offsets: 0, 0, 362, 444
+idle_loop_070
+  bounds: 1111, 2, 370, 444
+  offsets: 0, 0, 370, 444
+idle_loop_071
+  bounds: 1485, 2, 369, 444
+  offsets: 0, 0, 369, 444
+idle_loop_072
+  bounds: 2, 450, 368, 444
+  offsets: 0, 0, 368, 444
+idle_loop_078
+  bounds: 374, 450, 366, 444
+  offsets: 0, 0, 366, 444
+idle_loop_079
+  bounds: 744, 450, 367, 444
+  offsets: 0, 0, 367, 444
+idle_loop_080
+  bounds: 1115, 450, 367, 444
+  offsets: 0, 0, 367, 444
+idle_loop_089
+  bounds: 1486, 450, 372, 444
+  offsets: 0, 0, 372, 444
+attack_013
+  bounds: 2, 898, 420, 443
+  offsets: 0, 0, 420, 443
+idle_loop_012
+  bounds: 426, 898, 361, 443
+  offsets: 0, 0, 361, 443
+idle_loop_013
+  bounds: 791, 898, 361, 443
+  offsets: 0, 0, 361, 443
+idle_loop_023
+  bounds: 1156, 898, 369, 443
+  offsets: 0, 0, 369, 443
+idle_loop_024
+  bounds: 1529, 898, 367, 443
+  offsets: 0, 0, 367, 443
+idle_loop_033
+  bounds: 2, 1345, 368, 443
+  offsets: 0, 0, 368, 443
+attack_010
+  bounds: 374, 1345, 418, 442
+  offsets: 0, 0, 418, 442
+attack_011
+  bounds: 796, 1345, 421, 442
+  offsets: 0, 0, 421, 442
+attack_012
+  bounds: 1221, 1345, 423, 442
+  offsets: 0, 0, 423, 442
+
+soyo-9.png
+size: 2048, 2048
+filter: Linear, Linear
+pma: false
+cast_012
+  bounds: 2, 2, 399, 442
+  offsets: 0, 0, 399, 442
+die_004
+  bounds: 405, 2, 383, 442
+  offsets: 0, 0, 383, 442
+hurt_002
+  bounds: 792, 2, 358, 430
+  offsets: 0, 0, 358, 430
+die_005
+  bounds: 1154, 2, 398, 429
+  offsets: 0, 0, 398, 429
+hurt_005
+  bounds: 1556, 2, 391, 428
+  offsets: 0, 0, 391, 428
+hurt_003
+  bounds: 2, 448, 378, 426
+  offsets: 0, 0, 378, 426
+hurt_004
+  bounds: 384, 448, 376, 426
+  offsets: 0, 0, 376, 426
+die_006
+  bounds: 764, 448, 409, 410
+  offsets: 0, 0, 409, 410
+die_007
+  bounds: 1177, 448, 422, 382
+  offsets: 0, 0, 422, 382
+die_008
+  bounds: 1603, 448, 406, 370
+  offsets: 0, 0, 406, 370
+die_009
+  bounds: 2, 878, 402, 367
+  offsets: 0, 0, 402, 367
+die_010
+  bounds: 408, 878, 404, 367
+  offsets: 0, 0, 404, 367
+die_011
+  bounds: 816, 878, 405, 367
+  offsets: 0, 0, 405, 367
+die_012
+  bounds: 1225, 878, 406, 366
+  offsets: 0, 0, 406, 366
+die_013
+  bounds: 1635, 878, 406, 366
+  offsets: 0, 0, 406, 366
+die_014
+  bounds: 2, 1249, 406, 365
+  offsets: 0, 0, 406, 365
+die_015
+  bounds: 412, 1249, 410, 365
+  offsets: 0, 0, 410, 365
+die_016
+  bounds: 826, 1249, 411, 365
+  offsets: 0, 0, 411, 365
+die_017
+  bounds: 1241, 1249, 411, 365
+  offsets: 0, 0, 411, 365
+die_018
+  bounds: 2, 1618, 412, 365
+  offsets: 0, 0, 412, 365
+die_019
+  bounds: 418, 1618, 412, 365
+  offsets: 0, 0, 412, 365
+die_020
+  bounds: 834, 1618, 412, 365
+  offsets: 0, 0, 412, 365
+die_021
+  bounds: 1250, 1618, 412, 365
+  offsets: 0, 0, 412, 365
+
+soyo-10.png
+size: 1024, 512
+filter: Linear, Linear
+pma: false
+die_022
+  bounds: 2, 2, 412, 365
+  offsets: 0, 0, 412, 365
+die_023
+  bounds: 418, 2, 412, 365
+  offsets: 0, 0, 412, 365

@@ -1,0 +1,9 @@
+[gd_resource type="SpineSkeletonDataResource" load_steps=3 format=3 uid="uid://b3g2bx1qh0pvl"]
+
+[ext_resource type="SpineAtlasResource" path="res://STS2_Tomorin_Mod/spine/characters/tomorin/tomori.atlas" id="1"]
+[ext_resource type="SpineSkeletonFileResource" path="res://STS2_Tomorin_Mod/spine/characters/tomorin/tomori.spine-json" id="2"]
+
+[resource]
+atlas_res = ExtResource("1")
+skeleton_file_res = ExtResource("2")
+default_mix = 0.0

@@ -1,0 +1,16 @@
+[remap]
+
+importer="spine.atlas"
+type="SpineAtlasResource"
+uid="uid://1c0hhectk7hp"
+path="res://.godot/imported/char_4183_mortis.atlas-44bf477cd9d6dc836371bb4641022619.spatlas"
+
+[deps]
+
+source_file="res://STS2_Tomorin_Mod/spine/enemies/Mortis/char_4183_mortis.atlas"
+dest_files=["res://.godot/imported/char_4183_mortis.atlas-44bf477cd9d6dc836371bb4641022619.spatlas"]
+
+[params]
+
+normal_map_prefix="n"
+specular_map_prefix="s"

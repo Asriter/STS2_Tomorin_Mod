@@ -1,0 +1,14 @@
+[remap]
+
+importer="spine.json"
+type="SpineSkeletonFileResource"
+uid="uid://bhwx3vsx0557n"
+path="res://.godot/imported/taki.spine-json-49e19bbe87b942f3bd94a0416818674b.spjson"
+
+[deps]
+
+source_file="res://STS2_Tomorin_Mod/spine/enemies/Taki/taki.spine-json"
+dest_files=["res://.godot/imported/taki.spine-json-49e19bbe87b942f3bd94a0416818674b.spjson"]
+
+[params]
+

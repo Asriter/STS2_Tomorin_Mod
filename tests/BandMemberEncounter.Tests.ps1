@@ -259,7 +259,7 @@ $sts2DataDir = ($sts2DataDirOutput | Select-Object -Last 1).Trim()
 $testModsPath = (Join-Path ([System.IO.Path]::GetTempPath()) "STS2_Tomorin_Mod_BandMemberHarness_Mods") + `
     [System.IO.Path]::DirectorySeparatorChar
 & dotnet test (Resolve-RepositoryPath "tests/BandMemberEncounterHarness/BandMemberEncounterHarness.csproj") `
-    --no-build --no-restore --nologo --verbosity minimal `
+    --nologo --verbosity minimal `
     "-p:Sts2DataDir=$sts2DataDir" "-p:ModsPath=$testModsPath"
 Assert-True ($LASTEXITCODE -eq 0) "BandMemberEncounter 生命周期集成 Harness 未通过。"
 

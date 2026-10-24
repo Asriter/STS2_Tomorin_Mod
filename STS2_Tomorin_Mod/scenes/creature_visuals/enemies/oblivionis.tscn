@@ -1,7 +1,7 @@
 [gd_scene load_steps=3 format=3 uid="uid://cu7fxp51ib3fj"]
 
 [ext_resource type="Script" uid="uid://c2yrfx7bd5gc2" path="res://src/Core/Nodes/Combat/NCreatureVisuals.cs" id="1_ncfxp"]
-[ext_resource type="SpineSkeletonDataResource" uid="uid://cr1sb2af36cp8" path="res://STS2_Tomorin_Mod/Enemies/Oblvns/oblvns.tres" id="2_x2c33"]
+[ext_resource type="SpineSkeletonDataResource" uid="uid://cr1sb2af36cp8" path="res://STS2_Tomorin_Mod/spine/enemies/Oblvns/oblvns.tres" id="2_x2c33"]
 
 [node name="Oblvns" type="Node2D"]
 script = ExtResource("1_ncfxp")

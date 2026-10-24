@@ -10,6 +10,6 @@ public class MusicControllerStopMusicPatch
     [HarmonyPostfix]
     private static void Postfix()
     {
-        CustomAudioController.StopMusic();
+        CharacterPlaylistSession.NativeStopped();
     }
 }

@@ -1,0 +1,16 @@
+[remap]
+
+importer="spine.atlas"
+type="SpineAtlasResource"
+uid="uid://buq4664lpy6cn"
+path="res://.godot/imported/shadowtomori.atlas-5aec2534468c9c18c044c0bbc26498be.spatlas"
+
+[deps]
+
+source_file="res://STS2_Tomorin_Mod/spine/enemies/ShadowTomorin/shadowtomori.atlas"
+dest_files=["res://.godot/imported/shadowtomori.atlas-5aec2534468c9c18c044c0bbc26498be.spatlas"]
+
+[params]
+
+normal_map_prefix="n"
+specular_map_prefix="s"

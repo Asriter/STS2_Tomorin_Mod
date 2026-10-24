@@ -1,0 +1,16 @@
+[remap]
+
+importer="spine.atlas"
+type="SpineAtlasResource"
+uid="uid://cgdh2os3ltt04"
+path="res://.godot/imported/char_4182_oblvns_avemujica_1.atlas-bf04d716a5f33998d871d8262f33054e.spatlas"
+
+[deps]
+
+source_file="res://STS2_Tomorin_Mod/spine/enemies/FullPowerOblvns/char_4182_oblvns_avemujica_1.atlas"
+dest_files=["res://.godot/imported/char_4182_oblvns_avemujica_1.atlas-bf04d716a5f33998d871d8262f33054e.spatlas"]
+
+[params]
+
+normal_map_prefix="n"
+specular_map_prefix="s"

@@ -259,6 +259,7 @@ public class Soyo : CustomMonsterModel
 
     private async Task MaskBlockWeakMove(IReadOnlyList<Creature> targets)
     {
+        await CreatureCmd.TriggerAnim(Creature, "Cast", 0.25f);
         await CreatureCmd.GainBlock(Creature, MaskBlock, ValueProp.Move, null);
         await PowerCmd.Apply<WeakPower>(new ThrowingPlayerChoiceContext(), targets, 1, Creature, null);
         await PowerCmd.Apply<CustomConstrictPower>(new ThrowingPlayerChoiceContext(), targets, 2, Creature, null);
@@ -269,6 +270,7 @@ public class Soyo : CustomMonsterModel
     {
         await DamageCmd.Attack(MaskMultiAttack).WithHitCount(MaskMultiAttackCount)
             .FromMonster(this)
+            .WithAttackerAnim("Attack", 0.3f)
             .WithHitFx("vfx/vfx_attack_blunt")
             .Execute(null);
         _nextMaskIndex = 2;
@@ -276,6 +278,7 @@ public class Soyo : CustomMonsterModel
 
     private async Task MaskHealMove(IReadOnlyList<Creature> targets)
     {
+        await CreatureCmd.TriggerAnim(Creature, "Cast", 0.25f);
         await CreatureCmd.Heal(Creature, MaskHeal);
         await PowerCmd.Apply<StrengthPower>(new ThrowingPlayerChoiceContext(), Creature, 1, Creature, null);
         _nextMaskIndex = 0;
@@ -284,6 +287,7 @@ public class Soyo : CustomMonsterModel
     private async Task TrueAttackWoundMove(IReadOnlyList<Creature> targets)
     {
         await DamageCmd.Attack(TrueAttack).FromMonster(this)
+            .WithAttackerAnim("Attack", 0.3f)
             .WithHitFx("vfx/vfx_attack_blunt")
             .Execute(null);
 
@@ -306,6 +310,7 @@ public class Soyo : CustomMonsterModel
         {
             await DamageCmd.Attack(TrueMultiAttack).WithHitCount(hitCount)
                 .FromMonster(this)
+                .WithAttackerAnim("Attack", 0.3f)
                 .WithHitFx("vfx/vfx_attack_blunt")
                 .Execute(null);
         }

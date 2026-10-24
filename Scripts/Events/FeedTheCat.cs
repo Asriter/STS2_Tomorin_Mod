@@ -25,7 +25,7 @@ public class FeedTheCat : CustomEventModel
 
     private static bool _allowFixedSelectionCheck;
 
-    private readonly FeedTheCatVoteCoordinator _voteCoordinator = FeedTheCatVoteCoordinator.Current;
+    private FeedTheCatVoteCoordinator? _voteCoordinator;
     private bool _finalBranchApplied;
 
     public override bool IsShared => false;
@@ -47,6 +47,10 @@ public class FeedTheCat : CustomEventModel
 
     protected override IReadOnlyList<EventOption> GenerateInitialOptions()
     {
+        // Mutable events are shallow-cloned from the canonical model. Bind voting state
+        // when this visit starts so re-entering the event cannot reuse a previous result.
+        _voteCoordinator = Owner?.RunState.Players.Count > 1 ? FeedTheCatVoteCoordinator.Current : null;
+
         return
         [
             CreateOption(VoteReward, InitialPage, nameof(VoteReward)),
@@ -54,16 +58,31 @@ public class FeedTheCat : CustomEventModel
         ];
     }
 
-    private async Task VoteReward()
+    private Task VoteReward()
     {
-        SetWaitingForVotes();
-        await _voteCoordinator.VoteAndWaitForBranch(this, FeedTheCatBranch.Reward);
+        return ChooseBranch(FeedTheCatBranch.Reward);
     }
 
-    private async Task VotePenalty()
+    private Task VotePenalty()
     {
+        return ChooseBranch(FeedTheCatBranch.Penalty);
+    }
+
+    private async Task ChooseBranch(FeedTheCatBranch branch)
+    {
+        if (Owner == null)
+        {
+            return;
+        }
+
+        if (Owner.RunState.Players.Count <= 1)
+        {
+            await ApplyFinalBranchFromCoordinator(branch);
+            return;
+        }
+
         SetWaitingForVotes();
-        await _voteCoordinator.VoteAndWaitForBranch(this, FeedTheCatBranch.Penalty);
+        await _voteCoordinator!.VoteAndWaitForBranch(this, branch);
     }
 
     private void SetWaitingForVotes()
@@ -204,7 +223,10 @@ public class FeedTheCat : CustomEventModel
 
     protected override void OnEventFinished()
     {
-        FeedTheCatVoteCoordinator.ResetIfCurrent(_voteCoordinator);
+        if (_voteCoordinator != null)
+        {
+            FeedTheCatVoteCoordinator.ResetIfCurrent(_voteCoordinator);
+        }
         base.OnEventFinished();
     }
 }

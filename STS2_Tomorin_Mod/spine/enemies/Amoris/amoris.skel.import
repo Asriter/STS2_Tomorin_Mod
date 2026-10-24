@@ -1,0 +1,14 @@
+[remap]
+
+importer="spine.skel"
+type="SpineSkeletonFileResource"
+uid="uid://mgbwbtwlo3vk"
+path="res://.godot/imported/amoris.skel-aceee470875a43aaac9aa82cc288090e.spskel"
+
+[deps]
+
+source_file="res://STS2_Tomorin_Mod/spine/enemies/Amoris/amoris.skel"
+dest_files=["res://.godot/imported/amoris.skel-aceee470875a43aaac9aa82cc288090e.spskel"]
+
+[params]
+

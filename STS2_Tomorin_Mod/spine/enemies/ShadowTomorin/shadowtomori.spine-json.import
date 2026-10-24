@@ -1,0 +1,14 @@
+[remap]
+
+importer="spine.json"
+type="SpineSkeletonFileResource"
+uid="uid://dy7bcd8yjju4a"
+path="res://.godot/imported/shadowtomori.spine-json-e127d8284fe2a44c2d89b34619fa7543.spjson"
+
+[deps]
+
+source_file="res://STS2_Tomorin_Mod/spine/enemies/ShadowTomorin/shadowtomori.spine-json"
+dest_files=["res://.godot/imported/shadowtomori.spine-json-e127d8284fe2a44c2d89b34619fa7543.spjson"]
+
+[params]
+

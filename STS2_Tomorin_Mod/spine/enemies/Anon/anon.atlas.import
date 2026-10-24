@@ -1,0 +1,16 @@
+[remap]
+
+importer="spine.atlas"
+type="SpineAtlasResource"
+uid="uid://b0cv86r0l6prt"
+path="res://.godot/imported/anon.atlas-c6de7d497c3a0bdcefaf1c7ddd57de2b.spatlas"
+
+[deps]
+
+source_file="res://STS2_Tomorin_Mod/spine/enemies/Anon/anon.atlas"
+dest_files=["res://.godot/imported/anon.atlas-c6de7d497c3a0bdcefaf1c7ddd57de2b.spatlas"]
+
+[params]
+
+normal_map_prefix="n"
+specular_map_prefix="s"

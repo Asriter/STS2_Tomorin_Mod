@@ -1,0 +1,306 @@
+using Godot;
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Context;
+using MegaCrit.Sts2.Core.Helpers;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Events;
+using MegaCrit.Sts2.Core.Nodes.Audio;
+using MegaCrit.Sts2.Core.Rooms;
+using MegaCrit.Sts2.Core.Runs;
+using STS2_Tomorin_Mod;
+using STS2_Tomorin_Mod.Audio;
+using STS2_Tomorin_Mod.Characters;
+using PlaylistTests;
+using static STS2_Tomorin_Mod.Audio.CustomAudioController;
+
+var config = new TomorinModConfig();
+Godot.FileAccess.Json = """{"version":1,"tomorin":["A","B","C"]}""";
+foreach (var id in new[] { "A", "B", "C", "Boss", "BossPhase" })
+    ResourceLoader.Streams[CharacterPlaylistCatalog.Root + id + ".mp3"] = new AudioStreamMP3 { Id = id, Loop = true };
+new Harmony("playlist.harness").PatchAll();
+CharacterPlaylistSession.Initialize(config);
+int passed = 0;
+void Check(bool condition, string message) { if (!condition) throw new Exception(message); }
+string Track() => (CustomBgmPlayer.Stream as AudioStreamMP3)?.Id ?? "none";
+NRunMusicController Start(CharacterModel? character = null, int act = 0, bool enabled = true, bool enterMap = true, Random? shuffleRandom = null)
+{
+    CharacterPlaylistSession.ResetRun();
+    TomorinModConfig.UseModBgm = enabled;
+    NonInteractiveMode.IsActive = false;
+    LocalContext.NetId = 1;
+    var manager = RunManager.Instance;
+    manager.IsInProgress = true; manager.IsGameOver = false; manager.IsCleaningUp = false; manager.ActGate = null;
+    manager.State = new RunState { CurrentActIndex = act, Players = new[] { new Player { NetId = 1, Character = character ?? new Tomorin() } } };
+    var combat = CombatManager.Instance;
+    combat.IsStarting = combat.IsInProgress = false; combat.CurrentCombatId = null;
+    var controller = new NRunMusicController(); NRunMusicController.Instance = controller;
+    controller.SetRunState(manager.State);
+    // Stable RNG for lifecycle assertions; separate cases below exercise real seeded shuffles.
+    Traverse.Create(typeof(CharacterPlaylistSession)).Field("_state").SetValue(new CharacterPlaylistState(act, enabled, shuffleRandom ?? new KeepOrderRandom()));
+    if (enterMap) manager.EnterRoom(new AbstractRoom());
+    return controller;
+}
+CombatRoom Fight(bool modBoss = false, RoomType type = RoomType.Monster)
+{
+    var room = new CombatRoom { RoomType = type, Encounter = modBoss ? new ModBoss() : new EncounterModel() };
+    CombatManager.Instance.CurrentCombatId = new object();
+    CombatManager.Instance.IsStarting = true; CombatManager.Instance.IsInProgress = false;
+    RunManager.Instance.EnterRoom(room);
+    return room;
+}
+void Win(CombatRoom room)
+{
+    CombatManager.Instance.IsStarting = CombatManager.Instance.IsInProgress = false;
+    room.IsPreFinished = true;
+    NRunMusicController.Instance!.UpdateTrack("Progress", 7);
+    CombatManager.Instance.End(room);
+}
+void Case(string name, Action action) { action(); passed++; Console.WriteLine("PASS " + name); }
+
+Case("map -> ordinary fight -> victory -> rewards/map never Stop or Play", () => {
+    var c = Start(); Check(Track() == "A", "map initial track");
+    int plays = CustomBgmPlayer.Plays, stops = CustomBgmPlayer.Stops;
+    var r = Fight(); c.PlayCustomMusic("event:/ordinary"); Win(r); c.StopCustomMusic();
+    RunManager.Instance.EnterRoom(new AbstractRoom()); c.StopMusic(); c.UpdateMusic();
+    Check(CustomBgmPlayer.Plays == plays && CustomBgmPlayer.Stops == stops, "continuous stream interrupted");
+    Check(c.StopCustomCalls == 0 && !c.Proxy.NativePlaying, "native music overlaps");
+    CustomBgmPlayer.Finish(); Check(Track() == "B", "natural finish across room boundary");
+});
+Case("vanilla Boss and elite use continuous playlist", () => {
+    var c = Start(); var stream = CustomBgmPlayer.Stream;
+    foreach (var type in new[] { RoomType.Elite, RoomType.Boss }) {
+        var r = Fight(false, type); c.PlayCustomMusic("event:/boss"); Win(r);
+        Check(ReferenceEquals(stream, CustomBgmPlayer.Stream), "vanilla encounter replaced stream");
+    }
+});
+Case("Boss interruption -> silent playlist after victory -> next act advances", () => {
+    var c = Start(); CustomBgmPlayer.Finish(); var oldFinished = CustomBgmPlayer.CaptureFinished();
+    var r = Fight(true, RoomType.Boss); c.PlayCustomMusic("Boss");
+    Check(Track() == "Boss", "Boss not playing"); oldFinished?.Invoke(); Check(Track() == "Boss", "stale Finished won");
+    Win(r); Check(Owner == BgmOwner.None, "Boss did not stop");
+    RunManager.Instance.EnterRoom(new AbstractRoom()); c.UpdateMusic(); c.StopCustomMusic();
+    Check(Owner == BgmOwner.None, "playlist resumed during rewards/map");
+    RunManager.Instance.EnterAct(1).GetAwaiter().GetResult(); Check(Track() == "C", "wrong interrupted next track");
+    CombatManager.Instance.End(r); Check(Track() == "C", "late combat event stopped next act");
+});
+Case("Boss phase and same-act consecutive Boss preserve first interruption", () => {
+    var c = Start(); var r = Fight(true, RoomType.Boss); c.PlayCustomMusic("Boss");
+    PlayMusic("BossPhase"); Check(Track() == "BossPhase", "direct phase entry"); Win(r);
+    r = Fight(true, RoomType.Boss); c.PlayCustomMusic("Boss"); Win(r);
+    RunManager.Instance.EnterAct(1).GetAwaiter().GetResult(); Check(Track() == "B", "phase overwrote cursor");
+});
+Case("natural loop + act uses most recent track and single-track restarts", () => {
+    Start(); CustomBgmPlayer.Finish(); CustomBgmPlayer.Finish(); CustomBgmPlayer.Finish();
+    Check(Track() == "A", "list did not wrap"); CustomBgmPlayer.Finish();
+    RunManager.Instance.EnterAct(1).GetAwaiter().GetResult(); Check(Track() == "C", "act not relative to current track");
+    var state = new CharacterPlaylistState(0, true); state.Played(0);
+    Check(state.FinishTransition(state.BeginTransition(), 1, 1, 1, true) && state.TrackIndex == 0, "single track");
+});
+Case("config false restores native, true starts first; unrelated settings no-op", () => {
+    var c = Start(); CustomBgmPlayer.Finish(); config.Changed(); Check(Track() == "B", "unchanged flag restarted");
+    TomorinModConfig.UseModBgm = false; config.Changed(); Check(Owner == BgmOwner.None && c.Proxy.NativePlaying, "native restore");
+    TomorinModConfig.UseModBgm = true; config.Reloaded(); Check(Track() == "A" && !c.Proxy.NativePlaying, "enable first song");
+});
+Case("config toggles cannot bypass interrupted Boss waiting", () => {
+    var c = Start(); CustomBgmPlayer.Finish(); var r = Fight(true, RoomType.Boss); c.PlayCustomMusic("Boss");
+    TomorinModConfig.UseModBgm = false; config.Changed(); Check(Track() == "Boss", "disabled boss");
+    Win(r); TomorinModConfig.UseModBgm = true; config.Changed();
+    RunManager.Instance.EnterRoom(new AbstractRoom()); Check(Owner == BgmOwner.None, "toggle bypassed waiting");
+    RunManager.Instance.EnterAct(1).GetAwaiter().GetResult(); Check(Track() == "C", "lost interruption across toggle");
+});
+Case("enabling first time during Boss defers first track until next act", () => {
+    var c = Start(enabled: false); var r = Fight(true, RoomType.Boss); c.PlayCustomMusic("Boss");
+    TomorinModConfig.UseModBgm = true; config.Changed(); Win(r);
+    RunManager.Instance.EnterRoom(new AbstractRoom()); Check(Owner == BgmOwner.None, "started early");
+    RunManager.Instance.EnterAct(1).GetAwaiter().GetResult(); Check(Track() == "A", "should start first song");
+});
+Case("save/reload on late act starts first and old Finished ignored", () => {
+    var c = Start(); CustomBgmPlayer.Finish(); var oldFinished = CustomBgmPlayer.CaptureFinished();
+    c._ExitTree(); Check(Owner == BgmOwner.None, "exit failed"); Start(act: 3); oldFinished?.Invoke();
+    Check(Track() == "A", "save persisted cursor/stale callback");
+});
+Case("same-act EnterAct cannot restart the track", () => {
+    Start(); CustomBgmPlayer.Finish(); int plays = CustomBgmPlayer.Plays;
+    RunManager.Instance.EnterAct(0).GetAwaiter().GetResult();
+    Check(Track() == "B" && CustomBgmPlayer.Plays == plays, "same act restart");
+});
+Case("await actual act completion and ignore old Finished", () => {
+    Start(); var oldFinished = CustomBgmPlayer.CaptureFinished();
+    var manager = RunManager.Instance; manager.ActGate = new TaskCompletionSource(); var task = manager.EnterAct(1);
+    Check(Owner == BgmOwner.None, "started before completion"); oldFinished?.Invoke();
+    manager.ActGate.SetResult(); task.GetAwaiter().GetResult(); Check(Track() == "B", "transition double advance");
+});
+Case("failed act preserves waiting and propagates original exception", () => {
+    var c = Start(); var r = Fight(true, RoomType.Boss); c.PlayCustomMusic("Boss"); Win(r);
+    var manager = RunManager.Instance; manager.ActGate = new TaskCompletionSource(); var task = manager.EnterAct(1);
+    manager.ActGate.SetException(new InvalidOperationException("transition failed"));
+    try { task.GetAwaiter().GetResult(); throw new Exception("did not throw"); } catch (InvalidOperationException) { }
+    Check(Owner == BgmOwner.None, "failed transition resumed");
+    manager.ActGate = null; manager.EnterAct(1).GetAwaiter().GetResult(); Check(Track() == "B", "failed transition consumed cursor");
+});
+Case("native third-party Boss stops and preserves waiting", () => {
+    var c = Start(); var r = Fight(true, RoomType.Boss); c.PlayCustomMusic("event:/third_party_boss");
+    Check(Owner == BgmOwner.None && c.Proxy.NativePlaying, "FMOD boss missing"); Win(r);
+    Check(!c.Proxy.NativePlaying, "FMOD Boss not stopped"); RunManager.Instance.EnterAct(1).GetAwaiter().GetResult();
+    Check(Track() == "B", "third-party next song");
+});
+Case("Progress 7 on other label or during setup is not victory", () => {
+    var c = Start(); var r = Fight(true, RoomType.Boss); c.PlayCustomMusic("Boss");
+    c.UpdateTrack("Intensity", 7); c.UpdateTrack("Progress", 7);
+    Check(Track() == "Boss", "startup stopped Boss"); Win(r); Check(Owner == BgmOwner.None, "victory cleanup");
+});
+Case("playlist follows local player rather than Players[0]", () => {
+    Start(enterMap: false); RunManager.Instance.State.Players = new[] {
+        new Player { NetId = 99, Character = new CharacterModel() }, new Player { NetId = 1, Character = new Tomorin() } };
+    RunManager.Instance.EnterRoom(new AbstractRoom()); Check(Track() == "A", "used remote first player");
+    Start(enterMap: false); RunManager.Instance.State.Players = new[] {
+        new Player { NetId = 99, Character = new Tomorin() }, new Player { NetId = 1, Character = new CharacterModel() } };
+    RunManager.Instance.EnterRoom(new AbstractRoom()); Check(Owner == BgmOwner.None, "used remote character playlist");
+});
+
+Case("unrelated character, disabled feature, and noninteractive mode retain native", () => {
+    var c = Start(new CharacterModel()); c.UpdateMusic(); Check(Owner == BgmOwner.None && c.Proxy.NativePlaying, "unrelated character");
+    Start(enabled: false); Check(Owner == BgmOwner.None, "disabled feature started");
+    c = Start(enterMap: false); NonInteractiveMode.IsActive = true; RunManager.Instance.EnterRoom(new AbstractRoom());
+    c.PlayCustomMusic("Boss"); Check(Owner == BgmOwner.None, "noninteractive custom playback");
+});
+Case("missing local identity waits until available", () => {
+    var c = Start(enterMap: false); LocalContext.NetId = null; RunManager.Instance.EnterRoom(new AbstractRoom());
+    Check(Owner == BgmOwner.None, "identity missing"); LocalContext.NetId = 1; c.UpdateMusic(); Check(Track() == "A", "identity recovery");
+});
+Case("special event yields and returns to same song from start", () => {
+    var c = Start(); CustomBgmPlayer.Finish(); RunManager.Instance.EnterRoom(new EventRoom());
+    c.PlayCustomMusic("event:/story"); Check(Owner == BgmOwner.None, "event not yielded");
+    c.StopCustomMusic(); Check(Track() == "B", "event changed index");
+});
+Case("ending and defeat stop playlist; cleanup invalidates act continuation", () => {
+    var c = Start(); RunManager.Instance.EnterRoom(new EventRoom { CanonicalEvent = new TheArchitect() });
+    c.UpdateMusic(); Check(Owner == BgmOwner.None, "ending restarted"); Start(); RunManager.Instance.OnEnded(false);
+    c = NRunMusicController.Instance!; c.UpdateTrack(); Check(Owner == BgmOwner.None, "defeat restarted");
+    Start(); var manager = RunManager.Instance; manager.ActGate = new TaskCompletionSource(); var gate = manager.ActGate;
+    var task = manager.EnterAct(1); manager.CleanUp(); Start(); gate.SetResult(); task.GetAwaiter().GetResult();
+    Check(Track() == "A", "old act task mutated new run");
+});
+Case("playlist clones preserve Boss loop and volume is not reset", () => {
+    Start(); Check(CustomBgmPlayer.Stream is AudioStreamMP3 { Loop: false }, "playlist loop still enabled");
+    Check(ResourceLoader.Streams[CharacterPlaylistCatalog.Root + "A.mp3"].Loop, "mutated shared Boss resource");
+    int plays = CustomBgmPlayer.Plays; ApplyBgmVolume(.5f);
+    Check(CustomBgmPlayer.VolumeLinear == .25f && CustomBgmPlayer.Plays == plays, "volume restarted playback");
+});
+Case("manifest validates paths, deduplicates songs, rejects unsupported version", () => {
+    var parsed = CharacterPlaylistCatalog.Parse("""{"version":1,"tomorin":["A","A"]}""");
+    Check(parsed["tomorin"].Length == 1, "manifest deduplication");
+    foreach (string id in new[] { "../A", "a/b", "C:\\A", "A.mp3", "", " A", "..", "A\nB" })
+        Check(!CharacterPlaylistCatalog.IsValidTrackId(id), "accepted unsafe id: " + id);
+    try { CharacterPlaylistCatalog.Parse("""{"version":2}"""); throw new Exception("bad version accepted"); }
+    catch (InvalidDataException) { }
+});
+Case("old controller exiting cannot reset a newer run", () => {
+    var old = Start(); Start(); CustomBgmPlayer.Finish(); old._ExitTree();
+    Check(Track() == "B", "old controller destroyed current playlist");
+});
+Case("event-to-Boss transition does not discard new Boss ownership", () => {
+    var c = Start(); RunManager.Instance.EnterRoom(new EventRoom()); c.PlayCustomMusic("event:/story");
+    var r = new CombatRoom { RoomType = RoomType.Boss, Encounter = new ModBoss() };
+    // The real room.Enter starts music before RoomEntered is raised.
+    RunManager.Instance.State.CurrentRoom = r;
+    CombatManager.Instance.CurrentCombatId = new object(); CombatManager.Instance.IsStarting = true;
+    c.PlayCustomMusic("Boss"); RunManager.Instance.EnterRoom(r);
+    Check(Track() == "Boss", "room-ready callback stopped new Boss music");
+});
+Case("failed transition intermediate room cannot resume on later callbacks", () => {
+    var c = Start(); var manager = RunManager.Instance; manager.ActGate = new TaskCompletionSource();
+    var task = manager.EnterAct(1); manager.ActGate.SetCanceled();
+    try { task.GetAwaiter().GetResult(); } catch (OperationCanceledException) { }
+    c.UpdateTrack(); c.UpdateMusic(); Check(Owner == BgmOwner.None, "resumed in failed intermediate act");
+});
+Case("finished Boss reward save loads first song with no persisted waiting", () => {
+    Start(act: 2, enterMap: false);
+    RunManager.Instance.EnterRoom(new CombatRoom { RoomType = RoomType.Boss, Encounter = new ModBoss(), IsPreFinished = true });
+    Check(Track() == "A", "persisted waiting across load");
+});
+Case("actual combat-start music request can initialize direct-loaded vanilla Boss", () => {
+    var c = Start(enterMap: false);
+    RunManager.Instance.State.CurrentRoom = new CombatRoom { RoomType = RoomType.Boss };
+    CombatManager.Instance.CurrentCombatId = new object(); CombatManager.Instance.IsStarting = true;
+    c.PlayCustomMusic("event:/vanilla_boss"); Check(Track() == "A" && !c.Proxy.NativePlaying, "direct-loaded vanilla Boss");
+});
+Case("enabling during a native vanilla Boss immediately takes over", () => {
+    var c = Start(enabled: false); var r = Fight(false, RoomType.Boss); c.PlayCustomMusic("event:/vanilla_boss");
+    TomorinModConfig.UseModBgm = true; config.Changed();
+    Check(Track() == "A" && !c.Proxy.NativePlaying, "native encounter blocked enabled playlist");
+    int plays = CustomBgmPlayer.Plays; Win(r); Check(CustomBgmPlayer.Plays == plays, "stale encounter victory restarted playlist");
+});
+Case("event-to-ordinary battle immediately takes over event music", () => {
+    var c = Start(); RunManager.Instance.EnterRoom(new EventRoom()); c.PlayCustomMusic("event:/story");
+    RunManager.Instance.State.CurrentRoom = new CombatRoom { RoomType = RoomType.Monster };
+    CombatManager.Instance.CurrentCombatId = new object(); CombatManager.Instance.IsStarting = true;
+    c.PlayCustomMusic("event:/monster"); Check(Track() == "A" && !c.Proxy.NativePlaying, "story blocked ordinary battle playlist");
+});
+Case("shuffle rounds cover every song once across many seeds and sizes", () => {
+    foreach (int count in new[] { 1, 2, 3, 7, 17 })
+    foreach (int seed in Enumerable.Range(0, 50)) {
+        var state = new CharacterPlaylistState(0, true, new Random(seed));
+        var failed = new HashSet<int>(); int last = -1;
+        for (int round = 0; round < 8; ++round) {
+            var seen = new HashSet<int>();
+            for (int n = 0; n < count; ++n) {
+                int next = state.SelectTrack(count, failed);
+                Check(next >= 0 && next < count && seen.Add(next), "repeated or invalid track in round");
+                if (n == 0 && count > 1) Check(next != last, "repeated track at round boundary");
+                Check(state.SelectTrack(count, failed) == next, "peek consumed a track");
+                state.Played(next); last = next; state.Advance();
+            }
+        }
+    }
+});
+Case("seeds vary the order and can choose any song first", () => {
+    var orders = new HashSet<string>(); var firsts = new HashSet<int>();
+    foreach (int seed in Enumerable.Range(0, 100)) {
+        var state = new CharacterPlaylistState(0, true, new Random(seed));
+        var round = new List<int>(); var failed = new HashSet<int>();
+        for (int i = 0; i < 4; ++i) { int next = state.SelectTrack(4, failed); round.Add(next); state.Played(next); state.Advance(); }
+        orders.Add(string.Join(",", round)); firsts.Add(round[0]);
+    }
+    Check(orders.Count > 10 && firsts.Count == 4, "shuffle is effectively fixed order");
+});
+Case("natural finish, Boss wait, config toggle and act share one shuffled round", () => {
+    foreach (int seed in Enumerable.Range(0, 30)) {
+        var c = Start(shuffleRandom: new Random(seed)); var round = new HashSet<string> { Track() };
+        CustomBgmPlayer.Finish(); Check(round.Add(Track()), "natural finish repeated song");
+        var r = Fight(true, RoomType.Boss); c.PlayCustomMusic("Boss"); Win(r);
+        TomorinModConfig.UseModBgm = false; config.Changed(); TomorinModConfig.UseModBgm = true; config.Changed();
+        Check(Owner == BgmOwner.None, "toggle bypassed Boss wait");
+        RunManager.Instance.EnterAct(1).GetAwaiter().GetResult();
+        Check(round.Add(Track()) && round.SetEquals(new[] { "A", "B", "C" }), "act reset or skipped shuffled round");
+        var previous = Track(); CustomBgmPlayer.Finish(); Check(Track() != previous, "new round repeated previous song");
+    }
+});
+Case("failed act and scene resume do not consume shuffled entries", () => {
+    var state = new CharacterPlaylistState(0, true, new Random(91)); var failed = new HashSet<int>();
+    int first = state.SelectTrack(5, failed); state.Played(first);
+    Check(state.SelectTrack(5, failed) == first, "scene resume consumed entry");
+    state.InterruptByBoss(true); state.BossEnded();
+    state.FinishTransition(state.BeginTransition(), 1, 1, 5, false);
+    Check(state.AwaitingNextAct && state.SelectTrack(5, failed) == first, "failed act consumed entry");
+    long token = state.BeginTransition(); Check(state.FinishTransition(token, 1, 1, 5, true), "act not committed");
+    int second = state.SelectTrack(5, failed); Check(second != first, "act repeated first song"); state.Played(second);
+    Check(!state.FinishTransition(token, 1, 1, 5, true) && state.SelectTrack(5, failed) == second, "duplicate commit consumed entry");
+});
+Case("failed resource is excluded without replaying successful tracks early", () => {
+    var state = new CharacterPlaylistState(0, true, new Random(9)); var failed = new HashSet<int>();
+    int first = state.SelectTrack(4, failed); state.Played(first); state.Advance();
+    int broken = state.SelectTrack(4, failed); failed.Add(broken);
+    var heard = new HashSet<int> { first };
+    for (int n = 0; n < 2; ++n) { int next = state.SelectTrack(4, failed); Check(next != broken && heard.Add(next), "failed resource reset round"); state.Played(next); state.Advance(); }
+    Check(heard.Count == 3, "missed a valid song");
+    failed.UnionWith(Enumerable.Range(0, 4)); Check(state.SelectTrack(4, failed) == -1, "all failed did not stop");
+    Check(new CharacterPlaylistState(0, true).SelectTrack(0, new HashSet<int>()) == -1, "empty playlist");
+});
+Case("missing tracks skip with bounded attempts; all missing falls back", () => {
+    ResourceLoader.Streams.Remove(CharacterPlaylistCatalog.Root + "A.mp3"); Start(); Check(Track() == "B", "did not skip");
+    ResourceLoader.Streams.Remove(CharacterPlaylistCatalog.Root + "B.mp3"); ResourceLoader.Streams.Remove(CharacterPlaylistCatalog.Root + "C.mp3");
+    CustomBgmPlayer.Finish(); Check(Owner == BgmOwner.None && NRunMusicController.Instance!.Proxy.NativePlaying, "missing list fallback");
+});
+Console.WriteLine($"All {passed} playlist integration checks passed.");

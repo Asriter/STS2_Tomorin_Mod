@@ -1,0 +1,14 @@
+[remap]
+
+importer="spine.skel"
+type="SpineSkeletonFileResource"
+uid="uid://ci70xcjq78mve"
+path="res://.godot/imported/oblvns.skel-101d2e9de94cff8064a45390b22004b1.spskel"
+
+[deps]
+
+source_file="res://STS2_Tomorin_Mod/spine/enemies/Oblvns/oblvns.skel"
+dest_files=["res://.godot/imported/oblvns.skel-101d2e9de94cff8064a45390b22004b1.spskel"]
+
+[params]
+

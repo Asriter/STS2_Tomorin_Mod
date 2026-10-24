@@ -1,0 +1,161 @@
+using System.Reflection;
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Context;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.Hooks;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Powers;
+using MegaCrit.Sts2.Core.TestSupport;
+using STS2_Tomorin_Mod.Enemy;
+using STS2_Tomorin_Mod.Powers;
+using Xunit;
+
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+
+public sealed class OblivionisDeathTests : IDisposable
+{
+    private readonly CombatState _combat = new();
+    private readonly Oblivionis _boss;
+    private readonly Creature _creature;
+    private readonly CenterPositionManagerPower _manager;
+    private readonly ulong? _previousNetId = LocalContext.NetId;
+    private static readonly FieldInfo TurnStateField = typeof(CombatManager)
+        .GetField("_turnState", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    private readonly object? _previousTurnState = TurnStateField.GetValue(CombatManager.Instance);
+
+    public OblivionisDeathTests()
+    {
+        TestMode.IsOn = true;
+        LocalContext.NetId = 1;
+        ModelDb.ResetForTest();
+        ModelDb.Init([
+            typeof(Oblivionis), typeof(CenterPositionManagerPower),
+            typeof(OblivionisHiddenRevivalPower), typeof(OblivionisPhase2Power),
+            typeof(DoomPower), typeof(IntangiblePower)
+        ]);
+        _boss = (Oblivionis)ModelDb.Monster<Oblivionis>().ToMutable();
+        _creature = _combat.CreateCreature(_boss, CombatSide.Enemy, null);
+        _combat.AddCreature(_creature);
+        _creature.SetMaxHpInternal(450);
+        _creature.SetCurrentHpInternal(450);
+        // SetUpCombat logs through Godot OS, unavailable in a .NET test host.
+        // Install the real turn state without starting the renderer or turn loop.
+        TurnStateField.SetValue(CombatManager.Instance,
+            Activator.CreateInstance(TurnStateField.FieldType, [_combat]));
+        CombatManager.Instance.StateTracker.SetState(_combat);
+        _boss.SetUpForCombat();
+        _manager = (CenterPositionManagerPower)ModelDb.Power<CenterPositionManagerPower>().ToMutable();
+        _manager.ApplyInternal(_creature, 1);
+        ModelDb.Power<OblivionisHiddenRevivalPower>().ToMutable().ApplyInternal(_creature, 1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FirstDeathRetainsBossAndRevivesExactlyOnce(bool doom)
+    {
+        RecordPriorSubBossKill();
+        Assert.False(_boss.ShouldDisappearFromDoom);
+
+        if (doom)
+            await DoomPower.DoomKill([_creature]);
+        else
+            await CreatureCmd.Kill(_creature);
+
+        Assert.True(_creature.IsDead);
+        Assert.Contains(_creature, _combat.Enemies);
+        Assert.True(_boss.IsWaitingForRevival);
+        Assert.Same(_boss.WaitRelive, _boss.NextMove);
+        Assert.True(_boss.WaitRelive.MustPerformOnceBeforeTransitioning);
+        Assert.True(Hook.ShouldStopCombatFromEnding(_combat));
+        Assert.False(Hook.ShouldCreatureBeRemovedFromCombatAfterDeath(_combat, _creature));
+        Assert.False(_boss.ShouldAllowHitting(_creature));
+        Assert.False(_boss.ShouldDisappearFromDoom);
+
+        await _manager.AfterDeath(new ThrowingPlayerChoiceContext(), _creature, false, 0);
+        Assert.False(_boss.TryBeginPhase2Revival());
+        Assert.False(_boss.TryBeginHiddenDeath());
+        Assert.Same(_boss.WaitRelive, _boss.NextMove);
+
+        await _manager.BeforeSideTurnStart(new ThrowingPlayerChoiceContext(), CombatSide.Player,
+            Array.Empty<Creature>(), _combat);
+        Assert.False(_creature.HasPower<IntangiblePower>());
+        Assert.Same(_boss.WaitRelive, _boss.NextMove);
+
+        await PerformRevive();
+        Assert.Equal(950, _creature.MaxHp);
+        Assert.Equal(950, _creature.CurrentHp);
+        Assert.False(_creature.HasPower<CenterPositionManagerPower>());
+        Assert.False(_creature.HasPower<OblivionisHiddenRevivalPower>());
+        Assert.True(_creature.HasPower<OblivionisPhase2Power>());
+        Assert.True(_boss.ShouldDisappearFromDoom);
+        Assert.True(_boss.ShouldAllowHitting(_creature));
+        Assert.False(Hook.ShouldStopCombatFromEnding(_combat));
+        Assert.True(Hook.ShouldCreatureBeRemovedFromCombatAfterDeath(_combat, _creature));
+
+        await PerformRevive();
+        Assert.Equal(950, _creature.MaxHp);
+        Assert.False(_boss.TryBeginPhase2Revival());
+        Assert.False(_boss.TryBeginHiddenDeath());
+
+        if (doom)
+            await DoomPower.DoomKill([_creature]);
+        else
+            await CreatureCmd.Kill(_creature);
+        Assert.True(_creature.IsDead);
+        Assert.DoesNotContain(_creature, _combat.Enemies);
+        Assert.False(Hook.ShouldStopCombatFromEnding(_combat));
+    }
+
+    [Fact]
+    public async Task PreventedDeathDoesNotConsumeThePhaseTransition()
+    {
+        RecordPriorSubBossKill();
+        await _manager.AfterDeath(new ThrowingPlayerChoiceContext(), _creature, true, 0);
+        Assert.True(_boss.CanStartDeathTransition);
+        Assert.False(_boss.IsWaitingForRevival);
+        Assert.False(_boss.ShouldDisappearFromDoom);
+    }
+
+    [Fact]
+    public void HiddenTransitionKeepsCombatAliveUntilReplacementIsReady()
+    {
+        // With no sub-boss kills, the original corpse can be removed after the
+        // hidden boss is spawned; unlike normal phase two it is not revived.
+        Assert.True(_manager.ShouldCreatureBeRemovedFromCombatAfterDeath(_creature));
+        Assert.True(_boss.TryBeginHiddenDeath());
+        Assert.False(_boss.TryBeginHiddenDeath());
+        Assert.False(_boss.TryBeginPhase2Revival());
+        Assert.False(_boss.ShouldDisappearFromDoom);
+        Assert.False(_boss.ShouldAllowHitting(_creature));
+        Assert.True(Hook.ShouldStopCombatFromEnding(_combat));
+        _boss.CompleteHiddenDeath();
+        Assert.False(Hook.ShouldStopCombatFromEnding(_combat));
+        Assert.True(_boss.ShouldDisappearFromDoom);
+        Assert.True(_manager.ShouldCreatureBeRemovedFromCombatAfterDeath(_creature));
+    }
+
+    private Task PerformRevive() => (Task)typeof(Oblivionis)
+        .GetMethod("WaitReliveMove", BindingFlags.Instance | BindingFlags.NonPublic)!
+        .Invoke(_boss, [Array.Empty<Creature>()])!;
+
+    private void RecordPriorSubBossKill()
+    {
+        // Seed the preceding combat history, leaving the boss death path real.
+        object data = typeof(PowerModel).GetField("_internalData", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(_manager)!;
+        var registry = (HashSet<Type>)data.GetType().GetField("killRegistry")!.GetValue(data)!;
+        registry.Add(typeof(Doloris));
+    }
+
+    public void Dispose()
+    {
+        TurnStateField.SetValue(CombatManager.Instance, _previousTurnState);
+        CombatManager.Instance.StateTracker.SetState(null!);
+        LocalContext.NetId = _previousNetId;
+        ModelDb.ResetForTest();
+        TestMode.IsOn = false;
+    }
+}

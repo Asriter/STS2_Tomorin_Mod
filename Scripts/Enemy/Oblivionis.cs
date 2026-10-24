@@ -88,7 +88,31 @@ public class Oblivionis : CustomMonsterModel
         private set { AssertMutable(); _waitRelive = value; }
     }
 
-    private bool _isHiddenDeath;
+    private enum DeathPhase
+    {
+        FirstPhase,
+        WaitingForRevival,
+        Reviving,
+        SecondPhase,
+        HiddenTransition,
+        Replaced
+    }
+
+    private DeathPhase _deathPhase;
+
+    public bool CanStartDeathTransition => _deathPhase == DeathPhase.FirstPhase;
+    public bool IsWaitingForRevival =>
+        _deathPhase is DeathPhase.WaitingForRevival or DeathPhase.Reviving;
+
+    // Doom decides whether to destroy NCreature before any death hooks run.
+    // Keep the visuals until the first death has finished its phase transition.
+    public override bool ShouldDisappearFromDoom =>
+        _deathPhase is DeathPhase.SecondPhase or DeathPhase.Replaced;
+
+    public override bool ShouldStopCombatFromEnding() => !ShouldDisappearFromDoom;
+
+    public override bool ShouldAllowHitting(Creature creature) =>
+        creature != Creature || (!IsWaitingForRevival && _deathPhase != DeathPhase.HiddenTransition);
 
     public override int MinInitialHp => AscensionHelper.GetValueIfAscension(AscensionLevel.ToughEnemies, 640, 600);
 
@@ -105,9 +129,27 @@ public class Oblivionis : CustomMonsterModel
         await PowerCmd.Apply<OblivionisHiddenRevivalPower>(new ThrowingPlayerChoiceContext(), Creature, 1, base.Creature, null);
     }
 
-    public void PrepareForHiddenDeath()
+    public bool TryBeginPhase2Revival()
     {
-        _isHiddenDeath = true;
+        AssertMutable();
+        if (!CanStartDeathTransition) return false;
+        _deathPhase = DeathPhase.WaitingForRevival;
+        return true;
+    }
+
+    public bool TryBeginHiddenDeath()
+    {
+        AssertMutable();
+        if (!CanStartDeathTransition) return false;
+        _deathPhase = DeathPhase.HiddenTransition;
+        return true;
+    }
+
+    public void CompleteHiddenDeath()
+    {
+        AssertMutable();
+        if (_deathPhase == DeathPhase.HiddenTransition)
+            _deathPhase = DeathPhase.Replaced;
     }
 
     public void SetPhase1CStateByDeadAllies(int deadAllyCount, bool forceTransition = true)
@@ -229,11 +271,15 @@ public class Oblivionis : CustomMonsterModel
     private const int Phase2HpBonus = 500;
     private async Task WaitReliveMove(IReadOnlyList<Creature> targets)
     {
+        if (_deathPhase != DeathPhase.WaitingForRevival) return;
+        _deathPhase = DeathPhase.Reviving;
+
         //移除自身和复活buff
         // 计算二阶段HP: 当前最大HP + 500
         decimal newMaxHp = Creature.MaxHp + Phase2HpBonus;
         await CreatureCmd.SetMaxHp(Creature, newMaxHp);
         await CreatureCmd.Heal(Creature, newMaxHp);
+        _deathPhase = DeathPhase.SecondPhase;
         
         await PowerCmd.Remove<CenterPositionManagerPower>(Creature);
         await PowerCmd.Remove<OblivionisHiddenRevivalPower>(Creature);
@@ -371,8 +417,5 @@ public class Oblivionis : CustomMonsterModel
     }
 
     // Dead move (hidden boss path - doesn't execute, just holds position)
-    private async Task DeadMove(IReadOnlyList<Creature> targets)
-    {
-        _isHiddenDeath = false;
-    }
+    private Task DeadMove(IReadOnlyList<Creature> targets) => Task.CompletedTask;
 }

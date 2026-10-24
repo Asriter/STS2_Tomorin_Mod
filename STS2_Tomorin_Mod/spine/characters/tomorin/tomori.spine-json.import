@@ -1,0 +1,14 @@
+[remap]
+
+importer="spine.json"
+type="SpineSkeletonFileResource"
+uid="uid://bcd64n7vttqxh"
+path="res://.godot/imported/tomori.spine-json-af09447836d2b2f7ea57430b4e1bc025.spjson"
+
+[deps]
+
+source_file="res://STS2_Tomorin_Mod/spine/characters/tomorin/tomori.spine-json"
+dest_files=["res://.godot/imported/tomori.spine-json-af09447836d2b2f7ea57430b4e1bc025.spjson"]
+
+[params]
+

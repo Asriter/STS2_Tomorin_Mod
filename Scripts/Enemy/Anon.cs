@@ -47,6 +47,9 @@ public class Anon : CustomMonsterModel
     private bool _isSpeak = false;
     private bool _isSecondPhase = false;
 
+    // 灾厄在死亡钩子前处理模型消失；第一条血必须保留节点供复活和选取。
+    public override bool ShouldDisappearFromDoom => _isSecondPhase;
+
     /// <summary>
     /// 是否发放爱音首领战专属遗物奖励。
     /// </summary>
@@ -182,7 +185,7 @@ public class Anon : CustomMonsterModel
     private async Task InitState(IReadOnlyList<Creature> targets)
     {
         //TODO 音效
-        await CreatureCmd.TriggerAnim(base.Creature, "Heal", 0.8f);
+        await CreatureCmd.TriggerAnim(base.Creature, "Cast", 0.25f);
         await PowerCmd.Apply<AnonEscapePower>(new ThrowingPlayerChoiceContext(), base.Creature, 1, base.Creature, null);
         await CardPileCmd.AddToCombatAndPreview<AnonReject>(targets, PileType.Draw, _stateCount, null, CardPilePosition.Random);
 
@@ -207,7 +210,7 @@ public class Anon : CustomMonsterModel
 
         //TODO 动画，特效
         await DamageCmd.Attack(NormalMultiAtk).WithHitCount(NormalMultiCount)
-            .FromMonster(this) //.WithAttackerAnim("Attack", 0.3f)
+            .FromMonster(this).WithAttackerAnim("Attack", 0.3f)
             // .WithAttackerFx(null, "event:/sfx/enemy/enemy_attacks/waterfall_giant/waterfall_giant_attack_stomp")
             .WithHitFx("vfx/vfx_attack_blunt")
             .Execute(null);
@@ -222,7 +225,7 @@ public class Anon : CustomMonsterModel
     private async Task NormalSingleState(IReadOnlyList<Creature> targets)
     {
         //TODO 动画，特效
-        await DamageCmd.Attack(NormalSingleAtk).FromMonster(this) //.WithAttackerAnim("Attack", 0.3f)
+        await DamageCmd.Attack(NormalSingleAtk).FromMonster(this).WithAttackerAnim("Attack", 0.3f)
             // .WithAttackerFx(null, "event:/sfx/enemy/enemy_attacks/waterfall_giant/waterfall_giant_attack_stomp")
             .WithHitFx("vfx/vfx_attack_blunt")
             .Execute(null);
@@ -235,7 +238,7 @@ public class Anon : CustomMonsterModel
     private async Task NormalBuffState(IReadOnlyList<Creature> targets)
     {
         //TODO 动画，特效
-        await CreatureCmd.TriggerAnim(base.Creature, "Plow", 0f);
+        await CreatureCmd.TriggerAnim(base.Creature, "Cast", 0.25f);
         await CreatureCmd.GainBlock(base.Creature, NormalBlockNum, ValueProp.Move, null);
         await CardPileCmd.AddToCombatAndPreview<AnonReject>(targets, PileType.Draw, _stateCount, null, CardPilePosition.Random);
     }
@@ -250,7 +253,7 @@ public class Anon : CustomMonsterModel
         await PowerCmd.Remove<AnonEscapePower>(Creature);
 
         //TODO 动画，特效
-        await CreatureCmd.TriggerAnim(base.Creature, "Heal", 0.8f);
+        await CreatureCmd.TriggerAnim(base.Creature, "Cast", 0.25f);
 
         //塞牌
         await CardPileCmd.AddToCombatAndPreview<AnonNeedYou>(targets, PileType.Hand, 1, null);
@@ -271,6 +274,7 @@ public class Anon : CustomMonsterModel
     /// <param name="targets"></param>
     private async Task RunPhaseOneState(IReadOnlyList<Creature> targets)
     {
+        await CreatureCmd.TriggerAnim(Creature, "Cast", 0.25f);
         //TODO 动画，特效
         await CardPileCmd.AddToCombatAndPreview<Dazed>(targets, PileType.Draw, _secondPhaseStateCount,
             null, CardPilePosition.Random);
@@ -285,6 +289,7 @@ public class Anon : CustomMonsterModel
     /// <param name="targets"></param>
     private async Task RunPhaseTwoState(IReadOnlyList<Creature> targets)
     {
+        await CreatureCmd.TriggerAnim(Creature, "Cast", 0.25f);
         //TODO 动画，特效
         await PowerCmd.Apply<LessDrawNextTurnPower>(new ThrowingPlayerChoiceContext(), targets, 2, this.Creature, null);
 
@@ -298,6 +303,7 @@ public class Anon : CustomMonsterModel
     /// <param name="targets"></param>
     private async Task RunState(IReadOnlyList<Creature> targets)
     {
+        await CreatureCmd.TriggerAnim(Creature, "Cast", 0.25f);
         TalkCmd.Play(_run, base.Creature, _anonColor);
         //TODO 动画，特效
         await Cmd.Wait(0.5f);

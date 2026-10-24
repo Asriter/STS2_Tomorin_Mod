@@ -203,6 +203,7 @@ public sealed class EnemyCardExecutionContext
 
         return DamageCmd.Attack(amount)
             .FromMonster(Owner)
+            .WithAttackerAnim("Attack", 0.3f)
             .WithHitFx("vfx/vfx_attack_blunt")
             .Execute(ChoiceContext);
     }
@@ -235,6 +236,7 @@ public sealed class EnemyCardExecutionContext
         await DamageCmd.Attack(amount)
             .WithHitCount(hitCount)
             .FromMonster(Owner)
+            .WithAttackerAnim("Attack", 0.3f)
             .WithHitFx("vfx/vfx_attack_blunt")
             .Execute(ChoiceContext);
     }

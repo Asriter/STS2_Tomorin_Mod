@@ -1,0 +1,591 @@
+rana-1.png
+size: 2048, 2048
+filter: Linear, Linear
+pma: false
+cast_018
+  bounds: 2, 2, 316, 461
+  offsets: 0, 0, 316, 461
+hurt_004
+  bounds: 322, 2, 317, 461
+  offsets: 0, 0, 317, 461
+cast_019
+  bounds: 643, 2, 315, 460
+  offsets: 0, 0, 315, 460
+hurt_002
+  bounds: 962, 2, 318, 460
+  offsets: 0, 0, 318, 460
+hurt_003
+  bounds: 1284, 2, 317, 460
+  offsets: 0, 0, 317, 460
+hurt_005
+  bounds: 1605, 2, 317, 460
+  offsets: 0, 0, 317, 460
+cast_007
+  bounds: 2, 467, 313, 459
+  offsets: 0, 0, 313, 459
+cast_006
+  bounds: 319, 467, 311, 458
+  offsets: 0, 0, 311, 458
+idle_loop_004
+  bounds: 634, 467, 318, 458
+  offsets: 0, 0, 318, 458
+idle_loop_005
+  bounds: 956, 467, 318, 458
+  offsets: 0, 0, 318, 458
+idle_loop_017
+  bounds: 1278, 467, 318, 458
+  offsets: 0, 0, 318, 458
+idle_loop_029
+  bounds: 1600, 467, 317, 458
+  offsets: 0, 0, 317, 458
+idle_loop_041
+  bounds: 2, 930, 318, 458
+  offsets: 0, 0, 318, 458
+idle_loop_052
+  bounds: 324, 930, 319, 458
+  offsets: 0, 0, 319, 458
+idle_loop_053
+  bounds: 647, 930, 317, 458
+  offsets: 0, 0, 317, 458
+idle_loop_064
+  bounds: 968, 930, 318, 458
+  offsets: 0, 0, 318, 458
+idle_loop_065
+  bounds: 1290, 930, 319, 458
+  offsets: 0, 0, 319, 458
+idle_loop_066
+  bounds: 1613, 930, 318, 458
+  offsets: 0, 0, 318, 458
+idle_loop_077
+  bounds: 2, 1392, 317, 458
+  offsets: 0, 0, 317, 458
+idle_loop_089
+  bounds: 323, 1392, 318, 458
+  offsets: 0, 0, 318, 458
+cast_017
+  bounds: 645, 1392, 313, 457
+  offsets: 0, 0, 313, 457
+cast_020
+  bounds: 962, 1392, 317, 457
+  offsets: 0, 0, 317, 457
+die_002
+  bounds: 1283, 1392, 320, 457
+  offsets: 0, 0, 320, 457
+idle_loop_006
+  bounds: 1607, 1392, 318, 457
+  offsets: 0, 0, 318, 457
+
+rana-2.png
+size: 2048, 2048
+filter: Linear, Linear
+pma: false
+idle_loop_016
+  bounds: 2, 2, 318, 457
+  offsets: 0, 0, 318, 457
+idle_loop_018
+  bounds: 324, 2, 318, 457
+  offsets: 0, 0, 318, 457
+idle_loop_028
+  bounds: 646, 2, 318, 457
+  offsets: 0, 0, 318, 457
+idle_loop_030
+  bounds: 968, 2, 319, 457
+  offsets: 0, 0, 319, 457
+idle_loop_040
+  bounds: 1291, 2, 318, 457
+  offsets: 0, 0, 318, 457
+idle_loop_042
+  bounds: 1613, 2, 318, 457
+  offsets: 0, 0, 318, 457
+idle_loop_054
+  bounds: 2, 463, 318, 457
+  offsets: 0, 0, 318, 457
+idle_loop_076
+  bounds: 324, 463, 318, 457
+  offsets: 0, 0, 318, 457
+idle_loop_088
+  bounds: 646, 463, 317, 457
+  offsets: 0, 0, 317, 457
+idle_loop_090
+  bounds: 967, 463, 319, 457
+  offsets: 0, 0, 319, 457
+cast_008
+  bounds: 1290, 463, 306, 456
+  offsets: 0, 0, 306, 456
+cast_021
+  bounds: 1600, 463, 319, 456
+  offsets: 0, 0, 319, 456
+idle_loop_007
+  bounds: 2, 924, 318, 456
+  offsets: 0, 0, 318, 456
+idle_loop_015
+  bounds: 324, 924, 320, 456
+  offsets: 0, 0, 320, 456
+idle_loop_027
+  bounds: 648, 924, 318, 456
+  offsets: 0, 0, 318, 456
+idle_loop_039
+  bounds: 970, 924, 319, 456
+  offsets: 0, 0, 319, 456
+idle_loop_055
+  bounds: 1293, 924, 318, 456
+  offsets: 0, 0, 318, 456
+idle_loop_063
+  bounds: 1615, 924, 318, 456
+  offsets: 0, 0, 318, 456
+idle_loop_075
+  bounds: 2, 1384, 318, 456
+  offsets: 0, 0, 318, 456
+idle_loop_078
+  bounds: 324, 1384, 319, 456
+  offsets: 0, 0, 319, 456
+idle_loop_087
+  bounds: 647, 1384, 318, 456
+  offsets: 0, 0, 318, 456
+idle_loop_091
+  bounds: 969, 1384, 319, 456
+  offsets: 0, 0, 319, 456
+cast_009
+  bounds: 1292, 1384, 304, 455
+  offsets: 0, 0, 304, 455
+cast_016
+  bounds: 1600, 1384, 308, 455
+  offsets: 0, 0, 308, 455
+
+rana-3.png
+size: 2048, 2048
+filter: Linear, Linear
+pma: false
+cast_022
+  bounds: 2, 2, 319, 455
+  offsets: 0, 0, 319, 455
+idle_loop_019
+  bounds: 325, 2, 319, 455
+  offsets: 0, 0, 319, 455
+idle_loop_031
+  bounds: 648, 2, 319, 455
+  offsets: 0, 0, 319, 455
+idle_loop_043
+  bounds: 971, 2, 319, 455
+  offsets: 0, 0, 319, 455
+idle_loop_079
+  bounds: 1294, 2, 319, 455
+  offsets: 0, 0, 319, 455
+idle_loop_003
+  bounds: 1617, 2, 319, 454
+  offsets: 0, 0, 319, 454
+idle_loop_026
+  bounds: 2, 461, 319, 454
+  offsets: 0, 0, 319, 454
+idle_loop_032
+  bounds: 325, 461, 319, 454
+  offsets: 0, 0, 319, 454
+idle_loop_038
+  bounds: 648, 461, 319, 454
+  offsets: 0, 0, 319, 454
+idle_loop_051
+  bounds: 971, 461, 319, 454
+  offsets: 0, 0, 319, 454
+idle_loop_067
+  bounds: 1294, 461, 319, 454
+  offsets: 0, 0, 319, 454
+idle_loop_074
+  bounds: 1617, 461, 319, 454
+  offsets: 0, 0, 319, 454
+idle_loop_086
+  bounds: 2, 919, 319, 454
+  offsets: 0, 0, 319, 454
+idle_loop_092
+  bounds: 325, 919, 319, 454
+  offsets: 0, 0, 319, 454
+cast_010
+  bounds: 648, 919, 304, 453
+  offsets: 0, 0, 304, 453
+cast_015
+  bounds: 956, 919, 304, 453
+  offsets: 0, 0, 304, 453
+idle_loop_020
+  bounds: 1264, 919, 319, 453
+  offsets: 0, 0, 319, 453
+idle_loop_044
+  bounds: 1587, 919, 319, 453
+  offsets: 0, 0, 319, 453
+idle_loop_080
+  bounds: 2, 1377, 319, 453
+  offsets: 0, 0, 319, 453
+attack_025
+  bounds: 325, 1377, 318, 452
+  offsets: 0, 0, 318, 452
+cast_005
+  bounds: 647, 1377, 317, 452
+  offsets: 0, 0, 317, 452
+cast_011
+  bounds: 968, 1377, 301, 452
+  offsets: 0, 0, 301, 452
+hurt_001
+  bounds: 1273, 1377, 315, 452
+  offsets: 0, 0, 315, 452
+idle_loop_002
+  bounds: 1592, 1377, 319, 452
+  offsets: 0, 0, 319, 452
+
+rana-4.png
+size: 2048, 2048
+filter: Linear, Linear
+pma: false
+idle_loop_008
+  bounds: 2, 2, 319, 452
+  offsets: 0, 0, 319, 452
+idle_loop_014
+  bounds: 325, 2, 319, 452
+  offsets: 0, 0, 319, 452
+idle_loop_037
+  bounds: 648, 2, 318, 452
+  offsets: 0, 0, 318, 452
+idle_loop_050
+  bounds: 970, 2, 319, 452
+  offsets: 0, 0, 319, 452
+idle_loop_056
+  bounds: 1293, 2, 319, 452
+  offsets: 0, 0, 319, 452
+idle_loop_062
+  bounds: 1616, 2, 319, 452
+  offsets: 0, 0, 319, 452
+idle_loop_068
+  bounds: 2, 458, 319, 452
+  offsets: 0, 0, 319, 452
+idle_loop_085
+  bounds: 325, 458, 319, 452
+  offsets: 0, 0, 319, 452
+attack_024
+  bounds: 648, 458, 318, 451
+  offsets: 0, 0, 318, 451
+die_003
+  bounds: 970, 458, 322, 451
+  offsets: 0, 0, 322, 451
+idle_loop_021
+  bounds: 1296, 458, 319, 451
+  offsets: 0, 0, 319, 451
+idle_loop_033
+  bounds: 1619, 458, 318, 451
+  offsets: 0, 0, 318, 451
+idle_loop_081
+  bounds: 2, 914, 319, 451
+  offsets: 0, 0, 319, 451
+die_001
+  bounds: 325, 914, 321, 450
+  offsets: 0, 0, 321, 450
+idle_loop_001
+  bounds: 650, 914, 319, 450
+  offsets: 0, 0, 319, 450
+idle_loop_009
+  bounds: 973, 914, 319, 450
+  offsets: 0, 0, 319, 450
+idle_loop_013
+  bounds: 1296, 914, 320, 450
+  offsets: 0, 0, 320, 450
+idle_loop_025
+  bounds: 1620, 914, 320, 450
+  offsets: 0, 0, 320, 450
+idle_loop_049
+  bounds: 2, 1369, 320, 450
+  offsets: 0, 0, 320, 450
+idle_loop_057
+  bounds: 326, 1369, 318, 450
+  offsets: 0, 0, 318, 450
+idle_loop_061
+  bounds: 648, 1369, 319, 450
+  offsets: 0, 0, 319, 450
+idle_loop_069
+  bounds: 971, 1369, 318, 450
+  offsets: 0, 0, 318, 450
+idle_loop_093
+  bounds: 1293, 1369, 319, 450
+  offsets: 0, 0, 319, 450
+attack_001
+  bounds: 1616, 1369, 320, 449
+  offsets: 0, 0, 320, 449
+
+rana-5.png
+size: 2048, 2048
+filter: Linear, Linear
+pma: false
+attack_023
+  bounds: 2, 2, 323, 449
+  offsets: 0, 0, 323, 449
+attack_026
+  bounds: 329, 2, 322, 449
+  offsets: 0, 0, 322, 449
+attack_030
+  bounds: 655, 2, 320, 449
+  offsets: 0, 0, 320, 449
+cast_000
+  bounds: 979, 2, 321, 449
+  offsets: 0, 0, 321, 449
+cast_001
+  bounds: 1304, 2, 320, 449
+  offsets: 0, 0, 320, 449
+cast_012
+  bounds: 1628, 2, 307, 449
+  offsets: 0, 0, 307, 449
+cast_014
+  bounds: 2, 455, 309, 449
+  offsets: 0, 0, 309, 449
+cast_023
+  bounds: 315, 455, 320, 449
+  offsets: 0, 0, 320, 449
+die_000
+  bounds: 639, 455, 319, 449
+  offsets: 0, 0, 319, 449
+idle_loop_045
+  bounds: 962, 455, 319, 449
+  offsets: 0, 0, 319, 449
+idle_loop_073
+  bounds: 1285, 455, 320, 449
+  offsets: 0, 0, 320, 449
+idle_loop_094
+  bounds: 1609, 455, 319, 449
+  offsets: 0, 0, 319, 449
+attack_000
+  bounds: 2, 908, 320, 448
+  offsets: 0, 0, 320, 448
+attack_027
+  bounds: 326, 908, 324, 448
+  offsets: 0, 0, 324, 448
+attack_031
+  bounds: 654, 908, 320, 448
+  offsets: 0, 0, 320, 448
+cast_013
+  bounds: 978, 908, 311, 448
+  offsets: 0, 0, 311, 448
+die_004
+  bounds: 1293, 908, 326, 448
+  offsets: 0, 0, 326, 448
+hurt_000
+  bounds: 1623, 908, 320, 448
+  offsets: 0, 0, 320, 448
+hurt_006
+  bounds: 2, 1360, 320, 448
+  offsets: 0, 0, 320, 448
+idle_loop_000
+  bounds: 326, 1360, 319, 448
+  offsets: 0, 0, 319, 448
+idle_loop_010
+  bounds: 649, 1360, 319, 448
+  offsets: 0, 0, 319, 448
+idle_loop_012
+  bounds: 972, 1360, 319, 448
+  offsets: 0, 0, 319, 448
+idle_loop_022
+  bounds: 1295, 1360, 320, 448
+  offsets: 0, 0, 320, 448
+idle_loop_024
+  bounds: 1619, 1360, 320, 448
+  offsets: 0, 0, 320, 448
+
+rana-6.png
+size: 2048, 2048
+filter: Linear, Linear
+pma: false
+idle_loop_036
+  bounds: 2, 2, 319, 448
+  offsets: 0, 0, 319, 448
+idle_loop_048
+  bounds: 325, 2, 320, 448
+  offsets: 0, 0, 320, 448
+idle_loop_058
+  bounds: 649, 2, 320, 448
+  offsets: 0, 0, 320, 448
+idle_loop_060
+  bounds: 973, 2, 320, 448
+  offsets: 0, 0, 320, 448
+idle_loop_070
+  bounds: 1297, 2, 319, 448
+  offsets: 0, 0, 319, 448
+attack_028
+  bounds: 1620, 2, 322, 447
+  offsets: 0, 0, 322, 447
+attack_029
+  bounds: 2, 454, 321, 447
+  offsets: 0, 0, 321, 447
+hurt_007
+  bounds: 327, 454, 320, 447
+  offsets: 0, 0, 320, 447
+idle_loop_034
+  bounds: 651, 454, 319, 447
+  offsets: 0, 0, 319, 447
+idle_loop_046
+  bounds: 974, 454, 320, 447
+  offsets: 0, 0, 320, 447
+idle_loop_072
+  bounds: 1298, 454, 320, 447
+  offsets: 0, 0, 320, 447
+idle_loop_082
+  bounds: 1622, 454, 320, 447
+  offsets: 0, 0, 320, 447
+idle_loop_084
+  bounds: 2, 905, 320, 447
+  offsets: 0, 0, 320, 447
+idle_loop_095
+  bounds: 326, 905, 319, 447
+  offsets: 0, 0, 319, 447
+idle_loop_011
+  bounds: 649, 905, 319, 446
+  offsets: 0, 0, 319, 446
+idle_loop_023
+  bounds: 972, 905, 320, 446
+  offsets: 0, 0, 320, 446
+idle_loop_035
+  bounds: 1296, 905, 319, 446
+  offsets: 0, 0, 319, 446
+idle_loop_047
+  bounds: 1619, 905, 319, 446
+  offsets: 0, 0, 319, 446
+idle_loop_059
+  bounds: 2, 1356, 319, 446
+  offsets: 0, 0, 319, 446
+idle_loop_071
+  bounds: 325, 1356, 319, 446
+  offsets: 0, 0, 319, 446
+idle_loop_083
+  bounds: 648, 1356, 320, 446
+  offsets: 0, 0, 320, 446
+cast_004
+  bounds: 972, 1356, 325, 443
+  offsets: 0, 0, 325, 443
+attack_005
+  bounds: 1301, 1356, 327, 442
+  offsets: 0, 0, 327, 442
+attack_006
+  bounds: 1632, 1356, 329, 442
+  offsets: 0, 0, 329, 442
+
+rana-7.png
+size: 2048, 2048
+filter: Linear, Linear
+pma: false
+attack_007
+  bounds: 2, 2, 333, 442
+  offsets: 0, 0, 333, 442
+die_005
+  bounds: 339, 2, 329, 442
+  offsets: 0, 0, 329, 442
+cast_002
+  bounds: 672, 2, 325, 441
+  offsets: 0, 0, 325, 441
+cast_003
+  bounds: 1001, 2, 326, 441
+  offsets: 0, 0, 326, 441
+attack_002
+  bounds: 1331, 2, 324, 439
+  offsets: 0, 0, 324, 439
+attack_004
+  bounds: 1659, 2, 329, 439
+  offsets: 0, 0, 329, 439
+attack_022
+  bounds: 2, 448, 337, 439
+  offsets: 0, 0, 337, 439
+attack_008
+  bounds: 343, 448, 341, 438
+  offsets: 0, 0, 341, 438
+die_006
+  bounds: 688, 448, 330, 438
+  offsets: 0, 0, 330, 438
+attack_003
+  bounds: 1022, 448, 328, 437
+  offsets: 0, 0, 328, 437
+attack_021
+  bounds: 1354, 448, 345, 428
+  offsets: 0, 0, 345, 428
+attack_009
+  bounds: 2, 891, 357, 427
+  offsets: 0, 0, 357, 427
+attack_011
+  bounds: 363, 891, 356, 427
+  offsets: 0, 0, 356, 427
+attack_012
+  bounds: 723, 891, 356, 427
+  offsets: 0, 0, 356, 427
+attack_010
+  bounds: 1083, 891, 358, 426
+  offsets: 0, 0, 358, 426
+die_007
+  bounds: 1445, 891, 332, 426
+  offsets: 0, 0, 332, 426
+die_008
+  bounds: 2, 1322, 333, 421
+  offsets: 0, 0, 333, 421
+attack_013
+  bounds: 339, 1322, 356, 420
+  offsets: 0, 0, 356, 420
+attack_020
+  bounds: 699, 1322, 348, 415
+  offsets: 0, 0, 348, 415
+die_009
+  bounds: 1051, 1322, 335, 410
+  offsets: 0, 0, 335, 410
+attack_014
+  bounds: 1390, 1322, 350, 408
+  offsets: 0, 0, 350, 408
+
+rana-8.png
+size: 2048, 2048
+filter: Linear, Linear
+pma: false
+attack_019
+  bounds: 2, 2, 351, 407
+  offsets: 0, 0, 351, 407
+attack_015
+  bounds: 357, 2, 350, 404
+  offsets: 0, 0, 350, 404
+attack_016
+  bounds: 711, 2, 350, 404
+  offsets: 0, 0, 350, 404
+attack_017
+  bounds: 1065, 2, 350, 404
+  offsets: 0, 0, 350, 404
+attack_018
+  bounds: 1419, 2, 350, 404
+  offsets: 0, 0, 350, 404
+die_010
+  bounds: 2, 413, 350, 391
+  offsets: 0, 0, 350, 391
+die_011
+  bounds: 356, 413, 362, 376
+  offsets: 0, 0, 362, 376
+die_012
+  bounds: 722, 413, 398, 344
+  offsets: 0, 0, 398, 344
+die_013
+  bounds: 1124, 413, 409, 329
+  offsets: 0, 0, 409, 329
+die_014
+  bounds: 1537, 413, 403, 324
+  offsets: 0, 0, 403, 324
+die_015
+  bounds: 2, 808, 420, 316
+  offsets: 0, 0, 420, 316
+die_016
+  bounds: 426, 808, 430, 315
+  offsets: 0, 0, 430, 315
+die_017
+  bounds: 860, 808, 430, 313
+  offsets: 0, 0, 430, 313
+die_019
+  bounds: 1294, 808, 405, 313
+  offsets: 0, 0, 405, 313
+die_020
+  bounds: 2, 1128, 405, 313
+  offsets: 0, 0, 405, 313
+die_021
+  bounds: 411, 1128, 405, 313
+  offsets: 0, 0, 405, 313
+die_018
+  bounds: 820, 1128, 421, 312
+  offsets: 0, 0, 421, 312
+die_022
+  bounds: 1245, 1128, 405, 312
+  offsets: 0, 0, 405, 312
+die_023
+  bounds: 2, 1445, 405, 312
+  offsets: 0, 0, 405, 312

@@ -1,0 +1,14 @@
+[remap]
+
+importer="spine.skel"
+type="SpineSkeletonFileResource"
+uid="uid://c4q04i3812nki"
+path="res://.godot/imported/dolris.skel-ca7b873e7b66d4fab4f71668e86ca0fd.spskel"
+
+[deps]
+
+source_file="res://STS2_Tomorin_Mod/spine/enemies/Dolris/dolris.skel"
+dest_files=["res://.godot/imported/dolris.skel-ca7b873e7b66d4fab4f71668e86ca0fd.spskel"]
+
+[params]
+

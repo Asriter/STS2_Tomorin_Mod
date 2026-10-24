@@ -1,0 +1,16 @@
+[remap]
+
+importer="spine.atlas"
+type="SpineAtlasResource"
+uid="uid://d0hs6sfhb0u1t"
+path="res://.godot/imported/soyo.atlas-7bcddf3a895b557212371d99bc7a680d.spatlas"
+
+[deps]
+
+source_file="res://STS2_Tomorin_Mod/spine/enemies/Soyo/soyo.atlas"
+dest_files=["res://.godot/imported/soyo.atlas-7bcddf3a895b557212371d99bc7a680d.spatlas"]
+
+[params]
+
+normal_map_prefix="n"
+specular_map_prefix="s"

@@ -1,0 +1,58 @@
+[
+  {
+    "job": 0,
+    "action": "attack",
+    "pose": "anticipation",
+    "source": "C:\\Users\\Asriter\\.codex\\generated_images\\01a163d0-bf62-7083-a8a6-137e2d383ff2\\exec-6bf5aa84-8167-4888-b03e-18ef4ddfba1d.png",
+    "path": "attack/drafts/r01/anticipation.png"
+  },
+  {
+    "job": 1,
+    "action": "attack",
+    "pose": "peak",
+    "source": "C:\\Users\\Asriter\\.codex\\generated_images\\01a163d0-bf62-7083-a8a6-137e2d383ff2\\exec-1c3f6214-437c-464f-89ec-c08aecba67a2.png",
+    "path": "attack/drafts/r01/peak.png"
+  },
+  {
+    "job": 2,
+    "action": "hurt",
+    "pose": "peak",
+    "source": "C:\\Users\\Asriter\\.codex\\generated_images\\01a163d0-bf62-7083-a8a6-137e2d383ff2\\exec-1d9899a6-8e72-49ae-965d-978ed907b4f4.png",
+    "path": "hurt/drafts/r01/peak.png"
+  },
+  {
+    "job": 3,
+    "action": "idle_loop",
+    "pose": "breath",
+    "source": "C:\\Users\\Asriter\\.codex\\generated_images\\01a163d0-bf62-7083-a8a6-137e2d383ff2\\exec-4ec1c493-75ec-4376-92e4-3783fa00f18a.png",
+    "path": "idle_loop/drafts/r01/breath.png"
+  },
+  {
+    "job": 4,
+    "action": "idle_loop",
+    "pose": "blink",
+    "source": "C:\\Users\\Asriter\\.codex\\generated_images\\01a163d0-bf62-7083-a8a6-137e2d383ff2\\exec-a7272de2-6580-485e-bdcf-0584978dade0.png",
+    "path": "idle_loop/drafts/r01/blink.png"
+  },
+  {
+    "job": 5,
+    "action": "cast",
+    "pose": "peak",
+    "source": "C:\\Users\\Asriter\\.codex\\generated_images\\01a163d0-bf62-7083-a8a6-137e2d383ff2\\exec-8d562c68-da7e-47f6-8978-59cd34051535.png",
+    "path": "cast/drafts/r01/peak.png"
+  },
+  {
+    "job": 6,
+    "action": "die",
+    "pose": "collapse",
+    "source": "C:\\Users\\Asriter\\.codex\\generated_images\\01a163d0-bf62-7083-a8a6-137e2d383ff2\\exec-0ff77da1-092f-43b8-a673-bea96b165404.png",
+    "path": "die/drafts/r01/collapse.png"
+  },
+  {
+    "job": 7,
+    "action": "die",
+    "pose": "terminal",
+    "source": "C:\\Users\\Asriter\\.codex\\generated_images\\01a163d0-bf62-7083-a8a6-137e2d383ff2\\exec-d42dca98-f9d9-4f12-9c08-da444be92fe5.png",
+    "path": "die/drafts/r01/terminal.png"
+  }
+]

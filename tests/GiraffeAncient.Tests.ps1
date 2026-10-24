@@ -65,7 +65,7 @@ Assert-Contains $eventSource "IsAllowed" "长颈鹿事件必须声明队伍可�
 Assert-Contains $eventSource "Players\.Any" "长颈鹿事件必须检查队伍中是否存在 Tomorin。"
 Assert-Contains $eventSource "player\.Character\s+is\s+Tomorin" "长颈鹿事件必须允许包含任意 Tomorin 的队伍进入。"
 Assert-Contains $baseRelicSource "class\s+GiraffeStageDeviceRelic\s*:\s*BaseRelicModel" "舞台装置必须继承统一的基础遗物类。"
-Assert-Contains $baseRelicSource "RelicRarity\.Event" "舞台装置必须归类为事件遗物。"
+Assert-Contains $baseRelicSource "RelicRarity\.Ancient" "舞台装置必须归类为先古遗物，才能显示在百科的长颈鹿分类中。"
 
 $tiers = [ordered]@{
     "高风险档" = @("BurningStageDevice", "MassacreStageDevice", "HuntingStageDevice", "FinaleStageDevice")

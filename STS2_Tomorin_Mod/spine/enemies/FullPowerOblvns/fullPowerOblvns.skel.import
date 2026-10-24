@@ -1,0 +1,14 @@
+[remap]
+
+importer="spine.skel"
+type="SpineSkeletonFileResource"
+uid="uid://dq6biish5t4pj"
+path="res://.godot/imported/fullPowerOblvns.skel-5699677c2ae309be02c9c5e4e07e1ed2.spskel"
+
+[deps]
+
+source_file="res://STS2_Tomorin_Mod/spine/enemies/FullPowerOblvns/fullPowerOblvns.skel"
+dest_files=["res://.godot/imported/fullPowerOblvns.skel-5699677c2ae309be02c9c5e4e07e1ed2.spskel"]
+
+[params]
+

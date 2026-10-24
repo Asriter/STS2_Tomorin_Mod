@@ -1,4 +1,4 @@
-﻿using System.Reflection;
+using System.Reflection;
 using BaseLib.Abstracts;
 using BaseLib.Patches.Content;
 using HarmonyLib;
@@ -93,6 +93,9 @@ public abstract class BaseCardModel(
         }
     }
 
+
+    /// <summary>能否从一般卡牌奖励或商店的随机卡池中获取；在规范模型上判断。</summary>
+    public virtual bool CanGetInBattleOrShop => true;
 
     public virtual bool IsInspiration => false;
 

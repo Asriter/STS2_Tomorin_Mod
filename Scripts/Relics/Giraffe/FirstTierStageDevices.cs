@@ -223,6 +223,16 @@ public sealed class FinaleStageDevice : GiraffeStageDeviceRelic
     public override bool ShowCounter => true;
     public override int DisplayAmount => _remainingNormalTurns;
 
+    protected override IEnumerable<DynamicVar> CanonicalVars
+    {
+        get
+        {
+            var list = base.CanonicalVars.ToList();
+            list.Add(new IntVar("FinaleDamage", FinaleDamage));
+            return list;
+        }
+    }
+
     protected override IEnumerable<IHoverTip> ExtraHoverTips => new[]
     {
         HoverTipFactory.FromCard<StarStone>()

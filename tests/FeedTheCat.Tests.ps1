@@ -42,4 +42,14 @@ Assert-Contains "Scripts/RelicPools/TomorinRelicPool.cs" "ModelDb\.Relic<EmptyPa
 Assert-Contains "STS2_Tomorin_Mod/localization/eng/events.json" "FEED_THE_CAT\.pages\.INITIAL\.description" "English event localization must include initial page."
 Assert-Contains "STS2_Tomorin_Mod/localization/zhs/events.json" "FEED_THE_CAT\.pages\.INITIAL\.description" "Chinese event localization must include initial page."
 
+foreach ($language in @("eng", "zhs")) {
+    $eventsPath = Join-Path $root "STS2_Tomorin_Mod/localization/$language/events.json"
+    $entries = Get-Content -LiteralPath $eventsPath -Raw | ConvertFrom-Json
+    foreach ($entry in $entries.PSObject.Properties) {
+        if ($entry.Name -match 'FEED_THE_CAT\.' -and $entry.Value -match '\[(Locked|锁定)\]') {
+            throw "FeedTheCat locked text must not be parsed as a BBCode tag: $language/$($entry.Name)"
+        }
+    }
+}
+
 Write-Host "FeedTheCat focused checks passed."

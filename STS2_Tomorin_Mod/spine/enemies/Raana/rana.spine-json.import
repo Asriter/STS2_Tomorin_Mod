@@ -1,0 +1,14 @@
+[remap]
+
+importer="spine.json"
+type="SpineSkeletonFileResource"
+uid="uid://df0pi6eygbupd"
+path="res://.godot/imported/rana.spine-json-52c392df946d28c918882f2e06903bbb.spjson"
+
+[deps]
+
+source_file="res://STS2_Tomorin_Mod/spine/enemies/Raana/rana.spine-json"
+dest_files=["res://.godot/imported/rana.spine-json-52c392df946d28c918882f2e06903bbb.spjson"]
+
+[params]
+

@@ -18,6 +18,34 @@ namespace CardIntentHarness;
 public sealed class ExecutionEngineTests
 {
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UnitPresentationIsAwaitedBeforeEffectsAndSkippedWhenUnplayable(bool playable)
+    {
+        List<string> sequence = [];
+        EnemyCardDefinition definition = new(
+            new EnemyCardId($"STS2_TOMORIN_MOD:UNIT_PRESENTATION_{playable.ToString().ToUpperInvariant()}"),
+            new StrikeTomorin(), EnemyCardTag.Defense, EnemyCardScoreProfile.Zero,
+            effects: [new EnemyCardEffectNode("TEST:UNIT_PRESENTATION", _ => { }, _ =>
+            {
+                sequence.Add("effect");
+                return Task.CompletedTask;
+            })],
+            playCondition: playable ? null : new PlanOnlyCondition());
+        ExecutionFixture fixture = CreateFixture($"UNIT_PRESENTATION_{playable.ToString().ToUpperInvariant()}", definition);
+        fixture.Owner.UnitPresentation = async card =>
+        {
+            Assert.Equal(definition.CardId, card.CardId);
+            await Task.Yield();
+            sequence.Add("presentation");
+        };
+        PrepareSingleUnitAction(fixture.State, definition);
+        await fixture.State.ExecuteCardsAsync([]);
+        Assert.Equal(playable ? ["presentation", "effect"] : Array.Empty<string>(), sequence);
+        Assert.Equal(EnemyCardRuntimePhase.Idle, fixture.State.CombatState.RuntimePhase);
+    }
+
+    [Theory]
     [InlineData(ShadowAbilityId.SorrowfulRain)]
     [InlineData(ShadowAbilityId.Adayume)]
     [InlineData(ShadowAbilityId.HeartBeat)]
@@ -1031,6 +1059,12 @@ public sealed class ExecutionEngineTests
     /// <summary>提供不依赖真实战斗实体的最小卡牌 Intent 怪物模型。</summary>
     private sealed class HarnessMonster : BaseCardIntentMonsterModel
     {
+        public Func<BaseEnemyCard, Task>? UnitPresentation { get; set; }
+
+        protected override Task BeforeCardIntentUnitExecutionAsync(
+            BaseEnemyCard card, CancellationToken cancellationToken = default) =>
+            UnitPresentation?.Invoke(card) ?? Task.CompletedTask;
+
         /// <summary>捕获生产日志边界收到的全部卡牌 Intent 错误。</summary>
         public List<string> ErrorMessages { get; } = [];
 

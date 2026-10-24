@@ -1,5 +1,7 @@
 using BaseLib.Abstracts;
 using Godot;
+using MegaCrit.Sts2.Core.Animation;
+using MegaCrit.Sts2.Core.Bindings.MegaSpine;
 using MegaCrit.Sts2.Core.Entities.Characters;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Players;
@@ -65,6 +67,24 @@ public sealed class Tomorin : CustomCharacterModel
 
     // 角色播放施法动作后，到效果实际触发前的延迟时间
     public override float CastAnimDelay => 0.25f;
+
+    // 生成资源只含五个动作；低血量和战后休息仍使用标准待机。
+    public override CreatureAnimator GenerateAnimator(MegaSprite controller, Creature creature)
+    {
+        AnimState idle = new("idle_loop", true);
+        AnimState cast = new("cast") { NextState = idle };
+        AnimState attack = new("attack") { NextState = idle };
+        AnimState hit = new("hurt") { NextState = idle };
+        CreatureAnimator animator = new(idle, controller);
+        animator.AddAnyState("Idle", idle);
+        animator.AddAnyState("Relaxed", idle);
+        animator.AddAnyState("Cast", cast);
+        animator.AddAnyState("PowerUp", cast);
+        animator.AddAnyState("Attack", attack);
+        animator.AddAnyState("Hit", hit);
+        animator.AddAnyState("Dead", new AnimState("die"));
+        return animator;
+    }
 
     // 卡牌左上角费用数字的描边颜色
     public override Color EnergyLabelOutlineColor => OutlineColor;

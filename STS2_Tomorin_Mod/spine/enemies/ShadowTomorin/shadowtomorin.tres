@@ -1,0 +1,9 @@
+[gd_resource type="SpineSkeletonDataResource" load_steps=3 format=3]
+
+[ext_resource type="SpineAtlasResource" path="res://STS2_Tomorin_Mod/spine/enemies/ShadowTomorin/shadowtomori.atlas" id="1"]
+[ext_resource type="SpineSkeletonFileResource" path="res://STS2_Tomorin_Mod/spine/enemies/ShadowTomorin/shadowtomori.spine-json" id="2"]
+
+[resource]
+atlas_res = ExtResource("1")
+skeleton_file_res = ExtResource("2")
+default_mix = 0.0

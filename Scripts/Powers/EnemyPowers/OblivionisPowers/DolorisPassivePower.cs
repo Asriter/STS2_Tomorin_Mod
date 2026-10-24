@@ -7,37 +7,33 @@ using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.Powers;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
-using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Localization.DynamicVars;
-using MegaCrit.Sts2.Core.Logging;
-using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.ValueProps;
 
 namespace STS2_Tomorin_Mod.Powers;
 
 /// <summary>
-/// Doloris被动：受到的伤害减少100%，每额外抽5张卡减少10%减伤，直到0%。
-/// 通过 ModifyDamageAdditive 实现动态减伤比例。
-/// 使用 AfterCardDrawn 追踪每位玩家每回合的抽卡总数。
+/// Doloris被动：全队每额外抽玩家人数张牌，减伤降低10个百分点，最低为0%。
+/// 每位玩家的起手抽牌仅计入超过5张的部分；效果抽牌全部计入。
+/// 敌方回合开始时重置。
 /// </summary>
 public class DolorisPassivePower : BasePowerModel
 {
-    // protected override IEnumerable<IHoverTip> ExtraHoverTips => [HoverTipFactory.FromPower<DolorisKillBuffPower>()];
     private class Data
     {
-        /// <summary>
-        /// 所有玩家本回合累计抽卡数
-        /// </summary>
-        public int DrawCount = 0;
+        public Dictionary<Player, int> HandDrawCounts = new();
+        public int ExtraDrawCount;
     }
 
     private const int _drawCount = 1;
     private const string _drawCountName = "DrawCount";
     private const string _damageReduceName = "DamegeReduce";
     
-    public int DrawCount => _drawCount * Owner.CombatState.Players.Count;
+    public int DrawCount => Math.Max(1, _drawCount * Owner.CombatState.Players.Count);
+
+    private decimal DamageReductionPercent =>
+        Math.Max(0m, 100m - GetInternalData<Data>().ExtraDrawCount / DrawCount * 10m);
 
     protected override IEnumerable<DynamicVar> CanonicalVars =>
     [
@@ -49,11 +45,18 @@ public class DolorisPassivePower : BasePowerModel
     public override PowerType Type => PowerType.Buff;
     public override PowerStackType StackType => PowerStackType.Counter;
 
-    public override int DisplayAmount => GetInternalData<Data>().DrawCount < 5
-        ? DrawCount
-        : DrawCount - ((GetInternalData<Data>().DrawCount - 5) % DrawCount);
+    // 达到0%减伤后不再提示还有下一次削弱。
+    public override int DisplayAmount => DamageReductionPercent == 0m
+        ? 0
+        : DrawCount - GetInternalData<Data>().ExtraDrawCount % DrawCount;
 
     protected override object InitInternalData() => new Data();
+
+    public override Task AfterApplied(Creature? applier, CardModel? cardSource)
+    {
+        RefreshDisplay();
+        return Task.CompletedTask;
+    }
 
     public override Task BeforeSideTurnStart(PlayerChoiceContext choiceContext, CombatSide side,
         IReadOnlyList<Creature> participants, ICombatState combatState)
@@ -68,9 +71,22 @@ public class DolorisPassivePower : BasePowerModel
 
     public override Task AfterCardDrawn(PlayerChoiceContext choiceContext, CardModel card, bool fromHandDraw)
     {
-        if (card.Owner == null) return Task.CompletedTask;
+        if (card.Owner is not { } player || !CombatState.Players.Contains(player))
+            return Task.CompletedTask;
 
-        ModifyDrawCount(1);
+        var data = GetInternalData<Data>();
+        if (fromHandDraw)
+        {
+            data.HandDrawCounts.TryGetValue(player, out int handDraws);
+            data.HandDrawCounts[player] = ++handDraws;
+            if (handDraws > 5) data.ExtraDrawCount++;
+        }
+        else
+        {
+            data.ExtraDrawCount++;
+        }
+
+        RefreshDisplay();
 
         return Task.CompletedTask;
     }
@@ -81,38 +97,21 @@ public class DolorisPassivePower : BasePowerModel
         if (target != base.Owner) return 0m;
         if (dealer?.Player == null) return 0m;
 
-        var data = GetInternalData<Data>();
-        var totalDraws = data.DrawCount;
-
-        // 前5张为基础抽卡，超出部分每5张额外抽卡减少10%减伤
-        int extraDraws = Math.Max(0, totalDraws - 5);
-        int extraDrawGroups = extraDraws / DrawCount; // 整数除法，每5张一组
-        decimal reductionFactor = Math.Max(0m, 1m - extraDrawGroups * 0.1m);
-
-        // reductionFactor: 1.0 = 100%减伤（免疫）, 0.0 = 0%减伤（全额受伤）
-        // 返回 -amount * reductionFactor 作为加值 → 最终伤害 = amount - amount*reductionFactor = amount*(1-reductionFactor)
-        return -amount * reductionFactor;
+        return -amount * DamageReductionPercent / 100m;
     }
 
-    private void ModifyDrawCount(int count)
+    private void RefreshDisplay()
     {
         DynamicVars[_drawCountName].BaseValue = DrawCount;
-        var data = GetInternalData<Data>();
-        data.DrawCount += count;
-        if (data.DrawCount > 5)
-        {
-            int extraDraws = data.DrawCount - 5;
-            int extraDrawGroups = extraDraws / DrawCount; // 整数除法
-            decimal reductionFactor = Math.Max(0m, 100m - extraDrawGroups * 10m);
-            DynamicVars[_damageReduceName].BaseValue = reductionFactor;
-        }
-
+        DynamicVars[_damageReduceName].BaseValue = DamageReductionPercent;
         InvokeDisplayAmountChanged();
     }
 
     private void ResetDrawCount()
     {
         var data = GetInternalData<Data>();
-        ModifyDrawCount(-data.DrawCount);
+        data.HandDrawCounts.Clear();
+        data.ExtraDrawCount = 0;
+        RefreshDisplay();
     }
 }

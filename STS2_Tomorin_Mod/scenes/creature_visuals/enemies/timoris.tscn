@@ -1,7 +1,7 @@
 [gd_scene load_steps=3 format=3 uid="uid://b7fbrpgx3lqan"]
 
 [ext_resource type="Script" uid="uid://c2yrfx7bd5gc2" path="res://src/Core/Nodes/Combat/NCreatureVisuals.cs" id="1_jok70"]
-[ext_resource type="SpineSkeletonDataResource" uid="uid://di0x7wkl8h0qt" path="res://STS2_Tomorin_Mod/Enemies/Tmoris/tmoris.tres" id="2_q22og"]
+[ext_resource type="SpineSkeletonDataResource" uid="uid://di0x7wkl8h0qt" path="res://STS2_Tomorin_Mod/spine/enemies/Tmoris/tmoris.tres" id="2_q22og"]
 
 [node name="Tmoris" type="Node2D"]
 script = ExtResource("1_jok70")

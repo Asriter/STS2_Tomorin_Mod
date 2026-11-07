@@ -1,0 +1,36 @@
+Generation mode: built-in image_gen
+Reference: AnimationGenerate/CharacterCards/Generating/Tomori-source.png
+Verified active Spine atlas: STS2_Tomorin_Mod/spine/characters/tomorin/tomori.atlas
+Output: Tomori-turnaround-normal-v1.png
+Note: Unseen rear garment construction was inferred from the supplied outfit reference.
+
+Use case: stylized-concept
+Asset type: polished anime character design turnaround reference sheet for the existing Tomorin game project.
+Primary request: 以附图（项目中高松灯 / Takamatsu Tomori 当前 Spine 角色的原始服设）为唯一服装与人物视觉参考，制作一张正常人体比例的高松灯人设三视图：正面、严格侧面、背面。Keep the exact recognizable outfit and character identity, translating the chibi source into natural, slender, age-appropriate anime teenage-girl proportions, approximately 6.75 heads tall. The head is proportionate; normal torso and limb lengths, natural shoulders, hands and feet, not chibi, not super-deformed, not fashion-model extreme long legs.
+
+Input image 1: PRIMARY identity and outfit reference, full source character. It is a costume reference, not a pose or proportion reference.
+Subject: Takamatsu Tomori, a gentle reserved girl with short layered ash gray/taupe hair with a subtle muted lavender cast, soft blue-gray shading under the hair tips, fine uneven bangs swept naturally across her forehead, short jaw-to-nape length bob. Muted warm amber-brown eyes, soft modest expression, small natural mouth. Preserve her recognizable face and short hair silhouette while making the eye and head scale suitable for normal anime proportions.
+
+Wardrobe invariants from the reference:
+- Open white technical streetwear coat/jacket with a relaxed A-line silhouette, hem at upper-to-mid thigh, wide soft sleeves, broad dark navy hem band, dark navy cuffs and navy lining.
+- Lowered dark navy hood resting across the shoulders and upper back, attached naturally to the same coat. Hood is down, hair fully visible.
+- Black high-neck fitted inner top, modest covered chest, subtle black straps and small silver buckles consistent with reference.
+- Narrow black shoulder attachment tabs with tiny metal rivets; distinctive muted blue angular geometric marking on the visible upper sleeve, repeat the same motif consistently where appropriate without inventing large branding.
+- Small acid yellow-green/lime webbing pull-tabs near outer upper arms and longer lime straps hanging near the front hip/coat edges; black fastening tabs and small silver hardware. Their locations must correspond physically across all three views.
+- Black high-waisted short pants with a black utility belt and silver hardware; asymmetric short black fabric ties/panels hanging from the waist as in the reference.
+- One slim black strap with a small silver ring/buckle around her anatomical RIGHT upper thigh (appears on image left in the front view and image right in the back view). No random straps on the other thigh.
+- Dark ribbed socks ending below the knees, each with one fine muted blue stripe near the top.
+- Black ankle-to-lower-calf lace-up combat boots with chunky practical soles, small silver hardware and ankle straps. Translate boots into plausible real human foot proportions.
+All garments retain the reference colors and design, with natural fabric construction and believable seams. Do not replace the outfit with a school uniform or a different costume. The unseen back is a restrained, structurally coherent continuation of the same white coat, navy hood, navy hem, sleeves and shoulder tabs; no invented large logos or extra accessories.
+
+Composition: one clean wide landscape sheet, high resolution, around 3:2 aspect ratio. Exactly THREE complete full-body figures spaced evenly in one horizontal row:
+left = true straight-on FRONT;
+middle = exact 90-degree RIGHT SIDE profile, facing the left edge of the sheet, showing her anatomical right side;
+right = true straight-on BACK.
+All three are the SAME person, same body proportions, same outfit, same scale, same head-top, hip, knee and sole heights. Flat orthographic model-sheet presentation; no perspective and no three-quarter view. Quiet neutral standing pose, weight evenly distributed, legs straight and feet comfortably separated. Arms relaxed a little away from the torso so sleeves and waist can be read; in profile the nearer arm hangs naturally. Hands empty so outfit details are unobstructed. Fully show hair, fingers, hems, ankles and soles; generous clear margins, no cropping. Maintain the correct right-thigh strap side in every view.
+
+Style/medium: professional Japanese anime game character setting sheet; precise delicate linework, clean controlled cel shading with subtle soft gradients, polished hair, clear fabric folds, tidy hardware detail; faithful to the reference visual design but at normal body proportions. Flat neutral studio illumination, no dramatic rim light.
+Scene/backdrop: clean warm off-white paper-like plain background, very faint thin horizontal alignment guides behind the figures, minimal understated graphic treatment.
+Text: small refined title at top left "高松灯 / TAKAMATSU TOMORI"; beneath each figure, the matching clear labels "正面 / FRONT", "侧面 / SIDE", "背面 / BACK". No other text.
+Avoid: chibi, oversized head, oversized eyes, sexy poses, exaggerated anatomy, exposed midriff, cleavage, skirt substitution, microphone or microphone cable obscuring the outfit, weapons, bags, other people, additional busts, inset detail panels, duplicated limbs, disconnected straps, inconsistent jackets, floating decorations, noisy graphic layouts, watermark.
+

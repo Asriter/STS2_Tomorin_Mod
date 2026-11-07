@@ -474,6 +474,17 @@ public sealed class EnemyCardCombatState
     /// 从相同权威牌区创建候选事务副本。
     /// </summary>
     /// <returns>列表可变但卡牌实例引用保持一致的规划快照。</returns>
+    internal void ExtendPreparationDelta(EnemyPreparedPreActionInventoryDelta delta)
+    {
+        if (ReferenceEquals(FrozenPreparationDelta, delta)) return;
+        if (PreparedAction is not null || RuntimePhase != EnemyCardRuntimePhase.Idle || FrozenPreparationDelta is null ||
+            !delta.AddedAvailable.Take(FrozenPreparationDelta.AddedAvailable.Count)
+                .SequenceEqual(FrozenPreparationDelta.AddedAvailable))
+            throw new InvalidOperationException("只允许在提交候选时扩展本轮已冻结的资源前缀。");
+        _ = CreateInventoryWithDelta(delta);
+        FrozenPreparationDelta = delta;
+    }
+
     internal EnemyCardPlanningStateSnapshot CreatePlanningSnapshot() =>
         new(_drawPile, _currentCards, _discardPile);
 

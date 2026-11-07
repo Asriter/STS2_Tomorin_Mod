@@ -529,3 +529,130 @@ internal static void RefreshCurrentBossVisuals(IRunState runState);
 聚焦 PowerShell 测试、StageHarness、编译和发布均已通过；新本地化已导出到游戏 mods 目录的 `.pck`。尚需游戏内验证单机／多人原生锁定表现、共享事件收敛、双 Boss 去重、PNG／Spine 切换、保存恢复和最终实际 Encounter。
 
 仓库全量回归的现有阻塞不属于 FateGuidance：当前 Card Intent 工作树静态软锁断言失败、BandMemberEncounter 脚本需要本机缺失的 `pwsh`、CardIntentHarness 在无 Godot 运行时初始化日志时发生原生测试宿主崩溃。FateGuidance 实现未修改这些无关模块。
+
+# 回合对话 Power 与战斗等待演出
+
+## 需求及范围
+
+依据 Basic Memory `tomorin-mod/designs/回合对话-power-与战斗等待演出设计` 的 v3 最终确认稿，交付单人战斗的隐藏剧情 Power 机制。不新增具体 Boss 剧情或媒体资源，不增加联机同步、全局仲裁、独立语音播放器、动画适配器或移除后的历史防重账本。
+
+隐藏 Power 获得时初始化自身计数和当前 Side，立即 await 初始匹配队列；之后每次双方阵营切换才推进计数，同阵营额外回合不推进或重播。段落播放按声明顺序，当前段完成但还有未来块时保留 Power，全部配置块完成后通过原生 PowerCmd.Remove 自动移除。
+
+## 公开接口
+
+- `BaseTurnDialoguePower.DialogueScript`：具体能力覆写的只读脚本集合。
+- `DialoguePowerCmd.ApplyOnce<T>(PlayerChoiceContext, Creature owner, Creature? applier, CardModel? cardSource)`：跳过已持有同类能力；否则正常 await 原生施加命令。调用方负责同一战斗只安排一次施加，返回对象可能已经自动移除。
+- `DialogueSpeaker`：Self 指能力 Owner；AllPlayers 指当前战斗中的有效玩家。
+- `DialogueTextId(Table, Key)`：本地化表和文本键。
+- `DialogueLineDefinition(Speaker, TextId, VoiceId, PauseSeconds, AnimationTrigger)`：不可变台词配置；语音和动作可选，时长须显式指定且为非负有限值。
+- `DialogueTurnBlock(TurnIndex, Side, Lines)`：局部计数与阵营共同匹配的台词块；同边界多个块按声明顺序拼接。
+- `TurnDialoguePlayback.PlayQueueAsync(...)`：可 await 的逐句队列；表现帧定时、当前次点击或取消结束本句，不依赖媒体自然完成。
+- `TurnDialoguePlayback.Cancel()`：先清理本地表现，再释放等待，不等待自己的调度任务。
+- `DialogueTextResolver.Resolve(...)`：统一文本缺失及格式化错误的日志和固定显示提示。
+- `ITurnDialogueView`：当前 Power 的本地呈现端口；用于真实 Godot 视图与可控测试，不持有全局会话。
+
+## 表现与输入
+
+语音复用 `CustomAudioController.PlaySfx`，只在当前句发起过播放时调用共享 `CustomSfxPlayer.Stop()`；不销毁共享播放器。动作通过原生 `NCreature.SetAnimationTrigger` 请求，句子结束发送 Idle，不等真实动作完成。
+
+缺少可选媒体时仍按原配置推进；缺表、缺键或格式化失败记录 Power、TurnIndex、Side、Table/Key，气泡精确显示“文本缺失！！！！”。
+
+透明遮罩高于普通战斗和浏览 UI，气泡高于遮罩，原生菜单及独立确认框高于剧情层。排序同时处理绘制与 GUI 树命中，并在结束后撤回本次临时改动。只为可用暂停按钮实际区域让出命中；菜单输入不快进，菜单打开时表现帧计时继续。剧情结束不调用原版 Pause/Unpause。
+
+`TurnDialogueInputPatch` 在当前战斗存在正在播放的剧情 Power 时，阻止手牌动作、手动出牌、药水入队及目标选择、普通结束回合和引导结束回合入口，避免操作在演出后补执行。活动状态来自当前战斗真实持有的 Power，而不是静态当前会话。
+
+外部移除、Owner 死亡或离开、战斗结束、宿主退出都会清理局部 UI、声音、原生动作请求和事件订阅，再结束等待。联机和非交互模拟不启动这套本地等待。所有新增类和方法使用 UTF-8 中文注释，生成代码由构建或 Godot 工具产生。
+
+`TurnDialogueLifecyclePatch` 在 `RunManager.CleanUp` 与 `NCombatRoom._ExitTree` 前清理该房间实际持有的剧情能力，覆盖尚未创建遮罩和段落间关闭遮罩时的退出路径；不增加全局会话状态，也不等待自己的动作队列。
+
+## 测试与接入文档
+
+- `tests/TurnDialogue.Tests.ps1` 和 `tests/DialogueHarness`：链接生产核心源码，覆盖状态关系、声明顺序、异步等待与生命周期，不固定断言生产配置数值。
+- `tests/TurnDialogue.Godot.Tests.ps1`：真实 Godot 输入树与 Harmony 补丁探针，不等同完整游戏验收。
+- `docs/TurnDialogue.md`：接入约定、脚本合同、机制限制及真实游戏验收清单。
+- `docs/2026-10-26-turn-dialogue-implementation-plan.md`：实施计划及进度。
+- 完成验收由用户指定的 `gpt-6-luna` 子代理执行；所有子代理禁止递归派生。
+
+## 2026-10-26 验证结果
+
+主项目编译 0 错误，172 条警告与实施基线一致；新增核心行为测试 Debug/Release 各 67/67。合并探针入口先运行 .NET 9 Harmony Harness 实际安装两个生产 Patch（16 项通过），再运行真实 Godot UI 探针（23 项通过），任意进程失败或缺少通过标记都会使入口失败。
+
+`gpt-6-luna` 独立复跑全部 15 个 PowerShell 原入口及所有独立 Harness：BandMemberEncounter 11 项、CardIntent 176 项、真实 ModelDb 1 项、AnonDeath 3 项、DolorisPassive 11 项、EnemyMaxDamageReceived 19 项、FeedTheCat 4 项、OblivionisDeath 4 项、Stage 54 项、CharacterPlaylist 34 项均通过；ScreenBreak 真实渲染 1076 项、Spine 138 项及已存在 PCK 的 BGM 资源检查也通过。包装入口与底层项目不重复计数。
+
+Godot 默认加载 .NET 10，而现有 Harmony 不支持该版本；最终通过分离真实 Godot UI 与 .NET 9 补丁进程解决验证环境问题，没有跳过补丁检查或修改生产行为。全部验证日志在 `.godot/mono/temp/DialogueValidation/final`。本机通过项目忽略目录内的隔离 PowerShell 7.5.12 跑完整包装入口，没有改既有测试或系统 PATH。
+
+未新增或修改 Mod 的 Godot 资源，因此未执行 dotnet publish。完整游戏中实际媒体、手柄、原生菜单和保存退出仍需单独验收，不能由替身或隔离引擎测试替代。Memory 设计已记录实现与独立验证并移除实施标志，原实施任务已从任务列表移除，仅单列尚未执行的完整游戏交互验收。
+
+2026-10-26 获得时两句对话 Demo
+需求：展示获得能力时连续两句，以及点击只快进当前句的效果，不接入正式 Boss。
+入口：单人战斗开发控制台执行 tomorin_dialogue；命令会收起控制台，给存活玩家施加 DemoTurnDialoguePower。对话结束自动移除，再次执行可重播。
+代码接口：await DialoguePowerCmd.ApplyOnce<DemoTurnDialoguePower>(choiceContext, owner)。调用链等待全部台词结束或取消。
+脚本：Scripts/Powers/Dialogue/DemoTurnDialoguePower.cs，同一初始 DialogueTurnBlock 内按 Lines 顺序配置台词；Side 自动取获得时阵营，TurnIndex 为获得时局部索引。Speaker 指说话者；PauseSeconds 为等待时长；VoiceId、AnimationTrigger 可空。
+文本：STS2_Tomorin_Mod/localization/{eng,zhs}/powers.json，以完整键 STS2_TOMORIN_MOD-DEMO_TURN_DIALOGUE_POWER.line1/line2 引用；DialogueTextId 表名填 powers，不带扩展名。修改台词后必须 publish 更新 PCK。
+台词：等一下……这首歌，我还想再听一次。／嗯，这次我会好好唱到最后。
+核心测试新增实际脚本的双方阵营初始播放、逐句快进、自动移除以及两语言文本引用覆盖，71 项通过；不对生产时长和配置数量做固定数字断言。新增 VerifyDemoPack.gd，通过实际加载已部署包核验资源与工作区一致。
+构建 0 错误；PCK 导出有 Godot 扩展退出警告，独立包加载和文本核验退出 0，标记 TURN_DIALOGUE_DEMO_PCK_PASS。完整游戏点击观感留给实际体验，不冒充已运行游戏验收。
+gpt-6-luna 本轮独立验收：14 个 PowerShell 原入口通过，另一个对话入口用同一 Harness 直接执行替代，Debug/Release 各 71 项通过；其余独立测试 AnonDeath 3、DolorisPassive 11、EnemyMaxDamageReceived 19、FeedTheCat 4、OblivionisDeath 4、Stage 54、CharacterPlaylist 34 项通过。原有 Godot UI/Harmony 探针通过。控制台命令仅编译和只读审查，没有专用独立 Harness 或完整游戏执行记录；详细日志在 `.godot/mono/temp/DialogueValidation/demo`。
+
+2026-10-26 Demo 敌人回应与无初始阵营配置（最新接口）
+需求：回合 0 玩家原两句后，敌人说一句；首次交换回合权后，敌人再说一句。脚本无需配置初始阵营，每次真实交换回合权计数递增 1。
+接口：DialogueTurnBlock(int TurnIndex, IReadOnlyList<DialogueLineDefinition> Lines)。获得时 TurnIndex=0，此后每次双方交接递增；同阵营额外回合和重复钩子不递增。保留旧三参数构造，Side 为可空的显式兼容过滤，不影响默认无阵营配置。
+Demo：tomorin_dialogue 给第一个存活敌人施加 DemoTurnDialoguePower；AllPlayers 播放玩家原台词，Self 播放敌人台词。敌人键为 powers 表同前缀的 enemy_line1、enemy_line2；英中均配置。两段之间没有遮罩或输入锁，Power 保留；再次运行不重置进度，全部完成后移除才可重播。
+await DialoguePowerCmd.ApplyOnce<DemoTurnDialoguePower>(choiceContext, enemy) 只等待初始块；后续块在回合钩子内 await，不能在施加链等待未来回合，否则玩家无法操作并交出回合权。敌人死亡或离场取消该段和后续剧情。
+最终代码构建 0 错误。新文本已发布并通过实际 PCK 两语言对照检查；导出仍有扩展退出诊断。完整游戏交互尚未验收。接入细节见 docs/TurnDialogue.md。
+gpt-6-luna 最终独立验证：15/15 根脚本、7 个额外 Harness 退出 0；Dialogue Debug/Release 各 73 项通过，Harmony 16 项及 Godot UI 23 项通过。旧 PowerShell 编码/PATH 失败已用现有隔离 PowerShell 7 复跑原入口解决，未改入口脚本；日志和报告在 `.godot/mono/temp/DialogueValidation/demo-enemy`。Memory 设计已追加最新无阵营配置约定，读回没有 TODO 标志；未删除尚未完成的完整游戏验收任务。
+
+
+2026-10-26 第四层直面未来结局与真影灯转场（已实现并通过自动化）
+
+需求与入口
+“命运所指”的现有“直面未来”现可选择，保留 ChooseOblivionis 内部本地化键及结算页，目标为 TrueShadowTomorinBoss。Stage 注册完整遭遇并沿用 BossEncounter 的地图/房间恢复，不新建第二套路由存档字段。
+完整遭遇先生成 mutable ShadowTomorin 并启用实例未来标记；未启用的普通遭遇不安装转场能力。前置普通影灯完整复用既有战斗，在最终真实死亡后倒地等待玩家结束回合；不是在内部额度耗尽时换敌。
+
+行为及接口
+- ShadowTomorin.EnableFutureEndingTransition()：在 mutable 模型入房、生成状态机前调用；真实死亡后由 ShadowTomorinFutureTransitionPower 保留实体、取消交互和意图、阻止胜利，并安排专用自循环 Move。
+- TrueShadowTransitionCmd 是每个 Power 实例持有的编排对象。TryWaitForEnemyTurn() 登记首次有效死亡；RunAsync(Creature owner) 仅从死亡后的敌方行动执行。Phase/Replacement/Effect/DialogueApplied 为本战斗里程碑，不是静态全局会话。
+- TrueShadowTomorin.ConfigureStoryEntrance(TrueShadowStoryConfig? configuration = null)：必须在 CreatureCmd.Add 前调用；不调用则保持直接正式卡组模式。
+- TrueShadowTomorin.PlayEntranceAsync(CancellationToken cancellationToken = default)：仅在特效整体完成后调用；原生 Start 触发非循环 entrance，按真实轨道完成信号等待并回到循环 idle-1。缺资源或被打断会明确报错，不用固定时长替代。
+- await DialoguePowerCmd.ApplyOnce<ShadowTomoriDialoguePower>(context, replacement, replacement)：入场后施加一次；保留现有脚本、文本、顺序、索引及自身回合计数。
+- TrueShadowTomorin.BeginNormalCombatAsync(CancellationToken cancellationToken = default)：幂等安装 TrueShadowFormPower、正式伤害计划与首门后解除保护，切入原 CardIntent 状态；剧情入口由第六招完成后的首个玩家侧开始钩子调用。
+
+转场顺序与取消
+等待外部已在播特效结束，再保存本次 ScreenBreakFx 实例，逐表现帧等 Blackout；黑屏内执行新实例 Add；await 本次特效整体完成；await 入场；await 对话施加；提交旧视觉/管理器清理，并让原版 PerformMove 移除逻辑尸体。转场独占敌人回合，后续回合才执行首个剧情状态。
+换敌前局部取消保留倒地，下个敌人回合重试；已换敌时不重建，仍在同一行动 await 链完成余下入场与对话。真正退出战斗只清理、不重试、不记作剧情完成。所有节点操作保持 Godot 主线程，使用异步表现帧等待，不阻塞渲染线程。
+
+剧情与配置
+TrueShadowStoryConfig 是意图和执行唯一不可变配置来源：MultiAttackDamage=100m、MultiAttackHitCount=9、BufferAttackDamage=999999999m、BufferStacks=1、MinimumHp=1。配置入口拒绝负值、无效次数/下限，以及原生意图无法表达的小数或Int32越界伤害。
+前三个独立 MoveState/独立方法均为 debuff 意图占位，不施加尚未设计的动作。第四招先给实际玩家施加 StoryLockHpPower，再实际执行原生多段攻击；第五招先追加原版 BufferPower，再实际执行原生单段攻击；第六招仅 BuffIntent 与原生 Attack 动画，不调用 DamageCmd 或变更数值。
+StoryLockHpPower.ConfigureMinimumHp(int minimumHp) 配置下限。在 ModifyHpLostAfterOstyLate 对实际 Owner 逐次当前生命截断，仅敌方回合生效，下一玩家侧开始前移除；不治疗、不复活、不保护宠物等重定向目标，格挡/缓冲遵循本体规则。
+剧情期真影灯可选中、普通减益正常接收，正常生命损失免伤；仅本实例 DoomPower 的正向首次施加与加层被截断，正式边界后恢复原规则。绕过普通伤害的死亡保护满足原版生命恢复契约。剧情计数与正式 CompletedActionCount 独立，不提前供给资源、启动倒计时/追忆或推进正式锁血。
+
+资源与发布
+独立场景：STS2_Tomorin_Mod/scenes/creature_visuals/enemies/TrueShadowTomorin.tscn，引用 spine/enemies/ShadowTomorin/shadowtomorin.tres。Start/Idle 分别绑定 entrance/idle-1，局内名为高松灯。普通影灯共享场景不替换骨骼。
+改C#运行 dotnet build；新增/修改场景、本地化等资源运行 dotnet publish。Windows 的 GodotPublish 通过 tools/Export-ModAssets.ps1 复制完整 STS2_Tomorin_Mod 与 scenes 资产树到独立导出工程；tools/RawAudioExport.gd 只使用标准 EditorExportPlugin.add_file 保留原始音频；tools/Verify-ModAssetPack.gd 在空工程独立挂载前后包，验证既有生产路径不丢失、文本/音频同源及原生入口。失败不得覆盖现有包，也不再将失败降为成功警告。生成目录由现有 build/ 忽略规则覆盖。非Windows维持标准Godot导出并传播失败。
+部署包：D:/SteamLibrary/steamapps/common/Slay the Spire 2/mods/STS2_Tomorin_Mod/STS2_Tomorin_Mod.pck。
+
+验证与边界
+复现全量：pwsh -NoProfile -File tests/TrueShadowEnding.All.Tests.ps1 -PackPath <实际部署PCK绝对路径> -OutputPath <验证日志绝对目录>。
+29入口包含既有15个PowerShell入口、Release对话、去重xUnit、音乐、真实OpenGL转场、独立源/PCK骨骼及入场、包音频与双语powers/monsters文本。每项记录实际命令、退出码及完成标记；任何失败返回失败。Godot图形进程显式等待真实退出。仅转场探针对子进程选择隔离.NET9，以兼容游戏附带Harmony，不修改系统运行时。
+最终构建和标准发布退出0；gpt-6-luna 独立构建0错误、29/29入口通过。转场探针在视觉Add/入场完成/对话输出边界采用受控替身；资源探针实际运行原生骨骼与轨道，但不实例化完整游戏C#战斗房间。原版整回合死尸派发另以本机程序集只读反编译核实。
+保留既有 anon_boss、普通 ShadowTomorin 场景两条脚本UID回退警告，不批量修改无关旧场景。完整游戏由用户明确手动验收，自动化通过不等同实机目视通过。
+后续仅保留：前三个剧情动作的具体内容，以及用户手动验证倒地UI、实际镜头/模型尺寸、入场/对话观感与保存退出。联机扩展不在本次范围。既有回合对话独立手动验收 TODO 保留。
+
+【2026-10-27 好结局先古遗物】
+方案来源：C:\Users\Asriter\Documents\杀戮尖塔2mod相关\结局相关\好结局遗物；引用“设计无实体队友方案”对话中的 CompanionCmd 接口。已确认新增独立先古版本，乐奈与素世召唤对应成员。
+新增 GoodEndingAnonGuitar / GoodEndingTakiDrum / GoodEndingRaanaGuitar / GoodEndingSoyoBass，复用原同名事件遗物图标。分别实现每个人回合右键生成一次收藏品、每回合第五张牌额外打出、任意自有牌消耗回血、每次出牌格挡及每三次心之壁。
+战斗中获得遗物立即生成对应先古0费召唤牌；仅清除对应 TrueShadow 追忆。四个场景经 CompanionCmd 召唤，站位读取场景 Position，循环 idle_loop 并播放 mygo 目录语音；乐奈复用实际 r-1.mp3。
+右键沿用 TemariMod 的 ProtectiveHeadphonesClickPatch 与 ActivateHeadphonesAction 模式，新增 ActivateGoodEndingGuitarAction(Player player, int relicIndex, int turnNumber) 与原生可同步网络动作；按执行时状态复核个人回合、遗物身份与次数。
+具体模型映射、语义、调用和验证见 docs/GoodEndingRelics.md。35项真实游戏程序集测试通过，69项 Godot 队友探针通过，原乐队Boss奖励检查通过。dotnet publish 在独立暂存目录成功；最终增量PCK保留旧包1364项非本次资源，8项资源与源文件逐字节一致。DLL、PCK及manifest已备份并部署，SHA256一致，记录见 build/good-ending-release/deployment.json。实机鼠标、四人站位观感和真实多人游玩待人工验收。
+
+【2026-10-27 先古召唤牌使用后移除】
+前方闪耀的光芒、前方的答案、随心所欲、雨一直下统一在 GoodEndingCompanionCard.GetResultLocationForCardPlay() 返回 PileType.None。整次出牌及全部重放结束后由本体移除战斗副本，不进入弃牌/消耗牌堆，不触发消耗效果。四张牌原本不在永久牌组中。中英文牌面说明已同步。
+真实游戏程序集回归39/39通过，包含四张牌移除目标、额外消耗标记、原生移除命令与不触发消耗回血验证。增量PCK保留1370项其他资源，两份cards.json与源文件逐字节匹配；DLL/PCK/manifest已备份部署，DLL与测试产物SHA256一致。部署记录：build/good-ending-single-use/deployment.json。
+
+【2026-10-27 好结局独立支援牌】
+新增ShiningLightAheadSupport、AnswerAheadSupport、AsYouWishSupport、RainKeepsFallingSupport，显示名字与卡图分别复用前方闪耀的光芒、前方的答案、随心所欲、雨一直下。均为先古、不可升级、Token池显式生成，继续移除本人对应TrueShadow追忆，使用CompanionCmd.Find驱动已有队友攻击，不重新召唤。
+爱音：1费技能，抽3、回2能量，正常弃置。立希：0费技能，回10能量，保留、消耗，不抽牌。乐奈：X费攻击，对六项效果独立等概率随机执行X+2次，允许重复，伤害作用于选定敌人；目标死亡后不转移，其他收益继续。六项：24伤害、12治疗、5力量、5敏捷、12心之壁、20格挡。素世：0费技能、消耗，抽5，对选定敌人施加100原生ConstrictPower、10虚弱、10易伤。
+接口：combatState.CreateCard<TSupport>(player)后通过CardPileCmd.AddGeneratedCardToCombat加入手牌。详细类名、契约及示例见docs/GoodEndingRelics.md。
+NCompanion新增PlayAttackAnimation()，播放attack并排队idle_loop。修复旧PlayAnimation的MegaSprite包装释放生命周期问题，支持同一队友反复攻击和待机。
+验证：53项真实游戏程序集测试通过；89项Godot队友验证通过；dotnet publish暂存导出成功；增量包保留1370项旧资源，仅更新两份cards.json。已备份部署DLL/PCK/manifest，部署DLL与测试DLL的SHA256一致。证据：build/good-ending-support/deployment.json与.tmp/good-ending-api/support-*.log。真实卡面布局和多人实战待实机验收。

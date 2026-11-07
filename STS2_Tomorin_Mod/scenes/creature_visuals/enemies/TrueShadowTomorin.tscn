@@ -1,0 +1,35 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" uid="uid://drnpxx4p2723s" path="res://src/Core/Nodes/Combat/NCreatureVisuals.cs" id="1_462ej"]
+[ext_resource type="SpineSkeletonDataResource" path="res://STS2_Tomorin_Mod/spine/enemies/ShadowTomorin/shadowtomorin.tres" id="2_plyul"]
+
+[node name="TrueShadowTomorin" type="Node2D"]
+script = ExtResource("1_462ej")
+metadata/_edit_group_ = true
+
+[node name="Visuals" type="SpineSprite" parent="."]
+unique_name_in_owner = true
+position = Vector2(-21, -4)
+scale = Vector2(0.68, 0.68)
+skeleton_data_res = ExtResource("2_plyul")
+preview_skin = "default"
+preview_animation = "idle-1"
+preview_frame = false
+preview_time = 0.0
+
+[node name="Bounds" type="Control" parent="."]
+unique_name_in_owner = true
+layout_mode = 3
+anchors_preset = 0
+offset_left = -138.0
+offset_top = -282.0
+offset_right = 138.0
+offset_bottom = -2.0
+
+[node name="IntentPos" type="Marker2D" parent="."]
+unique_name_in_owner = true
+position = Vector2(0, -303)
+
+[node name="CenterPos" type="Marker2D" parent="."]
+unique_name_in_owner = true
+position = Vector2(0, -142)

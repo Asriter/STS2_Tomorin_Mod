@@ -52,7 +52,12 @@ func _verify() -> void:
 		actor.update_mode = SpineConstant.UpdateMode_Manual
 		root.add_child(actor)
 		var state = actor.get_animation_state()
-		for action in ["idle_loop", "attack", "cast", "hurt", "die"]:
+		var idle_action := "idle-1" if character == "shadowtomorin" else "idle_loop"
+		for required_action in [idle_action, "attack", "cast", "hurt", "die"]:
+			_check(source.animations.has(required_action), character + ": required clip " + required_action)
+		if character == "shadowtomorin":
+			_check(source.animations.has("entrance"), "shadowtomorin: entrance clip")
+		for action in source.animations:
 			state.clear_tracks()
 			var entry = state.set_animation(action, false, 0)
 			_check(entry != null, character + ": " + action)
@@ -76,11 +81,20 @@ func _verify() -> void:
 				_check(actor.get_skeleton().find_slot("frame").get_attachment().get_attachment_name() == timeline[-1].name, character + ": death holds final frame")
 		state.clear_tracks()
 		state.set_animation("attack", false, 0)
-		state.add_animation("idle_loop", 0.0, true, 0)
+		state.add_animation(idle_action, 0.0, true, 0)
 		actor.update_skeleton(0.0)
 		actor.update_skeleton(2.0)
 		actor.update_skeleton(0.01)
-		_check(state.get_current(0).get_animation().get_name() == "idle_loop", character + ": return to idle")
+		_check(state.get_current(0).get_animation().get_name() == idle_action, character + ": return to idle")
+		if character == "shadowtomorin":
+			state.clear_tracks()
+			var entrance_entry = state.set_animation("entrance", false, 0)
+			var entrance_duration: float = entrance_entry.get_animation().get_duration()
+			state.add_animation(idle_action, 0.0, true, 0)
+			actor.update_skeleton(0.0)
+			actor.update_skeleton(entrance_duration + 0.01)
+			actor.update_skeleton(0.01)
+			_check(state.get_current(0).get_animation().get_name() == idle_action, "shadowtomorin: entrance returns to idle-1")
 		actor.free()
 		var packed: PackedScene = load(ROOT + "scenes/creature_visuals/" + SCENES[character])
 		_check(packed != null, character + ": combat scene loads")

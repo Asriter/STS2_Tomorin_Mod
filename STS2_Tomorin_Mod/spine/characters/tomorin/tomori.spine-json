@@ -2147,6 +2147,402 @@
         }
       }
     },
+    "relaxed_loop": {
+      "slots": {
+        "frame": {
+          "attachment": [
+            {
+              "time": 0,
+              "name": "idle_loop_000"
+            },
+            {
+              "time": 0.041666667,
+              "name": "idle_loop_001"
+            },
+            {
+              "time": 0.083333333,
+              "name": "idle_loop_002"
+            },
+            {
+              "time": 0.125,
+              "name": "idle_loop_003"
+            },
+            {
+              "time": 0.166666667,
+              "name": "idle_loop_004"
+            },
+            {
+              "time": 0.208333333,
+              "name": "idle_loop_005"
+            },
+            {
+              "time": 0.25,
+              "name": "idle_loop_006"
+            },
+            {
+              "time": 0.291666667,
+              "name": "idle_loop_007"
+            },
+            {
+              "time": 0.333333333,
+              "name": "idle_loop_008"
+            },
+            {
+              "time": 0.375,
+              "name": "idle_loop_009"
+            },
+            {
+              "time": 0.416666667,
+              "name": "idle_loop_010"
+            },
+            {
+              "time": 0.458333333,
+              "name": "idle_loop_011"
+            },
+            {
+              "time": 0.5,
+              "name": "idle_loop_012"
+            },
+            {
+              "time": 0.541666667,
+              "name": "idle_loop_013"
+            },
+            {
+              "time": 0.583333333,
+              "name": "idle_loop_014"
+            },
+            {
+              "time": 0.625,
+              "name": "idle_loop_015"
+            },
+            {
+              "time": 0.666666667,
+              "name": "idle_loop_016"
+            },
+            {
+              "time": 0.708333333,
+              "name": "idle_loop_017"
+            },
+            {
+              "time": 0.75,
+              "name": "idle_loop_018"
+            },
+            {
+              "time": 0.791666667,
+              "name": "idle_loop_019"
+            },
+            {
+              "time": 0.833333333,
+              "name": "idle_loop_020"
+            },
+            {
+              "time": 0.875,
+              "name": "idle_loop_021"
+            },
+            {
+              "time": 0.916666667,
+              "name": "idle_loop_022"
+            },
+            {
+              "time": 0.958333333,
+              "name": "idle_loop_023"
+            },
+            {
+              "time": 1,
+              "name": "idle_loop_024"
+            },
+            {
+              "time": 1.041666667,
+              "name": "idle_loop_025"
+            },
+            {
+              "time": 1.083333333,
+              "name": "idle_loop_026"
+            },
+            {
+              "time": 1.125,
+              "name": "idle_loop_027"
+            },
+            {
+              "time": 1.166666667,
+              "name": "idle_loop_028"
+            },
+            {
+              "time": 1.208333333,
+              "name": "idle_loop_029"
+            },
+            {
+              "time": 1.25,
+              "name": "idle_loop_030"
+            },
+            {
+              "time": 1.291666667,
+              "name": "idle_loop_031"
+            },
+            {
+              "time": 1.333333333,
+              "name": "idle_loop_032"
+            },
+            {
+              "time": 1.375,
+              "name": "idle_loop_033"
+            },
+            {
+              "time": 1.416666667,
+              "name": "idle_loop_034"
+            },
+            {
+              "time": 1.458333333,
+              "name": "idle_loop_035"
+            },
+            {
+              "time": 1.5,
+              "name": "idle_loop_036"
+            },
+            {
+              "time": 1.541666667,
+              "name": "idle_loop_037"
+            },
+            {
+              "time": 1.583333333,
+              "name": "idle_loop_038"
+            },
+            {
+              "time": 1.625,
+              "name": "idle_loop_039"
+            },
+            {
+              "time": 1.666666667,
+              "name": "idle_loop_040"
+            },
+            {
+              "time": 1.708333333,
+              "name": "idle_loop_041"
+            },
+            {
+              "time": 1.75,
+              "name": "idle_loop_042"
+            },
+            {
+              "time": 1.791666667,
+              "name": "idle_loop_043"
+            },
+            {
+              "time": 1.833333333,
+              "name": "idle_loop_044"
+            },
+            {
+              "time": 1.875,
+              "name": "idle_loop_045"
+            },
+            {
+              "time": 1.916666667,
+              "name": "idle_loop_046"
+            },
+            {
+              "time": 1.958333333,
+              "name": "idle_loop_047"
+            },
+            {
+              "time": 2,
+              "name": "idle_loop_048"
+            },
+            {
+              "time": 2.041666667,
+              "name": "idle_loop_049"
+            },
+            {
+              "time": 2.083333333,
+              "name": "idle_loop_050"
+            },
+            {
+              "time": 2.125,
+              "name": "idle_loop_051"
+            },
+            {
+              "time": 2.166666667,
+              "name": "idle_loop_052"
+            },
+            {
+              "time": 2.208333333,
+              "name": "idle_loop_053"
+            },
+            {
+              "time": 2.25,
+              "name": "idle_loop_054"
+            },
+            {
+              "time": 2.291666667,
+              "name": "idle_loop_055"
+            },
+            {
+              "time": 2.333333333,
+              "name": "idle_loop_056"
+            },
+            {
+              "time": 2.375,
+              "name": "idle_loop_057"
+            },
+            {
+              "time": 2.416666667,
+              "name": "idle_loop_058"
+            },
+            {
+              "time": 2.458333333,
+              "name": "idle_loop_059"
+            },
+            {
+              "time": 2.5,
+              "name": "idle_loop_060"
+            },
+            {
+              "time": 2.541666667,
+              "name": "idle_loop_061"
+            },
+            {
+              "time": 2.583333333,
+              "name": "idle_loop_062"
+            },
+            {
+              "time": 2.625,
+              "name": "idle_loop_063"
+            },
+            {
+              "time": 2.666666667,
+              "name": "idle_loop_064"
+            },
+            {
+              "time": 2.708333333,
+              "name": "idle_loop_065"
+            },
+            {
+              "time": 2.75,
+              "name": "idle_loop_066"
+            },
+            {
+              "time": 2.791666667,
+              "name": "idle_loop_067"
+            },
+            {
+              "time": 2.833333333,
+              "name": "idle_loop_068"
+            },
+            {
+              "time": 2.875,
+              "name": "idle_loop_069"
+            },
+            {
+              "time": 2.916666667,
+              "name": "idle_loop_070"
+            },
+            {
+              "time": 2.958333333,
+              "name": "idle_loop_071"
+            },
+            {
+              "time": 3,
+              "name": "idle_loop_072"
+            },
+            {
+              "time": 3.041666667,
+              "name": "idle_loop_073"
+            },
+            {
+              "time": 3.083333333,
+              "name": "idle_loop_074"
+            },
+            {
+              "time": 3.125,
+              "name": "idle_loop_075"
+            },
+            {
+              "time": 3.166666667,
+              "name": "idle_loop_076"
+            },
+            {
+              "time": 3.208333333,
+              "name": "idle_loop_077"
+            },
+            {
+              "time": 3.25,
+              "name": "idle_loop_078"
+            },
+            {
+              "time": 3.291666667,
+              "name": "idle_loop_079"
+            },
+            {
+              "time": 3.333333333,
+              "name": "idle_loop_080"
+            },
+            {
+              "time": 3.375,
+              "name": "idle_loop_081"
+            },
+            {
+              "time": 3.416666667,
+              "name": "idle_loop_082"
+            },
+            {
+              "time": 3.458333333,
+              "name": "idle_loop_083"
+            },
+            {
+              "time": 3.5,
+              "name": "idle_loop_084"
+            },
+            {
+              "time": 3.541666667,
+              "name": "idle_loop_085"
+            },
+            {
+              "time": 3.583333333,
+              "name": "idle_loop_086"
+            },
+            {
+              "time": 3.625,
+              "name": "idle_loop_087"
+            },
+            {
+              "time": 3.666666667,
+              "name": "idle_loop_088"
+            },
+            {
+              "time": 3.708333333,
+              "name": "idle_loop_089"
+            },
+            {
+              "time": 3.75,
+              "name": "idle_loop_090"
+            },
+            {
+              "time": 3.791666667,
+              "name": "idle_loop_091"
+            },
+            {
+              "time": 3.833333333,
+              "name": "idle_loop_092"
+            },
+            {
+              "time": 3.875,
+              "name": "idle_loop_093"
+            },
+            {
+              "time": 3.916666667,
+              "name": "idle_loop_094"
+            },
+            {
+              "time": 3.958333333,
+              "name": "idle_loop_095"
+            },
+            {
+              "time": 4,
+              "name": "idle_loop_000"
+            }
+          ]
+        }
+      }
+    },
     "cast": {
       "slots": {
         "frame": {

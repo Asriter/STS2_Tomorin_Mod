@@ -7,6 +7,7 @@
 - Mod ID：`STS2_Tomorin_Mod`
 - 命名空间：`STS2_Tomorin_Mod`
 - 主要依赖：`Alchyr.Sts2.BaseLib`（见文末引用）
+- 当前版本：[v0.4.2](https://github.com/Asriter/STS2_Tomorin_Mod/releases/tag/v0.4.2)
 
 
 ## 1. 项目简介
@@ -18,11 +19,11 @@
 
 ## 2. 安装流程
 
-1. 前往仓库 Releases 页面下载最新的模组压缩包。
-2. 将压缩包完整解压到《杀戮尖塔 2》游戏根目录（与 `StS2.exe` 同级）。
+1. 前往 [Releases 页面](https://github.com/Asriter/STS2_Tomorin_Mod/releases)下载模组压缩包。
+2. 将压缩包内的 `STS2_Tomorin_Mod` 和 `BaseLib` 文件夹复制到《杀戮尖塔 2》游戏安装目录的 `mods` 文件夹。
 3. 启动游戏后于 Mods 管理页启用本模组。
 
-提示：压缩包内容通常包含 `mods/` 下的 `Alchyr.Sts2.BaseLib` 与 `STS2_Tomorin_Mod` 两个子目录，以及必要的清单与资源文件。
+更新时替换对应模组文件，避免同时保留多个高松灯 Mod 版本；已有更高版本 BaseLib 时可保留现有版本。v0.4.2 安装包包含 BaseLib v3.4.7。
 
 
 ## 3. 配置流程

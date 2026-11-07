@@ -1,0 +1,196 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Rooms;
+using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Runs.History;
+using MegaCrit.Sts2.Core.Saves;
+using STS2_Tomorin_Mod.Encounters;
+using STS2_Tomorin_Mod.Relics;
+using STS2_Tomorin_Mod.Stage;
+using Xunit;
+
+// ModelDb 和 SaveManager 是全局状态，各舞台用例不能并发重建模型库。
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+
+namespace STS2_Tomorin_Mod.Tests.Stage;
+
+/// <summary>保留真实遗物、运行状态与历史数据结构，仅将历史文件 I/O 替换为内存记录。</summary>
+public sealed class FateGuidanceEligibilityTests : IDisposable
+{
+    private readonly Harmony _harmony = new("Tomorin.Tests.FateGuidanceEligibility");
+    private static SaveManager _saves = null!;
+    private static readonly Dictionary<string, ReadSaveResult<RunHistory>> Histories = [];
+    private static int _historyReads;
+
+    public FateGuidanceEligibilityTests()
+    {
+        ModelDb.ResetForTest();
+        ModelDb.Init([
+            typeof(Acts.Stage), typeof(ShadowTomorinBoss), typeof(TrueShadowTomorinBoss),
+            typeof(AnonGuitar), typeof(RaanaGuitar), typeof(TakiDrum), typeof(SoyoBase), typeof(NormalPencil),
+        ]);
+        _saves = (SaveManager)RuntimeHelpers.GetUninitializedObject(typeof(SaveManager));
+        SetField(_saves, "_currentProfileId", 1);
+        Histories.Clear();
+        _historyReads = 0;
+        _harmony.Patch(AccessTools.PropertyGetter(typeof(SaveManager), nameof(SaveManager.Instance)),
+            prefix: new HarmonyMethod(typeof(FateGuidanceEligibilityTests), nameof(GetSaveManager)));
+        _harmony.Patch(AccessTools.Method(typeof(SaveManager), nameof(SaveManager.GetAllRunHistoryNames)),
+            prefix: new HarmonyMethod(typeof(FateGuidanceEligibilityTests), nameof(GetHistoryNames)));
+        _harmony.Patch(AccessTools.Method(typeof(SaveManager), nameof(SaveManager.LoadRunHistory)),
+            prefix: new HarmonyMethod(typeof(FateGuidanceEligibilityTests), nameof(LoadHistory)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FutureRouteRequiresAllThreeConditions(bool completedNormalEnding)
+    {
+        if (completedNormalEnding)
+            Histories["normal.run"] = new(CreateHistory());
+
+        // 穷举乐器组合；额外无关遗物和重复吉他都不能替代缺少的乐器。
+        for (int playerCount = 1; playerCount <= 4; playerCount++)
+        for (int mask = 0; mask < 16; mask++)
+        {
+            Player player = CreatePlayer(playerCount, mask);
+            int readsBefore = _historyReads;
+            Assert.Equal(playerCount == 1 && mask == 15 && completedNormalEnding,
+                StageFutureEndingEligibility.IsEligible(player));
+            if (playerCount > 1 || mask != 15)
+                Assert.Equal(readsBefore, _historyReads);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void LossesAndAbandonedRunsDoNotCount(bool win, bool abandoned) =>
+        Assert.False(StageFutureEndingEligibility.IsNormalStageVictory(CreateHistory(win, abandoned)));
+
+    [Fact]
+    public void EarlierSingleOrMultiplayerNormalVictoryCounts()
+    {
+        // 先前通关不要求单人；单人条件约束当前这局。
+        foreach (int players in new[] { 1, 4 })
+        {
+            RunHistory history = CreateHistory();
+            history.Players.AddRange(Enumerable.Range(0, players).Select(_ => new RunHistoryPlayer()));
+            Assert.True(StageFutureEndingEligibility.IsNormalStageVictory(history));
+        }
+    }
+
+    [Fact]
+    public void CandidateStageWithoutAnActualVisitDoesNotCount()
+    {
+        RunHistory history = CreateHistory();
+        history.MapPointHistory.RemoveAt(3);
+        Assert.False(StageFutureEndingEligibility.IsNormalStageVictory(history));
+    }
+
+    [Fact]
+    public void WinningBeforeTheStageBossDoesNotCount()
+    {
+        RunHistory history = CreateHistory();
+        history.MapPointHistory[3].Clear();
+        Assert.False(StageFutureEndingEligibility.IsNormalStageVictory(history));
+    }
+
+    [Fact]
+    public void ShadowBossOutsideTheStageDoesNotCount()
+    {
+        RunHistory history = CreateHistory();
+        history.Acts[3] = ModelId.none;
+        Assert.False(StageFutureEndingEligibility.IsNormalStageVictory(history));
+    }
+
+    [Fact]
+    public void TrueShadowVictoryDoesNotCountAsTheNormalEnding()
+    {
+        RunHistory history = CreateHistory();
+        history.MapPointHistory[3][0].Rooms.Add(new()
+        {
+            RoomType = RoomType.Boss,
+            ModelId = ModelDb.Encounter<TrueShadowTomorinBoss>().Id,
+        });
+        Assert.False(StageFutureEndingEligibility.IsNormalStageVictory(history));
+    }
+
+    [Fact]
+    public void NonBossRoomCannotPretendToBeTheNormalEnding()
+    {
+        RunHistory history = CreateHistory();
+        history.MapPointHistory[3][0].Rooms[0].RoomType = RoomType.Event;
+        Assert.False(StageFutureEndingEligibility.IsNormalStageVictory(history));
+    }
+
+    [Fact]
+    public void UnreadableHistoryDoesNotHideAnOlderValidVictory()
+    {
+        Histories["unreadable.run"] = new(ReadSaveStatus.JsonParseError);
+        Histories["empty.run"] = new(ReadSaveStatus.Success); // 无有效数据也不能解锁。
+        Histories["loss.run"] = new(CreateHistory(win: false));
+        Histories["normal.run"] = new(CreateHistory());
+        Assert.True(StageFutureEndingEligibility.HasCompletedNormalEnding());
+        Assert.Equal(4, _historyReads);
+    }
+
+    [Fact]
+    public void ProgressIsReReadForTheCurrentProfile()
+    {
+        Histories["normal.run"] = new(CreateHistory());
+        Assert.True(StageFutureEndingEligibility.HasCompletedNormalEnding());
+        SetField(_saves, "_currentProfileId", 2);
+        Histories.Clear();
+        Assert.False(StageFutureEndingEligibility.HasCompletedNormalEnding());
+        SetField(_saves, "_currentProfileId", null);
+        Assert.False(StageFutureEndingEligibility.HasCompletedNormalEnding());
+    }
+
+    private static RunHistory CreateHistory(bool win = true, bool abandoned = false) => new()
+    {
+        Win = win,
+        WasAbandoned = abandoned,
+        Acts = [ModelId.none, ModelId.none, ModelId.none, ModelDb.Act<Acts.Stage>().Id],
+        MapPointHistory = [[], [], [], [new MapPointHistoryEntry
+        {
+            Rooms = [new MapPointRoomHistoryEntry
+            {
+                RoomType = RoomType.Boss,
+                ModelId = ModelDb.Encounter<ShadowTomorinBoss>().Id,
+            }],
+        }]],
+    };
+
+    private static Player CreatePlayer(int playerCount, int relicMask)
+    {
+        RelicModel[] instruments = [ModelDb.Relic<AnonGuitar>(), ModelDb.Relic<RaanaGuitar>(),
+            ModelDb.Relic<TakiDrum>(), ModelDb.Relic<SoyoBase>()];
+        var relics = instruments.Where((_, index) => (relicMask & (1 << index)) != 0).ToList();
+        relics.Add(ModelDb.Relic<NormalPencil>());
+        if ((relicMask & 1) != 0) relics.Add(ModelDb.Relic<AnonGuitar>());
+        var player = (Player)RuntimeHelpers.GetUninitializedObject(typeof(Player));
+        var run = (RunState)RuntimeHelpers.GetUninitializedObject(typeof(RunState));
+        SetField(player, "_relics", relics);
+        SetField(player, "_runState", run);
+        SetField(run, "_players", Enumerable.Repeat(player, playerCount).ToList());
+        return player;
+    }
+
+    private static void SetField(object target, string name, object? value) =>
+        target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(target, value);
+
+    private static bool GetSaveManager(ref SaveManager __result) { __result = _saves; return false; }
+    private static bool GetHistoryNames(ref List<string> __result) { __result = Histories.Keys.ToList(); return false; }
+    private static bool LoadHistory(string __0, ref ReadSaveResult<RunHistory> __result)
+    {
+        _historyReads++;
+        __result = Histories[__0];
+        return false;
+    }
+
+    public void Dispose() => _harmony.UnpatchAll(_harmony.Id);
+}

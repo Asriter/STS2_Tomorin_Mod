@@ -1,0 +1,148 @@
+using System.Text.Json;
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Commands;
+using STS2_Tomorin_Mod.Commands;
+using STS2_Tomorin_Mod.Dialogue;
+using STS2_Tomorin_Mod.Powers.Dialogue;
+using Xunit;
+
+namespace DialogueHarness;
+
+public sealed class ShadowTomoriPowerTests
+{
+    // 独立依据翻译稿：按双方回合拆分，保留无台词的第六回合敌方边界。
+    private static readonly string[][] ExpectedVoices =
+    [
+        ["shadow/shadow-1.wav", "shadow/shadow-2.wav"],
+        ["tomori/t-2.wav"],
+        ["shadow/shadow-3.wav", "shadow/shadow-4.wav", "shadow/shadow-5.wav"],
+        ["shadow/shadow-6.wav", "shadow/shadow-7.wav", "tomori/t-3.wav"],
+        ["shadow/shadow-8.wav"],
+        ["tomori/t-4.wav", "shadow/shadow-9.wav", "tomori/t-5.wav"],
+        ["shadow/shadow-10.wav"],
+        ["tomori/t-6.wav", "tomori/t-7.wav", "tomori/t-8.wav", "tomori/t-9.wav",
+            "tomori/t-10.wav", "tomori/t-11.wav", "tomori/t-12.wav"],
+        ["shadow/shadow-11.wav"],
+        ["tomori/t-13.wav", "tomori/t-14.wav", "shadow/shadow-12.wav"],
+        [],
+        [], // 第七回合玩家边界只切换音乐；队友语音由召唤演出负责。
+        ["shadow/shadow-13.wav", "shadow/shadow-14.wav"]
+    ];
+
+    [Fact]
+    public void TranslatedTurnBoundariesPreserveVoicesSpeakersAndSilentEnemyTurn()
+    {
+        using var fixture = new PowerFixture([], CombatSide.Enemy);
+        var power = new ObservablePower(fixture.View) { Owner = fixture.Owner };
+        try
+        {
+            PowerCmd.Register(() => power);
+            for (int turn = 0; turn < ExpectedVoices.Length; turn++)
+            {
+                var side = turn % 2 == 0 ? CombatSide.Enemy : CombatSide.Player;
+                Task playing = turn == 0
+                    ? DialoguePowerCmd.ApplyOnce<ObservablePower>(fixture.Choice, fixture.Owner)
+                    : fixture.Boundary(side, power);
+                foreach (string voice in ExpectedVoices[turn])
+                {
+                    var shown = fixture.View.Next();
+                    Assert.Equal(voice, shown.Line.VoiceId);
+                    Assert.Equal(turn, shown.Context.TurnIndex);
+                    Assert.Equal(side, shown.Context.Side);
+                    Assert.Equal(voice.StartsWith("shadow/") ? DialogueSpeaker.Self : DialogueSpeaker.AllPlayers,
+                        shown.Line.Speaker);
+                    Assert.False(playing.IsCompleted);
+                    fixture.FinishLine();
+                }
+                fixture.Loop.Complete(playing);
+                fixture.View.AssertNoPresentation();
+                Assert.False(power.IsPlaying);
+                if (turn < ExpectedVoices.Length - 1)
+                {
+                    Assert.Contains(power, fixture.Owner.Powers);
+                    fixture.View.AssertClean(destroyed: false);
+                    // 重复同阵营边界不推进下一段。
+                    fixture.Loop.Complete(fixture.Boundary(side, power));
+                    fixture.View.AssertNoPresentation();
+                }
+            }
+            Assert.Equal(ExpectedVoices.SelectMany(voices => voices),
+                fixture.View.History.Select(item => item.Line.VoiceId));
+            var bgm = Assert.Single(fixture.View.BgmChanges);
+            Assert.Equal("詩超絆", bgm.BgmId);
+            Assert.Equal(11, bgm.Context.TurnIndex);
+            Assert.Equal(CombatSide.Player, bgm.Context.Side);
+            Assert.DoesNotContain(power, fixture.Owner.Powers);
+            Assert.Contains(power, PowerCmd.Removes);
+            fixture.View.AssertClean(destroyed: true);
+            fixture.AssertUnsubscribed();
+        }
+        finally
+        {
+            fixture.Loop.Complete(power.AfterRemoved(fixture.Owner));
+            fixture.Owner.Powers.Remove(power);
+        }
+    }
+
+    [Theory]
+    [InlineData("zhs")]
+    [InlineData("jpn")]
+    [InlineData("eng")]
+    public void AllTextAndVoiceResourcesExistAndWavDialogueDoesNotCutOffEarly(string language)
+    {
+        using var fixture = new PowerFixture([], CombatSide.Enemy);
+        var power = new ObservablePower(fixture.View);
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "STS2_Tomorin_Mod.csproj")))
+            root = root.Parent;
+        Assert.NotNull(root);
+        string resources = Path.Combine(root.FullName, "STS2_Tomorin_Mod");
+        var lines = power.Script.SelectMany(block => block.Lines).ToArray();
+        Assert.Equal(lines.Length, lines.Select(line => line.TextId).Distinct().Count());
+        foreach (var line in lines)
+        {
+            using var table = JsonDocument.Parse(File.ReadAllText(Path.Combine(resources, "localization",
+                language, line.TextId.Table + ".json")));
+            Assert.True(table.RootElement.TryGetProperty(line.TextId.Key, out var text), line.TextId.Key);
+            Assert.False(string.IsNullOrWhiteSpace(text.GetString()), line.TextId.Key);
+            Assert.DoesNotContain("读作", text.GetString()!);
+            Assert.NotNull(line.VoiceId);
+            string audio = Path.Combine(resources, "sound", "sfx", line.VoiceId);
+            Assert.True(File.Exists(audio), audio);
+            if (audio.EndsWith(".wav"))
+                Assert.True(line.PauseSeconds >= WavDuration(audio) + 0.7, line.VoiceId);
+        }
+    }
+
+    private static double WavDuration(string path)
+    {
+        using var reader = new BinaryReader(File.OpenRead(path));
+        Assert.Equal("RIFF", new string(reader.ReadChars(4)));
+        reader.ReadUInt32();
+        Assert.Equal("WAVE", new string(reader.ReadChars(4)));
+        uint byteRate = 0;
+        while (reader.BaseStream.Position + 8 <= reader.BaseStream.Length)
+        {
+            string id = new(reader.ReadChars(4));
+            uint size = reader.ReadUInt32();
+            long end = reader.BaseStream.Position + size + size % 2;
+            if (id == "fmt ")
+            {
+                reader.ReadUInt16();
+                reader.ReadUInt16();
+                reader.ReadUInt32();
+                byteRate = reader.ReadUInt32();
+            }
+            if (id == "data" && byteRate > 0)
+                return (double)size / byteRate;
+            reader.BaseStream.Position = end;
+        }
+        throw new InvalidDataException(path);
+    }
+
+    private sealed class ObservablePower(RecordingView view) : ShadowTomoriDialoguePower
+    {
+        public IReadOnlyList<DialogueTurnBlock> Script => DialogueScript;
+        protected override ITurnDialogueView CreateDialogueView() => view;
+    }
+}

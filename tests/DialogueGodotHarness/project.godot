@@ -1,0 +1,17 @@
+config_version=5
+
+[application]
+config/name="Turn Dialogue Godot Harness"
+run/main_scene="res://DialogueProbe.tscn"
+
+[display]
+window/size/viewport_width=960
+window/size/viewport_height=540
+window/size/always_on_top=false
+
+[dotnet]
+project/assembly_name="DialogueGodotHarness"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+textures/default_filters/use_nearest_mipmap_filter=false

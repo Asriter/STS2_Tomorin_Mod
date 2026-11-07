@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $PSScriptRoot
 
@@ -122,3 +122,6 @@ foreach ($path in $eventLocalizationPaths) {
 }
 
 Write-Host "GiraffeAncient 静态结构与本地化检查通过。"
+
+# 提供不受终端编码影响的完成标记，仅在全部现有断言成功后输出。
+Write-Host 'GIRAFFE_ANCIENT_TESTS_PASS'

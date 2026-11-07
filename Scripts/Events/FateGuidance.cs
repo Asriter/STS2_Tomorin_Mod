@@ -4,11 +4,12 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Runs;
 using STS2_Tomorin_Mod.Encounters;
 using STS2_Tomorin_Mod.Services;
+using STS2_Tomorin_Mod.Stage;
 
 namespace STS2_Tomorin_Mod.Events;
 
 /// <summary>
-/// 表示 Stage 固定路线中的共享命运选择事件；当前版本仅开放 Crychic 选项。
+/// 表示 Stage 固定路线中的共享命运选择事件；开放普通路线与直面未来分支。
 /// </summary>
 public sealed class FateGuidance : CustomEventModel
 {
@@ -32,13 +33,15 @@ public sealed class FateGuidance : CustomEventModel
     public override bool IsAllowed(IRunState runState) => runState.Act is STS2_Tomorin_Mod.Acts.Stage;
 
     /// <summary>
-    /// 按稳定业务顺序创建一个可选项和两个游戏原生锁定选项。
+    /// 按稳定业务顺序创建普通路线、满足资格才开放的直面未来和仍锁定的 Taki 选项。
     /// </summary>
     /// <returns>Crychic、Oblivionis、Taki 的有序事件选项。</returns>
     protected override IReadOnlyList<EventOption> GenerateInitialOptions() =>
     [
         CreateOption(ChooseCrychic, InitialPage, nameof(ChooseCrychic)),
-        LockedOption(nameof(ChooseOblivionis), InitialPage),
+        StageFutureEndingEligibility.IsEligible(Owner!)
+            ? CreateOption(ChooseOblivionis, InitialPage, nameof(ChooseOblivionis))
+            : LockedOption("ChooseOblivionisLocked", InitialPage),
         LockedOption(nameof(ChooseTaki), InitialPage),
     ];
 
@@ -68,14 +71,17 @@ public sealed class FateGuidance : CustomEventModel
     }
 
     /// <summary>
-    /// 将 Oblivionis 设为第一 Boss，并进入 Oblivionis 独立结算页；当前版本选项保持锁定。
+    /// 将完整真影灯遭遇设为第一 Boss；保留 ChooseOblivionis 本地化键与既有结算页。
     /// </summary>
     /// <returns>同步状态写入已经完成的任务。</returns>
     private Task ChooseOblivionis()
     {
+        if (!StageFutureEndingEligibility.IsEligible(Owner!))
+            return Task.CompletedTask;
+
         BossMapRouteService.ChangePrimaryBoss(
             RequireOwnerRunState(),
-            ModelDb.Encounter<OblivionisBoss>());
+            ModelDb.Encounter<TrueShadowTomorinBoss>());
         SetEventFinished(PageDescription(OblivionisPage));
         return Task.CompletedTask;
     }

@@ -1,0 +1,68 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using MegaCrit.Sts2.Core.Map;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Rooms;
+using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Runs.History;
+using MegaCrit.Sts2.Core.Saves.Runs;
+using STS2_Tomorin_Mod.Encounters;
+using STS2_Tomorin_Mod.Enemy;
+using STS2_Tomorin_Mod.Stage;
+using Xunit;
+
+namespace TrueShadowStoryHarness;
+
+/// <summary>运行真实主 Boss 路由、SavedActMap 恢复和遭遇生成器。</summary>
+public sealed class FutureRouteTests
+{
+    /// <summary>选择未来分支后仅主 Boss 改变，活地图与存档地图均恢复完整前置遭遇。</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void FutureRoutePersistsThroughRoomRecovery(bool savedMap, bool canonicalBoss)
+    {
+        ActMap map = savedMap ? new SavedActMap(SerializableActMap.FromActMap(new StageActMap())) : new StageActMap();
+        var act = ModelDb.Act<STS2_Tomorin_Mod.Acts.Stage>().ToMutable();
+        act.SetBossEncounter(ModelDb.Encounter<ShadowTomorinBoss>().ToMutable());
+        var secondary = ModelDb.Encounter<TakiBoss>().ToMutable();
+        act.SetSecondBossEncounter(secondary);
+        var run = (RunState)RuntimeHelpers.GetUninitializedObject(typeof(RunState));
+        Set(run, "<Acts>k__BackingField", new ActModel[] { act });
+        Set(run, "_currentActIndex", 0);
+        Set(run, "<Map>k__BackingField", map);
+        var bossNode = StageRouteDefinition.Nodes.Single(n => n.Kind == StageRouteNodeKind.Boss);
+        int row = StageRouteDefinition.Nodes.ToList().IndexOf(bossNode);
+        Set(run, "_visitedMapCoords", new List<MapCoord> { new(3, row) });
+        Set(run, "_mapPointHistory", new List<List<MapPointHistoryEntry>> { new() });
+        Type service = typeof(TrueShadowTomorin).Assembly.GetType("STS2_Tomorin_Mod.Services.BossMapRouteService", true)!;
+        MethodInfo select = service.GetMethod("ChangePrimaryBoss", BindingFlags.Static | BindingFlags.NonPublic)!;
+        select.Invoke(null, [run, ModelDb.Encounter<TrueShadowTomorinBoss>()]);
+        Assert.IsType<TrueShadowTomorinBoss>(act.BossEncounter);
+        Assert.Same(secondary, act.SecondBossEncounter);
+        EncounterModel selected = act.BossEncounter;
+        select.Invoke(null, [run, ModelDb.Encounter<TrueShadowTomorinBoss>()]);
+        Assert.Same(selected, act.BossEncounter);
+        if (canonicalBoss) act.SetBossEncounter(ModelDb.Encounter<TrueShadowTomorinBoss>());
+        Assert.True(StageRoomResolver.TryResolveCurrentRoom(run, MapPointType.Boss, out var roomType, out var model));
+        Assert.Equal(RoomType.Boss, roomType);
+        var recovered = Assert.IsType<TrueShadowTomorinBoss>(model);
+        Assert.False(recovered.IsCanonical);
+        _ = new CombatRoom(recovered, run);
+        var generate = typeof(TrueShadowTomorinBoss).GetMethod("GenerateMonsters", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var monsters = (IReadOnlyList<(MonsterModel, string?)>)generate.Invoke(recovered, null)!;
+        var front = Assert.IsType<ShadowTomorin>(Assert.Single(monsters).Item1);
+        Assert.True(front.IsFutureEndingTransitionEnabled);
+        Assert.Null(front.MoveStateMachine);
+        Assert.Contains(recovered.AllPossibleMonsters, m => m is ShadowTomorin);
+        Assert.Contains(recovered.AllPossibleMonsters, m => m is TrueShadowTomorin);
+        Assert.Contains(act.GenerateAllEncounters(), encounter => encounter is TrueShadowTomorinBoss);
+        Assert.IsType<ShadowTomorinBoss>(Assert.Single(act.BossDiscoveryOrder));
+    }
+
+    /// <summary>只初始化原生 RunState 的持久化字段，不复制路由算法。</summary>
+    private static void Set(object owner, string name, object value) => typeof(RunState)
+        .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(owner, value);
+}

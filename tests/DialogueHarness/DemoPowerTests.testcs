@@ -1,0 +1,141 @@
+using System.Text.Json;
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Commands;
+using STS2_Tomorin_Mod.Commands;
+using STS2_Tomorin_Mod.Dialogue;
+using STS2_Tomorin_Mod.Powers.Dialogue;
+using Xunit;
+
+namespace DialogueHarness;
+
+/// <summary>验证 Demo 对话的初始交流、阵营交换边界与本地化引用。</summary>
+public sealed class DemoPowerTests
+{
+    private const string Prefix = "STS2_TOMORIN_MOD-DEMO_TURN_DIALOGUE_POWER.";
+
+    /// <summary>验证逐句快进、等待期间释放输入，以及首次真实交换后播放并自动移除。</summary>
+    [Theory]
+    [InlineData(CombatSide.Player)]
+    [InlineData(CombatSide.Enemy)]
+    public void InitialBlockPlaysLineByLineThenWaitsWithoutLockingInput(CombatSide start)
+    {
+        using var fixture = new PowerFixture([], start);
+        var demo = new ObservableDemoPower(fixture.View) { Owner = fixture.Owner };
+        try
+        {
+            var script = demo.Script;
+            Assert.All(script, block => Assert.Null(block.Side));
+            var initial = Assert.Single(script, block => block.TurnIndex == script.Min(item => item.TurnIndex));
+            var future = Assert.Single(script, block => block.TurnIndex == initial.TurnIndex + 1);
+            var firstTurn = initial.Lines.ToArray();
+            var playerOpening = Assert.Single(firstTurn, line => line.TextId.Key == Prefix + "line1");
+            var playerReply = Assert.Single(firstTurn, line => line.TextId.Key == Prefix + "line2");
+            var enemyOpening = Assert.Single(firstTurn, line => line.TextId.Key == Prefix + "enemy_line1");
+            Assert.Equal(DialogueSpeaker.AllPlayers, playerOpening.Speaker);
+            Assert.Equal(DialogueSpeaker.AllPlayers, playerReply.Speaker);
+            Assert.Equal(DialogueSpeaker.Self, enemyOpening.Speaker);
+            Assert.True(Array.IndexOf(firstTurn, playerOpening) < Array.IndexOf(firstTurn, playerReply));
+            Assert.True(Array.IndexOf(firstTurn, playerReply) < Array.IndexOf(firstTurn, enemyOpening));
+            Assert.Equal(DialogueSpeaker.Self,
+                Assert.Single(future.Lines, line => line.TextId.Key == Prefix + "enemy_line2").Speaker);
+
+            PowerCmd.Register(() => demo);
+            var applying = DialoguePowerCmd.ApplyOnce<ObservableDemoPower>(fixture.Choice, fixture.Owner);
+            foreach (var expected in firstTurn)
+            {
+                var shown = fixture.View.Next();
+                Assert.Same(expected, shown.Line);
+                Assert.Equal(initial.TurnIndex, shown.Context.TurnIndex);
+                Assert.Equal(start, shown.Context.Side);
+                Assert.False(applying.IsCompleted);
+                Assert.True(demo.IsPlaying);
+                fixture.View.AssertNoPresentation();
+                fixture.FinishLine();
+            }
+
+            Assert.Same(demo, fixture.Loop.Complete(applying));
+            Assert.Contains(demo, fixture.Owner.Powers);
+            Assert.False(demo.IsPlaying);
+            Assert.Empty(PowerCmd.Removes);
+            fixture.View.AssertNoPresentation();
+            fixture.View.AssertClean(destroyed: false);
+
+            fixture.Loop.Complete(fixture.Boundary(start, demo));
+            fixture.Loop.Complete(fixture.Boundary(start, demo));
+            fixture.View.AssertNoPresentation();
+            Assert.Contains(demo, fixture.Owner.Powers);
+            Assert.False(demo.IsPlaying);
+            fixture.View.AssertClean(destroyed: false);
+
+            var nextSide = Opposite(start);
+            var boundary = fixture.Boundary(nextSide, demo);
+            foreach (var expected in future.Lines)
+            {
+                var shown = fixture.View.Next();
+                Assert.Same(expected, shown.Line);
+                Assert.Equal(initial.TurnIndex + 1, shown.Context.TurnIndex);
+                Assert.Equal(nextSide, shown.Context.Side);
+                Assert.False(boundary.IsCompleted);
+                Assert.True(demo.IsPlaying);
+                fixture.Loop.Complete(fixture.Boundary(nextSide, demo));
+                fixture.View.AssertNoPresentation();
+                fixture.FinishLine();
+            }
+            fixture.Loop.Complete(boundary);
+
+            Assert.Equal(script.SelectMany(block => block.Lines), fixture.View.History.Select(item => item.Line));
+            Assert.DoesNotContain(demo, fixture.Owner.Powers);
+            Assert.False(demo.IsPlaying);
+            Assert.Contains(demo, PowerCmd.Removes);
+            fixture.View.AssertClean(destroyed: true);
+            fixture.AssertUnsubscribed();
+        }
+        finally
+        {
+            fixture.Loop.Complete(demo.AfterRemoved(fixture.Owner));
+            fixture.Owner.Powers.Remove(demo);
+        }
+    }
+
+    /// <summary>验证脚本中的每个文本键在两种受支持语言中都存在且有内容。</summary>
+    [Theory]
+    [InlineData("eng")]
+    [InlineData("zhs")]
+    public void EveryScriptTextReferenceExistsInEachLanguage(string language)
+    {
+        using var fixture = new PowerFixture([]);
+        var demo = new ObservableDemoPower(fixture.View) { Owner = fixture.Owner };
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "STS2_Tomorin_Mod.csproj")))
+            root = root.Parent;
+        Assert.NotNull(root);
+
+        foreach (var textId in demo.Script.SelectMany(block => block.Lines).Select(line => line.TextId).Distinct())
+        {
+            var path = Path.Combine(root.FullName, "STS2_Tomorin_Mod", "localization", language,
+                textId.Table + ".json");
+            using var table = JsonDocument.Parse(File.ReadAllText(path));
+            Assert.True(table.RootElement.TryGetProperty(textId.Key, out var text), textId.Key);
+            Assert.False(string.IsNullOrWhiteSpace(text.GetString()), textId.Key);
+        }
+    }
+
+    /// <summary>根据初始阵营推导脚本下一段应匹配的对侧阵营。</summary>
+    private static CombatSide Opposite(CombatSide side) =>
+        side == CombatSide.Player ? CombatSide.Enemy : CombatSide.Player;
+
+    /// <summary>注入可观测视图，同时保留生产脚本和播放调度实现。</summary>
+    private sealed class ObservableDemoPower(RecordingView view) : DemoTurnDialoguePower
+    {
+        private IReadOnlyList<DialogueTurnBlock>? _script;
+
+        /// <summary>读取生产能力声明的脚本，供断言逐块边界与文本引用。</summary>
+        public IReadOnlyList<DialogueTurnBlock> Script => DialogueScript;
+
+        /// <summary>缓存基类脚本，保证预期与实际播放引用同一份定义。</summary>
+        protected override IReadOnlyList<DialogueTurnBlock> DialogueScript => _script ??= base.DialogueScript;
+
+        /// <summary>以记录视图替代 Godot 演出层，直接观察生产播放核心。</summary>
+        protected override ITurnDialogueView CreateDialogueView() => view;
+    }
+}

@@ -1,0 +1,83 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using Godot;
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.MonsterMoves.Intents;
+using MegaCrit.Sts2.Core.Nodes.Combat;
+using STS2_Tomorin_Mod.Enemy.CardIntents.Intents;
+using STS2_Tomorin_Mod.Enemy.CardIntents.View;
+public partial class IntentUiProbe : Node
+{
+    private readonly Harmony _stubs = new("Tomorin.Tests.IntentUI.RenderingStubs");
+    private readonly Harmony _tomorin = new("STS2_Tomorin_Mod");
+    private readonly Harmony _temari = new("STS2_Temari_Mod");
+    private int _checks;
+    public override void _Ready()
+    {
+        try
+        {
+            var foreign = System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(typeof(NCardListIntentView).Assembly)!.LoadFromAssemblyPath(OS.GetCmdlineUserArgs().Single());
+            Type localPatch = typeof(NCardListIntentView).Assembly.GetType("STS2_Tomorin_Mod.Patch.NIntentCardListPatch", true)!;
+            Type foreignPatch = foreign.GetType("STS2_Temari_Mod.Patch.NIntentCardListPatch", true)!;
+            Type foreignView = foreign.GetType("STS2_Temari_Mod.Enemy.CardIntents.View.NCardListIntentView", true)!;
+            Type foreignIntent = foreign.GetType("STS2_Temari_Mod.Enemy.CardIntents.Intents.CardListIntent", true)!;
+            // Keep real NIntent dispatch, both production patches and native Control nodes.
+            // Only card rendering/projection is isolated from room assets and ModelDb.
+            Stub(AccessTools.Method(typeof(NIntent), "UpdateVisuals"), nameof(Skip));
+            foreach (Type view in new[] { typeof(NCardListIntentView), foreignView })
+            {
+                Stub(AccessTools.Method(view, "Bind"), nameof(Skip));
+                Stub(AccessTools.PropertyGetter(view, "HasDisplayableCards"), nameof(ReturnTrue));
+            }
+            foreach (Type intent in new[] { typeof(CardListIntent), foreignIntent })
+                Stub(AccessTools.PropertyGetter(intent, "IsFaulted"), nameof(ReturnFalse));
+            var local = (AbstractIntent)RuntimeHelpers.GetUninitializedObject(typeof(CardListIntent));
+            var other = (AbstractIntent)RuntimeHelpers.GetUninitializedObject(foreignIntent);
+
+            // Reproduce the original order conflict with the real Temari postfix.
+            MethodInfo postfix = AccessTools.Method(localPatch, "Postfix");
+            _tomorin.Patch(AccessTools.Method(typeof(NIntent), "UpdateIntent"), postfix: new HarmonyMethod(postfix) { after = [] });
+            _temari.CreateClassProcessor(foreignPatch).Patch();
+            var (root, holder) = NewRoot();
+            Update(root, local);
+            Check(holder.Visible, "baseline: Temari restores the hidden Tomorin carrier");
+            root.Free();
+            _tomorin.UnpatchAll(_tomorin.Id); _temari.UnpatchAll(_temari.Id);
+
+            foreach (bool tomorinFirst in new[] { true, false })
+            {
+                if (tomorinFirst) { _tomorin.CreateClassProcessor(localPatch).Patch(); _temari.CreateClassProcessor(foreignPatch).Patch(); }
+                else { _temari.CreateClassProcessor(foreignPatch).Patch(); _tomorin.CreateClassProcessor(localPatch).Patch(); }
+                (root, holder) = NewRoot();
+                foreach (AbstractIntent intent in new[] { local, other, local, new UnknownIntent(), other, new UnknownIntent() })
+                {
+                    Update(root, intent);
+                    bool vanilla = intent.GetType() == typeof(UnknownIntent);
+                    Check(holder.Visible == vanilla, $"registration={tomorinFirst}; holder={intent.GetType().FullName}");
+                    var views = root.GetChildren().OfType<Control>().Where(node => node.GetType() == typeof(NCardListIntentView) || node.GetType() == foreignView).ToArray();
+                    Check(views.Count(node => node.Visible) == (vanilla ? 0 : 1), "only the active mod's card view remains visible");
+                }
+                root.Free();
+                _tomorin.UnpatchAll(_tomorin.Id); _temari.UnpatchAll(_temari.Id);
+            }
+            GD.Print($"CARD_INTENT_UI_PASS checks={_checks}; real Temari DLL; original bug reproduced; both registration orders and pooled transitions verified");
+            GetTree().Quit(0);
+        }
+        catch (Exception ex) { GD.PushError(ex.ToString()); GetTree().Quit(1); }
+        finally { _tomorin.UnpatchAll(_tomorin.Id); _temari.UnpatchAll(_temari.Id); _stubs.UnpatchAll(_stubs.Id); }
+    }
+    private static (NIntent, Control) NewRoot()
+    {
+        var root = new NIntent(); var holder = new Control(); root.AddChild(holder);
+        AccessTools.Field(typeof(NIntent), "_intentHolder").SetValue(root, holder);
+        return (root, holder);
+    }
+    private static void Update(NIntent root, AbstractIntent intent) => AccessTools.Method(typeof(NIntent), "UpdateIntent").Invoke(root, new object?[] { intent, Array.Empty<Creature>(), null });
+    private void Stub(MethodInfo method, string name) => _stubs.Patch(method, prefix: new HarmonyMethod(typeof(IntentUiProbe), name));
+    private static bool Skip() => false;
+    private static bool ReturnTrue(ref bool __result) { __result = true; return false; }
+    private static bool ReturnFalse(ref bool __result) { __result = false; return false; }
+    private void Check(bool condition, string message) { if (!condition) throw new Exception(message); _checks++; }
+}
+

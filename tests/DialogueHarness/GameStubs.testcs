@@ -1,0 +1,215 @@
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Entities.Powers;
+using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Rooms;
+
+namespace MegaCrit.Sts2.Core.Entities.Powers
+{
+    /// <summary>仅保留核心声明所需的能力类别。</summary>
+    public enum PowerType { Buff }
+
+    /// <summary>仅保留核心声明所需的叠加类别。</summary>
+    public enum PowerStackType { Single }
+}
+
+namespace MegaCrit.Sts2.Core.Models
+{
+    /// <summary>代替施加来源卡牌，不包含游戏初始化行为。</summary>
+    public sealed class CardModel { }
+
+    /// <summary>提供生产能力继承所需的最小原生钩子。</summary>
+    public abstract class PowerModel
+    {
+        public Creature Owner { get; internal set; } = null!;
+        public abstract PowerType Type { get; }
+        public abstract PowerStackType StackType { get; }
+        protected virtual bool IsVisibleInternal => true;
+        public virtual bool ShouldPlayVfx => true;
+        public bool IsVisible => IsVisibleInternal;
+
+        /// <summary>模拟原生施加完成钩子。</summary>
+        public virtual Task AfterApplied(Creature? applier, CardModel? cardSource) => Task.CompletedTask;
+
+        /// <summary>模拟原生分离完成钩子。</summary>
+        public virtual Task AfterRemoved(Creature oldOwner) => Task.CompletedTask;
+
+        /// <summary>模拟原生阵营回合开始钩子。</summary>
+        public virtual Task BeforeSideTurnStart(PlayerChoiceContext choiceContext, CombatSide side,
+            IReadOnlyList<Creature> participants, ICombatState combatState) => Task.CompletedTask;
+
+        /// <summary>模拟原生战斗结束钩子。</summary>
+        public virtual Task AfterCombatEnd(CombatRoom room) => Task.CompletedTask;
+    }
+}
+
+namespace STS2_Tomorin_Mod.Powers
+{
+    /// <summary>隔离 BaseLib 资源注册，保留真实对话基类的父类接口。</summary>
+    public abstract class BasePowerModel : PowerModel { }
+}
+
+namespace MegaCrit.Sts2.Core.GameActions.Multiplayer
+{
+    /// <summary>不创建交互 UI 的原生选择上下文标记。</summary>
+    public sealed class PlayerChoiceContext { }
+}
+
+namespace MegaCrit.Sts2.Core.Rooms
+{
+    /// <summary>战斗结束事件所需的原生房间标记。</summary>
+    public sealed class CombatRoom { }
+}
+
+namespace MegaCrit.Sts2.Core.Entities.Creatures
+{
+    /// <summary>保存能力所属关系及死亡事件，不创建 Godot 对象。</summary>
+    public sealed class Creature
+    {
+        public ICombatState? CombatState { get; set; }
+        public List<PowerModel> Powers { get; } = [];
+        public bool IsDead { get; private set; }
+        public bool IsAlive => !IsDead;
+        public event Action<Creature>? Died;
+        public Delegate[] DeathSubscriptions => Died?.GetInvocationList() ?? [];
+
+        /// <summary>按实际挂载列表查询能力。</summary>
+        public T? GetPower<T>() where T : PowerModel => Powers.OfType<T>().SingleOrDefault();
+
+        /// <summary>先更新死亡状态，再发送原生死亡通知。</summary>
+        public void Die()
+        {
+            IsDead = true;
+            Died?.Invoke(this);
+        }
+    }
+}
+
+namespace MegaCrit.Sts2.Core.Combat
+{
+    /// <summary>提供调度器所需的双方阵营。</summary>
+    public enum CombatSide { Player, Enemy }
+
+    /// <summary>保留核心读取的战斗状态及离场通知接口。</summary>
+    public interface ICombatState
+    {
+        IReadOnlyList<object> Players { get; }
+        CombatSide CurrentSide { get; }
+        IReadOnlyList<Creature> Creatures { get; }
+        event Action<ICombatState>? CreaturesChanged;
+    }
+
+    /// <summary>可配置战斗数据，轮次字段仅供证明生产调度不依赖全局轮次。</summary>
+    public sealed class FakeCombatState : ICombatState
+    {
+        public List<object> PlayerList { get; } = [new object()];
+        public List<Creature> CreatureList { get; } = [];
+        public IReadOnlyList<object> Players => PlayerList;
+        public IReadOnlyList<Creature> Creatures => CreatureList;
+        public CombatSide CurrentSide { get; set; } = CombatSide.Player;
+        public int RoundNumber { get; set; } = 37;
+        public event Action<ICombatState>? CreaturesChanged;
+        public Delegate[] ChangeSubscriptions => CreaturesChanged?.GetInvocationList() ?? [];
+
+        /// <summary>先解除战斗所属关系，再发送成员变化通知。</summary>
+        public void Leave(Creature creature)
+        {
+            CreatureList.Remove(creature);
+            creature.CombatState = null;
+            CreaturesChanged?.Invoke(this);
+        }
+    }
+
+    /// <summary>只承载原生战斗结束事件，允许验证订阅释放。</summary>
+    public sealed class CombatManager
+    {
+        public static CombatManager Instance { get; } = new();
+        public event Action<CombatRoom>? CombatEnded;
+        public Delegate[] EndSubscriptions => CombatEnded?.GetInvocationList() ?? [];
+
+        /// <summary>通知战斗已经结束。</summary>
+        public void EndCombat() => CombatEnded?.Invoke(new CombatRoom());
+    }
+}
+
+namespace MegaCrit.Sts2.Core.Runs
+{
+    /// <summary>暴露可配置单人模式门禁，不模拟其他运行管理行为。</summary>
+    public sealed class RunManager
+    {
+        public static RunManager Instance { get; } = new();
+        public bool IsSingleplayerOrFakeMultiplayer { get; set; } = true;
+    }
+}
+
+namespace MegaCrit.Sts2.Core.Helpers
+{
+    /// <summary>暴露可配置非交互门禁。</summary>
+    public static class NonInteractiveMode
+    {
+        public static bool IsActive { get; set; }
+    }
+}
+
+namespace MegaCrit.Sts2.Core.Commands
+{
+    /// <summary>仅记录传入原生命令的参数，不复制对话调度。</summary>
+    public sealed record ApplyCall(PlayerChoiceContext Context, Creature Owner, decimal Amount,
+        Creature? Applier, CardModel? CardSource, bool Silent);
+
+    /// <summary>模拟原生命令的先挂载后等待、先分离后清理的生命周期。</summary>
+    public static class PowerCmd
+    {
+        private static readonly Dictionary<Type, Func<PowerModel>> Factories = [];
+        public static List<ApplyCall> Applies { get; } = [];
+        public static List<PowerModel> Removes { get; } = [];
+        public static Action<PowerModel>? BeforeRemove { get; set; }
+
+        /// <summary>登记测试模型工厂，避免对生产施加接口增加构造约束。</summary>
+        public static void Register<T>(Func<T> factory) where T : PowerModel =>
+            Factories[typeof(T)] = () => factory();
+
+        /// <summary>挂载能力后等待其真实 AfterApplied，不启动后台播放任务。</summary>
+        public static async Task<T> Apply<T>(PlayerChoiceContext context, Creature owner, decimal amount,
+            Creature? applier, CardModel? cardSource, bool silent) where T : PowerModel
+        {
+            var power = (T)Factories[typeof(T)]();
+            Applies.Add(new ApplyCall(context, owner, amount, applier, cardSource, silent));
+            power.Owner = owner;
+            owner.Powers.Add(power);
+            await power.AfterApplied(applier, cardSource);
+            return power;
+        }
+
+        /// <summary>先分离再等待清理钩子，绝不等待正在播放的施加或回合任务。</summary>
+        public static async Task Remove(PowerModel power)
+        {
+            BeforeRemove?.Invoke(power);
+            Removes.Add(power);
+            Creature oldOwner = power.Owner;
+            oldOwner.Powers.Remove(power);
+            await power.AfterRemoved(oldOwner);
+        }
+
+        /// <summary>清空命令记录和工厂；不掩盖战斗或视图订阅泄漏。</summary>
+        public static void Reset()
+        {
+            Factories.Clear();
+            Applies.Clear();
+            Removes.Clear();
+            BeforeRemove = null;
+        }
+    }
+}
+
+namespace STS2_Tomorin_Mod.Dialogue
+{
+    /// <summary>阻止测试意外创建生产覆盖层；所有测试必须显式提供无 Godot 视图。</summary>
+    public static class TurnDialogueOverlay
+    {
+        /// <summary>若测试未覆盖视图工厂则立即失败，不伪造成功播放。</summary>
+        public static ITurnDialogueView Create(Creature owner) =>
+            throw new InvalidOperationException("行为 Harness 禁止创建真实 Godot 视图。");
+    }
+}

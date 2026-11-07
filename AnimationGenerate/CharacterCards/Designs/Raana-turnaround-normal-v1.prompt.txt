@@ -1,0 +1,36 @@
+Generation mode: built-in image_gen
+Style master: AnimationGenerate/CharacterCards/Designs/Tomori-turnaround-normal-v1.png
+Costume references: STS2_Tomorin_Mod/spine/enemies/Raana/rana-1.png
+Output: Raana-turnaround-normal-v1.png
+Note: Unseen rear garment construction is inferred from the project outfit reference.
+
+Use case: stylized-concept
+Asset type: one character's anime game character-setting three-view turnaround, belonging to the SAME SERIES as reference image 1.
+Primary request: 保持参考图1高松灯三视图完全一致的画风、正常人体比例、线条、上色、背景和版式，为指定角色绘制同样的正面、严格侧面、背面三视图。
+REFERENCE PRIORITY:
+Image 1 is the APPROVED STYLE / PROPORTIONS / LAYOUT MASTER. Match its delicate anime linework, restrained soft cel shading, natural roughly 6.5–7-head-tall proportions, realistic hand/foot scale, off-white background, spacing, typography and full-body presentation. Do NOT copy Tomori's hair, face or costume.
+Image 2 is the PRIMARY CHARACTER IDENTITY AND COSTUME reference, an atlas showing repeated CHIBI animation frames of ONE character. Extract only that character's face traits, hair, accessories, exact outfit structure and color design. Do not reproduce the atlas, instruments, action poses or chibi proportions.
+Any further image is supplemental only, according to the character-specific instructions.
+COMPOSITION: one 1536 x 1024 landscape sheet, same as image 1. Exactly THREE full-length views in one row: left front-facing orthographic view; center strict 90-degree right-side profile facing the LEFT edge; right straight back view. Natural neutral standing with relaxed hands held a little away from body and evenly planted feet. Same person, outfit, proportions and scale across all 3. Heads and soles aligned; subtle pale horizontal guides at anatomical landmarks. All hair, fingers and shoes fully in frame, roomy margins. Simple consistent diffuse light. Same refined thin serif title at upper left and labels below.
+Normal slender, age-appropriate anime proportions, not chibi or adult glamour exaggeration. Only three characters on the sheet, no inset portraits or extra drawings.
+WARDROBE CONSISTENCY: Preserve anatomical left/right asymmetry when turning, do not mirror the outfit incorrectly. Fill unseen rear garment construction conservatively from visible panels and seams; no invented large emblems or new equipment. Keep garments readable, render tiny buckles and folds carefully. Empty hands and no instruments, cables or other large props, so the costume is visible as in the approved Tomori sheet.
+Text beneath views, verbatim: "正面 / FRONT", "侧面 / SIDE", "背面 / BACK".
+Avoid: action pose, perspective or 3/4 side view, oversized head or eyes, extreme long legs, inconsistent garments, merging characters, extra limbs, pinup styling, dramatic lighting, busy backgrounds, captions besides the specified title and view labels, watermarks.
+
+CHARACTER-SPECIFIC REQUIREMENTS:
+Character: 要乐奈 / Kaname Raana. Short tousled ivory/silver-white bob with pale warm lavender shadows, short uneven bangs, playful quiet catlike small smile. Heterochromia invariant: anatomical RIGHT eye is golden yellow (front image left); anatomical LEFT eye is clear blue (front image right). The right-side profile shows the GOLDEN eye. Two little dark blue horizontal hair clips near her anatomical right temple. White slouched beret with navy blue band and a tiny silver star pin at the front-side; small turquoise drop earrings; black choker.
+Use exactly image 2's white/navy/turquoise stage outfit: off-shoulder white oversized short jacket/loose detached-looking sleeves with navy stripe bands, navy cuffs, dark shoulder straps and turquoise rectangular fittings. Layered white short pleated skirt/dress with a subtle pale gray-blue plaid/grid pattern, navy trim, dark waist belt and small silver buckles. Small rectangular white/navy pouch-like flap details and turquoise hanging webbing tabs at hip. A dark/navy inner bib/top below the straps. Preserve the white layered stage silhouette, not a plain T-shirt or denim vest outfit. Anatomical RIGHT thigh (front image left) has the black double-band strap/garter with silver buckle, and bare leg below. Anatomical LEFT leg (front image right) has a black fishnet stocking, with a dark band at top. Black chunky lace-up ankle combat boots. All asymmetries map correctly to profile and back.
+Keep a petite natural body build, normal human proportions comparable in style to image 1, not chibi. Remove the dark cherry-red electric guitar and guitar strap completely.
+Title at top left, verbatim: "要乐奈 / KANAME RAANA".
+
+
+Final inspection: The delivered profile depicts her anatomical LEFT side (blue eye and fishnet leg). Front and back preserve the correct eye/stocking/garter assignments. A second image_gen pass corrected only the back-view hip pouch and turquoise strap placements.
+
+Revision prompt:
+Use case: precise-object-edit.
+Edit this existing Kaname Raana three-view character sheet with ONE narrowly targeted consistency fix. Preserve the entire sheet, resolution, composition, title, labels, drawing style, face, heterochromia, hair, beret, garments, limbs, hands, boots, and body proportions. Leave the FRONT figure and SIDE figure completely unchanged.
+ONLY EDIT THE WAIST/HIP ACCESSORIES ON THE RIGHTMOST BACK-VIEW FIGURE:
+The large rectangular white flap hip pouch with navy edging and its attached LONG turquoise hanging strap is attached to her anatomical LEFT hip. In the front view it is correctly on the viewer's RIGHT. Therefore, in the BACK view it must be on the viewer's LEFT (the same side as the fishnet-covered leg).
+Move that entire pouch-and-long-turquoise-strap assembly from the viewer's right hip of the BACK figure to the viewer's LEFT hip of the BACK figure, maintaining its design, scale, hardware and credible attachment to the belt. The smaller turquoise loop/tab that currently hangs on the viewer's left of the BACK view belongs on the viewer's RIGHT of that back view, on the side of the bare leg with double thigh straps.
+Thus swap/mirror ONLY the back view's two waist/hip accessory placements horizontally. Do not flip the whole figure and do not swap legs: in back view the fishnet leg MUST remain on the viewer's LEFT and the bare leg with double thigh straps MUST remain on the viewer's RIGHT. Reconstruct the small area of white grid-pattern skirt under the removed pouch naturally. Preserve everything else exactly.
+

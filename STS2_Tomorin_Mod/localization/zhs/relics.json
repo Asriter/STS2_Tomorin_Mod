@@ -56,5 +56,17 @@
   "STS2_TOMORIN_MOD-INTERLUDE_STAGE_DEVICE.flavor": "即使无法触及理想的自己，但已比昨日拉近了更多距离。",
   "STS2_TOMORIN_MOD-STAR_PICKING_STAGE_DEVICE.title": "摘星的舞台装置",
   "STS2_TOMORIN_MOD-STAR_PICKING_STAGE_DEVICE.description": "拾取时随机获得一件遗物。",
-  "STS2_TOMORIN_MOD-STAR_PICKING_STAGE_DEVICE.flavor": "若你拾得小小的星，你将获得小小的幸福；若你拾取巨大的星，你将获得巨大的财富。"
+  "STS2_TOMORIN_MOD-STAR_PICKING_STAGE_DEVICE.flavor": "若你拾得小小的星，你将获得小小的幸福；若你拾取巨大的星，你将获得巨大的财富。",
+  "STS2_TOMORIN_MOD-GOOD_ENDING_ANON_GUITAR.title": "爱音的吉他",
+  "STS2_TOMORIN_MOD-GOOD_ENDING_ANON_GUITAR.description": "右键使用：将一张随机[gold]收藏品[/gold]加入手牌。\n每回合限一次。",
+  "STS2_TOMORIN_MOD-GOOD_ENDING_ANON_GUITAR.flavor": "一起走向前方。",
+  "STS2_TOMORIN_MOD-GOOD_ENDING_TAKI_DRUM.title": "立希的鼓",
+  "STS2_TOMORIN_MOD-GOOD_ENDING_TAKI_DRUM.description": "每回合打出的第五张牌额外打出一次。",
+  "STS2_TOMORIN_MOD-GOOD_ENDING_TAKI_DRUM.flavor": "一起走向前方。",
+  "STS2_TOMORIN_MOD-GOOD_ENDING_RAANA_GUITAR.title": "乐奈的吉他",
+  "STS2_TOMORIN_MOD-GOOD_ENDING_RAANA_GUITAR.description": "每当你消耗一张牌，回复[blue]{HealAmount}[/blue]点生命值。",
+  "STS2_TOMORIN_MOD-GOOD_ENDING_RAANA_GUITAR.flavor": "一起走向前方。",
+  "STS2_TOMORIN_MOD-GOOD_ENDING_SOYO_BASS.title": "素世的贝斯",
+  "STS2_TOMORIN_MOD-GOOD_ENDING_SOYO_BASS.description": "每次出牌获得[blue]{Block}[/blue]点[gold]格挡[/gold]；每出三张牌获得[blue]{AtFieldPower}[/blue]层[gold]心之壁[/gold]。",
+  "STS2_TOMORIN_MOD-GOOD_ENDING_SOYO_BASS.flavor": "一起走向前方。"
 }

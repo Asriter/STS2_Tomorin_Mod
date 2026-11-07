@@ -1,0 +1,466 @@
+using System.Reflection;
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Context;
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Hooks;
+using MegaCrit.Sts2.Core.Models.Powers;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.MonsterMoves.Intents;
+using MegaCrit.Sts2.Core.MonsterMoves.MonsterMoveStateMachine;
+using MegaCrit.Sts2.Core.ValueProps;
+using STS2_Tomorin_Mod.Enemy;
+using STS2_Tomorin_Mod.Cards;
+using STS2_Tomorin_Mod.Powers;
+using Xunit;
+
+namespace TrueShadowStoryHarness;
+
+/// <summary>运行真实剧情状态机和原生命令，断言行为与注入配置的关系。</summary>
+public sealed class TrueShadowStoryTests
+{
+    /// <summary>清空战斗卡组时同时移除每名玩家的增益，保留减益、负属性和敌人增益。</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task RemovingCombatDeckAlsoClearsAllPlayerBuffsButPreservesDebuffs(int playerCount)
+    {
+        using var f = new StoryFixture();
+        var players = Enumerable.Range(0, playerCount).Select(_ => f.AddPlayer()).ToArray();
+        var buffs = players.Select(player => new PowerModel[]
+        {
+            f.ApplySeed<StrengthPower>(player.Creature, 5),
+            f.ApplySeed<BufferPower>(player.Creature, 2),
+            f.ApplySeed<AtFieldPower>(player.Creature, 3)
+        }).ToArray();
+        var debuffs = players.Select(player => new PowerModel[]
+        {
+            f.ApplySeed<WeakPower>(player.Creature, 2),
+            f.ApplySeed<DexterityPower>(player.Creature, -2),
+            f.ApplySeed<TrueShadowDrawPower>(player.Creature)
+        }).ToArray();
+        var boss = f.AddMonster<TrueShadowTomorin>(b => b.ConfigureStoryEntrance());
+        var enemyStrength = f.ApplySeed<StrengthPower>(boss.Creature, 7);
+        await boss.AfterAddedToRoom();
+        for (int action = 0; action < 3; action++)
+        {
+            f.Combat.CurrentSide = CombatSide.Enemy;
+            await boss.PerformMove();
+            for (int index = 0; index < players.Length; index++)
+            {
+                var powers = players[index].Creature.Powers;
+                if (action < 2) Assert.All(buffs[index], power => Assert.Contains(power, powers));
+                else
+                {
+                    Assert.DoesNotContain(powers, power => power.TypeForCurrentAmount ==
+                        MegaCrit.Sts2.Core.Entities.Powers.PowerType.Buff);
+                    Assert.All(buffs[index], power => Assert.DoesNotContain(power, powers));
+                }
+                Assert.All(debuffs[index], power => Assert.Contains(power, powers));
+                Assert.Equal(2, debuffs[index][0].Amount);
+                Assert.Equal(-2, debuffs[index][1].Amount);
+            }
+            Assert.Contains(enemyStrength, boss.Creature.Powers);
+            Assert.Equal(7, enemyStrength.Amount);
+            if (action < 2) boss.RollMove(f.Combat.PlayerCreatures);
+        }
+    }
+
+    /// <summary>第三招清空四牌区，第六招重建永久卡组并各加四张支援牌；覆盖单人、多人、空卡组与升级。</summary>
+    [Theory]
+    [InlineData(1, 6)]
+    [InlineData(2, 6)]
+    [InlineData(1, 0)]
+    public async Task StoryRemovesCardsBeforeFirstAttackAndRestoresDeckBeforeFormalCombat(int playerCount, int deckSize)
+    {
+        using var f = new StoryFixture();
+        LocalContext.NetId = 999; // 真实遗物命令继续执行，跳过测试宿主不存在的本地 UI/存档服务。
+        var players = Enumerable.Range(0, playerCount).Select(_ => f.AddPlayer()).ToArray();
+        var observers = players.Select(p => f.ApplySeed<StoryObserverPower>(p.Creature)).ToArray();
+        var originals = new List<CardModel[]>();
+        var removed = new List<CardModel[]>();
+        foreach (var player in players)
+        {
+            CardModel[] deck = Enumerable.Range(0, deckSize).Select(index =>
+            {
+                CardModel card = (index % 2 == 0 ? (CardModel)ModelDb.Card<DefendTomorin>() : ModelDb.Card<StrikeTomorin>()).ToMutable();
+                card.Owner = player;
+                if (index == 0) { card.UpgradeInternal(); card.FinalizeUpgradeInternal(); }
+                player.Deck.AddInternal(card, silent: true);
+                return card;
+            }).ToArray();
+            originals.Add(deck);
+            var state = player.PlayerCombatState!;
+            var piles = new[] { state.DrawPile, state.DiscardPile, state.ExhaustPile, state.Hand };
+            removed.Add(piles.Select((pile, index) =>
+            {
+                // 最后一张为纯战斗生成牌，恢复时不能把它当成永久卡组的一部分。
+                CardModel card = index == 3 || deckSize == 0 ? f.Combat.CreateCard<TrueShadowMute>(player) : f.Combat.CloneCard(deck[index]);
+                if (index < 3 && deckSize > 0) card.DeckVersion = deck[index];
+                pile.AddInternal(card, silent: true);
+                return card;
+            }).ToArray());
+        }
+        var boss = f.AddMonster<TrueShadowTomorin>(b => b.ConfigureStoryEntrance());
+        await boss.AfterAddedToRoom();
+        for (int turn = 1; turn <= 6; turn++)
+        {
+            f.Combat.CurrentSide = CombatSide.Enemy;
+            await boss.PerformMove();
+            for (int index = 0; index < players.Length; index++)
+            {
+                var player = players[index];
+                var state = player.PlayerCombatState!;
+                Assert.Equal(originals[index], player.Deck.Cards);
+                if (deckSize > 0) Assert.True(originals[index][0].IsUpgraded);
+                Assert.False(boss.IsNormalCombatStarted);
+                if (turn < 3) Assert.Equal(4, state.AllCards.Count());
+                else
+                {
+                    Assert.All(removed[index], card =>
+                    {
+                        Assert.Null(card.Pile);
+                        Assert.True(card.HasBeenRemovedFromState);
+                    });
+                    Assert.Empty(state.Hand.Cards);
+                    Assert.Empty(state.DiscardPile.Cards);
+                    Assert.Empty(state.ExhaustPile.Cards);
+                    if (turn < 6) Assert.Empty(state.DrawPile.Cards);
+                    else
+                    {
+                        Assert.Equal(originals[index].Length + 4, state.AllCards.Count());
+                        Type[] supportTypes = [typeof(ShiningLightAheadSupport), typeof(AnswerAheadSupport),
+                            typeof(AsYouWishSupport), typeof(RainKeepsFallingSupport)];
+                        foreach (Type supportType in supportTypes)
+                        {
+                            CardModel support = Assert.Single(state.DrawPile.Cards, c => c.GetType() == supportType);
+                            Assert.Same(player, support.Owner);
+                            Assert.Null(support.DeckVersion);
+                            Assert.True(f.Combat.ContainsCard(support));
+                            Assert.False(support.HasBeenRemovedFromState);
+                        }
+                        foreach (CardModel original in originals[index])
+                        {
+                            CardModel copy = Assert.Single(state.DrawPile.Cards, c => ReferenceEquals(c.DeckVersion, original));
+                            Assert.NotSame(original, copy);
+                            Assert.Same(player, copy.Owner);
+                            Assert.True(f.Combat.ContainsCard(copy));
+                            Assert.Equal(original.Id, copy.Id);
+                            Assert.Equal(original.CurrentUpgradeLevel, copy.CurrentUpgradeLevel);
+                        }
+                    }
+                }
+                Assert.Equal(turn == 6 ? 1 : 0, observers[index].ShuffleCount);
+            }
+            if (turn < 6)
+            {
+                await f.BeginSide(CombatSide.Player);
+                if (turn == 5)
+                {
+                    foreach (var player in players)
+                    {
+                        var companions = player.PlayerCombatState!.Hand.Cards.OfType<GoodEndingCompanionCard>().ToArray();
+                        Assert.Equal(4, companions.Length);
+                        foreach (var card in companions)
+                        {
+                            CardPlay play = new()
+                            {
+                                Card = card, Player = player, Target = player.Creature, ResultPile = PileType.None,
+                                Resources = new ResourceInfo { EnergySpent = 0, EnergyValue = 0, StarsSpent = 0, StarValue = 0 },
+                                PlayIndex = 0, PlayCount = 1, IsAutoPlay = false
+                            };
+                            await (Task)typeof(GoodEndingCompanionCard).GetMethod("OnPlay", BindingFlags.Instance | BindingFlags.NonPublic)!
+                                .Invoke(card, [f.Context, play])!;
+                            await Hook.AfterCardPlayed(f.Combat, f.Context, play);
+                            await CardPileCmd.RemoveFromCombat(card, skipVisuals: true);
+                        }
+                        Assert.False(player.Creature.HasPower<GoodEndingCompanionTurnLockPower>());
+                    }
+                }
+                boss.RollMove(f.Combat.PlayerCreatures);
+            }
+        }
+        var restored = players.Select(p => p.PlayerCombatState!.DrawPile.Cards.ToArray()).ToArray();
+        await f.BeginSide(CombatSide.Player);
+        await boss.BeginNormalCombatAsync();
+        Assert.True(boss.IsNormalCombatStarted);
+        for (int index = 0; index < players.Length; index++)
+        {
+            Assert.Equal(restored[index], players[index].PlayerCombatState!.DrawPile.Cards);
+            Assert.Equal(1, observers[index].ShuffleCount);
+        }
+    }
+
+    private static readonly string[] StoryIds =
+    [
+        TrueShadowTomorin.StoryDebuffAStateId, TrueShadowTomorin.StoryDebuffBStateId,
+        TrueShadowTomorin.StoryDebuffCStateId, TrueShadowTomorin.StoryMultiAttackStateId,
+        TrueShadowTomorin.StoryBufferAttackStateId, TrueShadowTomorin.StoryAttackAnimationStateId,
+    ];
+
+    /// <summary>剧情入口只公开独立占位状态；重复原生准备不跳过必须执行的第一招。</summary>
+    [Fact]
+    public async Task StoryEntranceKeepsFirstMoveAndFormalDeckUnprepared()
+    {
+        using var f = new StoryFixture();
+        f.AddPlayer();
+        var boss = f.AddMonster<TrueShadowTomorin>(b => b.ConfigureStoryEntrance());
+        await boss.AfterAddedToRoom();
+        Assert.True(boss.IsStoryProtected);
+        Assert.False(boss.IsNormalCombatStarted);
+        Assert.Equal(default, boss.StoryCompletedActionCount);
+        Assert.Equal(default, boss.CardState.CombatState.CompletedActionCount);
+        Assert.Null(boss.CardState.CombatState.PreparedAction);
+        Assert.False(boss.Creature.HasPower<TrueShadowFormPower>());
+        Assert.False(boss.Creature.HasPower<EnemyMaxDamageReceivedPower>());
+        Assert.True(boss.NextMove.MustPerformOnceBeforeTransitioning);
+        foreach (string id in StoryIds)
+            Assert.IsType<MoveState>(boss.MoveStateMachine!.States[id]);
+        Assert.Equal(StoryIds.Length, StoryIds.Distinct().Count());
+        MoveState first = boss.NextMove;
+        boss.RollMove(f.Combat.PlayerCreatures);
+        await f.BeginSide(CombatSide.Player);
+        boss.RollMove(f.Combat.PlayerCreatures);
+        Assert.Same(first, boss.NextMove);
+        Assert.Equal(StoryIds[0], first.Id);
+        Assert.IsType<DebuffIntent>(Assert.Single(first.Intents));
+    }
+
+    /// <summary>原生首次施加与既有实例加层均拦截灾厄；普通减益和正式期施加仍按本体处理。</summary>
+    [Fact]
+    public async Task NativePowerCmdBlocksDoomFirstApplicationAndStackingOnlyDuringStory()
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer();
+        var boss = f.AddMonster<TrueShadowTomorin>(b => b.ConfigureStoryEntrance());
+        await boss.AfterAddedToRoom();
+        await PowerCmd.Apply<DoomPower>(f.Context, boss.Creature, 7m, player.Creature, null);
+        Assert.False(boss.Creature.HasPower<DoomPower>());
+        var seeded = f.ApplySeed<DoomPower>(boss.Creature, 2);
+        int before = seeded.Amount;
+        await PowerCmd.Apply<DoomPower>(f.Context, boss.Creature, 11m, player.Creature, null);
+        Assert.Equal(before, seeded.Amount);
+        await PowerCmd.ModifyAmount(f.Context, seeded, 13m, player.Creature, null);
+        Assert.Equal(before, seeded.Amount);
+        await PowerCmd.Apply<WeakPower>(f.Context, boss.Creature, 3m, player.Creature, null);
+        Assert.True(boss.Creature.HasPower<WeakPower>());
+        await PowerCmd.Remove(seeded);
+        await boss.BeginNormalCombatAsync();
+        Assert.False(boss.IsStoryProtected);
+        Assert.True(boss.Creature.HasPower<EnemyMaxDamageReceivedPower>());
+        await PowerCmd.Apply<DoomPower>(f.Context, boss.Creature, 5m, player.Creature, null);
+        Assert.True(boss.Creature.HasPower<DoomPower>());
+        var doom = boss.Creature.GetPower<DoomPower>()!;
+        int formalBefore = doom.Amount;
+        await PowerCmd.Apply<DoomPower>(f.Context, boss.Creature, 4m, player.Creature, null);
+        Assert.True(doom.Amount > formalBefore);
+    }
+
+    /// <summary>剧情免伤既保护普通伤害又履行原生直接死亡的恢复契约，不提前耗损正式额度。</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StoryProtectionSurvivesRealDamageAndNativeDeath(bool doom)
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer();
+        var boss = f.AddMonster<TrueShadowTomorin>(b => b.ConfigureStoryEntrance());
+        await boss.AfterAddedToRoom();
+        int hp = boss.Creature.CurrentHp;
+        await CreatureCmd.Damage(f.Context, boss.Creature, hp + 100m,
+            ValueProp.Unblockable | ValueProp.Unpowered, player.Creature, null, null);
+        Assert.Equal(hp, boss.Creature.CurrentHp);
+        if (doom) await DoomPower.DoomKill([boss.Creature]);
+        else await CreatureCmd.Kill(boss.Creature);
+        Assert.True(boss.Creature.IsAlive);
+        Assert.True(boss.Creature.CurrentHp > 0);
+        Assert.Contains(boss.Creature, f.Combat.Enemies);
+        Assert.True(boss.IsStoryProtected);
+        Assert.False(boss.Creature.HasPower<EnemyMaxDamageReceivedPower>());
+        Assert.Equal(default, boss.StoryCompletedActionCount);
+    }
+
+    /// <summary>六个动作按真实状态机推进；多段和缓冲招式实际命中，第六招不发出伤害。</summary>
+    [Fact]
+    public async Task NativeStorySequenceExecutesAttacksThenInstallsFormalGateAtPlayerBoundary()
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer();
+        var observer = f.ApplySeed<StoryObserverPower>(player.Creature);
+        f.EnableCardTurnCoordinator();
+        var config = new TrueShadowStoryConfig(23m, 5, 999m, 2, 3);
+        var boss = f.AddMonster<TrueShadowTomorin>(b => b.ConfigureStoryEntrance(config));
+        await boss.AfterAddedToRoom();
+        var deck = boss.CardState.CombatState;
+        var initialCards = deck.DrawPile.Select(c => c.CardId).ToArray();
+        for (int index = 0; index < StoryIds.Length; index++)
+        {
+            Assert.Equal(StoryIds[index], boss.NextMove.Id);
+            int completed = boss.StoryCompletedActionCount;
+            if (index < Array.IndexOf(StoryIds, TrueShadowTomorin.StoryMultiAttackStateId))
+                Assert.IsType<DebuffIntent>(Assert.Single(boss.NextMove.Intents));
+            if (boss.NextMove.Id == TrueShadowTomorin.StoryMultiAttackStateId)
+            {
+                var intent = Assert.IsType<MultiAttackIntent>(Assert.Single(boss.NextMove.Intents));
+                Assert.Equal(config.MultiAttackHitCount, intent.Repeats);
+                Assert.Equal(config.MultiAttackDamage, (decimal)intent.GetSingleDamage(f.Combat.PlayerCreatures, boss.Creature));
+            }
+            if (boss.NextMove.Id == TrueShadowTomorin.StoryBufferAttackStateId)
+            {
+                var intent = Assert.IsType<SingleAttackIntent>(Assert.Single(boss.NextMove.Intents));
+                Assert.Equal(config.BufferAttackDamage, (decimal)intent.GetSingleDamage(f.Combat.PlayerCreatures, boss.Creature));
+            }
+            if (boss.NextMove.Id == TrueShadowTomorin.StoryAttackAnimationStateId)
+            {
+                Assert.IsType<BuffIntent>(Assert.Single(boss.NextMove.Intents));
+                observer.Attacks.Clear();
+                observer.Hits.Clear();
+                StoryFixture.Animations.Clear();
+                int hp = player.Creature.CurrentHp, block = player.Creature.Block;
+                var powers = player.Creature.Powers.Select(p => (p.Id, p.Amount)).ToArray();
+                int bossHp = boss.Creature.CurrentHp, bossBlock = boss.Creature.Block;
+                var bossPowers = boss.Creature.Powers.Select(p => (p.Id, p.Amount)).ToArray();
+                f.Combat.CurrentSide = CombatSide.Enemy;
+                await boss.PerformMove();
+                Assert.Empty(observer.Attacks);
+                Assert.Empty(observer.Hits);
+                Assert.Equal(hp, player.Creature.CurrentHp);
+                Assert.Equal(block, player.Creature.Block);
+                Assert.Equal(powers, player.Creature.Powers.Select(p => (p.Id, p.Amount)).ToArray());
+                Assert.Equal(bossHp, boss.Creature.CurrentHp);
+                Assert.Equal(bossBlock, boss.Creature.Block);
+                Assert.Equal(bossPowers, boss.Creature.Powers.Select(p => (p.Id, p.Amount)).ToArray());
+                Assert.Contains(StoryFixture.Animations, a => a.Owner == boss.Creature && a.Trigger == "Attack");
+            }
+            else
+            {
+                f.Combat.CurrentSide = CombatSide.Enemy;
+                await boss.PerformMove();
+                if (boss.NextMove.Id == TrueShadowTomorin.StoryMultiAttackStateId)
+                {
+                    var command = Assert.Single(observer.Attacks);
+                    Assert.Equal(config.MultiAttackHitCount, command.Results.Count());
+                    Assert.All(command.Results, hits => Assert.Contains(hits, hit => hit.Receiver == player.Creature));
+                    Assert.True(Assert.Single(observer.LockedAtAttack));
+                    Assert.Equal(config.MinimumHp, player.Creature.CurrentHp);
+                    Assert.All(observer.HpAfterChanges, hp => Assert.True(hp >= config.MinimumHp));
+                    Assert.Equal(config.MultiAttackDamage, ReadBaseDamage(command));
+                    await f.BeginSide(CombatSide.Player);
+                    Assert.True(player.Creature.HasPower<StoryLockHpPower>());
+                    observer.Attacks.Clear(); observer.BufferAtAttack.Clear();
+                }
+                else if (boss.NextMove.Id == TrueShadowTomorin.StoryBufferAttackStateId)
+                {
+                    var command = Assert.Single(observer.Attacks);
+                    Assert.Single(command.Results);
+                    Assert.Equal(config.BufferAttackDamage, ReadBaseDamage(command));
+                    Assert.Equal(config.BufferStacks, Assert.Single(observer.BufferAtAttack));
+                    Assert.Equal(config.MinimumHp, player.Creature.CurrentHp);
+                    // 持续保命先把本刀实际生命损失降为零；原生缓冲因此保留。
+                    Assert.Equal(config.BufferStacks, player.Creature.GetPower<BufferPower>()!.Amount);
+                }
+                else Assert.Empty(observer.Attacks);
+            }
+            Assert.Equal(completed + 1, boss.StoryCompletedActionCount);
+            Assert.Equal(default, deck.CompletedActionCount);
+            Assert.Null(deck.PreparedAction);
+            Assert.Equal(initialCards, deck.DrawPile.Select(c => c.CardId).ToArray());
+            Assert.False(boss.Creature.HasPower<TrueShadowFormPower>());
+            if (index < StoryIds.Length - 1) boss.RollMove(f.Combat.PlayerCreatures);
+        }
+        Assert.True(boss.IsStoryProtected);
+        await f.BeginSide(CombatSide.Player);
+        Assert.False(boss.IsStoryProtected);
+        Assert.True(boss.IsNormalCombatStarted);
+        Assert.True(Assert.Single(observer.GateInstalledUnderStoryProtection));
+        Assert.True(boss.Creature.HasPower<TrueShadowFormPower>());
+        var gate = boss.Creature.GetPower<EnemyMaxDamageReceivedPower>();
+        Assert.NotNull(gate);
+        Assert.True(gate.RemainingAllowance > 0m);
+        Assert.Same(boss.CardState, boss.NextMove);
+        Assert.True(boss.CardState.IsPrepared);
+        var direct = f.AddMonster<TrueShadowTomorin>();
+        await direct.AfterAddedToRoom();
+        Assert.True(direct.CardState.PrepareCards());
+        Assert.Equal(direct.CardState.CardList.Select(c => c.CardId), boss.CardState.CardList.Select(c => c.CardId));
+        Assert.Equal(direct.CardState.CombatState.CompletedActionCount, deck.CompletedActionCount);
+        var sameGate = gate;
+        await boss.BeginNormalCombatAsync();
+        Assert.Same(sameGate, boss.Creature.GetPower<EnemyMaxDamageReceivedPower>());
+        Assert.Equal(default, deck.CompletedActionCount);
+    }
+
+    /// <summary>剧情第五招追加已有原版缓冲，原生单段消耗按本体叠加规则保留剩余层数。</summary>
+    [Fact]
+    public async Task StorySingleAttackStacksExistingBufferBeforeActualHit()
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer();
+        var observer = f.ApplySeed<StoryObserverPower>(player.Creature);
+        BufferPower existing;
+        int seededAmount;
+        int hp = player.Creature.CurrentHp;
+        var config = new TrueShadowStoryConfig(13m, 3, 123m, 2, 3);
+        var boss = f.AddMonster<TrueShadowTomorin>(b => b.ConfigureStoryEntrance(config));
+        await boss.AfterAddedToRoom();
+        while (boss.NextMove.Id != TrueShadowTomorin.StoryBufferAttackStateId)
+        {
+            f.Combat.CurrentSide = CombatSide.Enemy;
+                await boss.PerformMove();
+            boss.RollMove(f.Combat.PlayerCreatures);
+        }
+        await f.BeginSide(CombatSide.Player);
+        observer.Attacks.Clear(); observer.BufferAtAttack.Clear();
+        // 提高到下限之上，保证本测试仍覆盖原生缓冲实际抵消和消耗，而非保命先抵消。
+        await CreatureCmd.Heal(player.Creature, 5m);
+        hp = player.Creature.CurrentHp;
+        existing = f.ApplySeed<BufferPower>(player.Creature, 4);
+        seededAmount = existing.Amount;
+        f.Combat.CurrentSide = CombatSide.Enemy;
+                await boss.PerformMove();
+        var command = Assert.Single(observer.Attacks);
+        Assert.Single(command.Results);
+        Assert.Equal(seededAmount + config.BufferStacks, Assert.Single(observer.BufferAtAttack));
+        Assert.True(existing.Amount >= seededAmount);
+        Assert.True(existing.Amount < seededAmount + config.BufferStacks);
+        Assert.Equal(hp, player.Creature.CurrentHp);
+    }
+
+    /// <summary>正式额度耗尽只在真实严格 Idle 收尾推进，最后窗口进入终曲，先古诗超绊完成死亡。</summary>
+    [Fact]
+    public async Task FormalDamageGatesAdvanceOnlyAtSettledIdleAndEndWithAncientFinale()
+    {
+        using var f = new StoryFixture();
+        f.AddPlayer();
+        var boss = f.AddMonster<TrueShadowTomorin>();
+        await boss.AfterAddedToRoom();
+        for (int window = 1; window < STS2_Tomorin_Mod.Enemy.CardIntents.TrueShadowTomorinRules.DamageWindows; window++)
+        {
+            var gate = boss.Creature.GetPower<EnemyMaxDamageReceivedPower>()!;
+            int priorCleared = boss.ClearedGates;
+            await CreatureCmd.Damage(f.Context, boss.Creature, boss.Creature.MaxHp * 2m,
+                ValueProp.Unblockable | ValueProp.Unpowered, null, null, null);
+            Assert.True(boss.Creature.IsAlive);
+            Assert.Equal(default, gate.RemainingAllowance);
+            Assert.Equal(priorCleared, boss.ClearedGates);
+            await boss.CardState.ExecuteCardsAndSettleAsync(f.Combat.PlayerCreatures);
+            Assert.True(boss.ClearedGates > priorCleared);
+            Assert.True(boss.Creature.GetPower<EnemyMaxDamageReceivedPower>()!.RemainingAllowance > 0m);
+        }
+        await CreatureCmd.Damage(f.Context, boss.Creature, boss.Creature.MaxHp * 2m,
+            ValueProp.Unblockable | ValueProp.Unpowered, null, null, null);
+        Assert.True(boss.Creature.IsAlive);
+        Assert.True(boss.IsAwaitingFinale);
+        Assert.Equal(TrueShadowTomorin.FinaleStateId, boss.NextMove.Id);
+        var card = Assert.IsType<UtakotobaAncient>(Assert.Single(f.Combat.Players[0].PlayerCombatState!.Hand.Cards));
+        await TrueShadowFinaleTests.Play(f, card);
+        Assert.True(boss.Creature.IsDead);
+        Assert.DoesNotContain(boss.Creature, f.Combat.Enemies);
+        Assert.False(Hook.ShouldStopCombatFromEnding(f.Combat));
+    }
+
+    /// <summary>只读取真实攻击构建器已保存的基础参数，不在测试重写伤害计算。</summary>
+    private static decimal ReadBaseDamage(object command) =>
+        (decimal)command.GetType().GetField("_damagePerHit", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(command)!;
+}

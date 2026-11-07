@@ -1,0 +1,204 @@
+using Godot;
+using STS2_Tomorin_Mod.Vfx;
+
+// Copied into an isolated Godot project by ScreenBreak.Tests.ps1. Exercises the actual production nodes/shader.
+public partial class ScreenBreakProbe : Control
+{
+    private int _checks;
+    private ColorRect _background = null!;
+    private Button _button = null!;
+    private bool _escapeReachedScene;
+    private string _output = "";
+    private ulong _firstBlackFrame;
+    private ulong _firstRecoverFrame;
+
+    public override async void _Ready()
+    {
+        _output = OS.GetCmdlineUserArgs().Single(a => a.StartsWith("--output=")).Substring(9);
+        try
+        {
+            VerifyPartitions();
+            BuildScene();
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            using Image original = GetViewport().GetTexture().GetImage();
+            original.SavePng(_output + "/before.png");
+            _button.GrabFocus();
+            Engine.TimeScale = 3; // Blackout must still take a real second in fast gameplay.
+
+            RenderingServer.FramePostDraw += TrackBlackFrames;
+            Task playback = ScreenBreakFx.PlayAsync(this);
+            ScreenBreakFx effect = ScreenBreakFx.Active!;
+            Check(ReferenceEquals(playback, ScreenBreakFx.PlayAsync(this)), "Concurrent play joins the same task");
+            await Until(() => effect.Phase == ScreenBreakFx.PlaybackPhase.Slash);
+            Check(effect.CapturedFrames == 1 && effect.FragmentCount == 44, "One capture and 44 pieces");
+            using (Image frozen = effect.GetNode<TextureRect>("InputBlocker/Snapshot").Texture.GetImage())
+            {
+                foreach (Vector2I point in new[] { new Vector2I(20, 20), new Vector2I(20, 180), new Vector2I(30, 440) })
+                    Check(frozen.GetPixelv(point).IsEqualApprox(original.GetPixelv(point)), $"Snapshot includes scene/UI pixel {point}");
+            }
+            _background.Color = new Color(0.3f, 0.08f, 0.24f);
+            Input.ParseInputEvent(new InputEventKey { Keycode = Key.Space, Pressed = true });
+            Check(!_escapeReachedScene, "Input is intercepted before scene handlers");
+            await Delay(0.075);
+            await Capture("slash");
+            await Until(() => effect.Phase == ScreenBreakFx.PlaybackPhase.Scar);
+            await Delay(0.33);
+            await Capture("scar");
+            await Until(() => effect.Phase == ScreenBreakFx.PlaybackPhase.Shatter);
+            await Delay(0.22);
+            await Capture("shatter");
+            await Until(() => effect.Phase == ScreenBreakFx.PlaybackPhase.Blackout);
+            await Capture("blackout");
+            using (Image black = GetViewport().GetTexture().GetImage())
+            {
+                bool allBlack = true;
+                for (int y = 0; y < black.GetHeight(); y += 19)
+                for (int x = 0; x < black.GetWidth(); x += 19)
+                {
+                    Color color = black.GetPixel(x, y);
+                    allBlack &= color.R < 0.005f && color.G < 0.005f && color.B < 0.005f;
+                }
+                Check(allBlack, "Blackout covers every sampled pixel, including UI");
+            }
+            await Until(() => effect.Phase == ScreenBreakFx.PlaybackPhase.Recover);
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            RenderingServer.FramePostDraw -= TrackBlackFrames;
+            double blackSeconds = (_firstRecoverFrame - _firstBlackFrame) / 1_000_000.0;
+            Check(blackSeconds >= 0.99 && blackSeconds < 1.3, $"Blackout is a real second ({blackSeconds:F3}s)");
+            await playback;
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            await Capture("recovered");
+            Check(ScreenBreakFx.Active == null && GetViewport().GetNodeOrNull("TomorinScreenBreakFx") == null, "Completion frees the overlay");
+            Check(GetViewport().GuiGetFocusOwner() == _button, "Completion restores keyboard focus");
+            using (Image current = GetViewport().GetTexture().GetImage())
+            {
+                Color pixel = current.GetPixel(60, 180);
+                Check(Math.Abs(pixel.R - _background.Color.R) < 0.005 && Math.Abs(pixel.G - _background.Color.G) < 0.005 && Math.Abs(pixel.B - _background.Color.B) < 0.005,
+                    "Recovery reveals the updated scene, not the old screenshot (8-bit capture tolerance)");
+            }
+
+            // Escape after capture, then immediate host teardown before capture.
+            playback = ScreenBreakFx.PlayAsync(this);
+            await Until(() => ScreenBreakFx.Active?.Phase == ScreenBreakFx.PlaybackPhase.Slash);
+            Input.ParseInputEvent(new InputEventKey { Keycode = Key.Escape, Pressed = true });
+            await ExpectCancellation(playback);
+            Check(!_escapeReachedScene && ScreenBreakFx.Active == null, "Escape cancels without leaking input to the scene");
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            Node host = new();
+            AddChild(host);
+            playback = ScreenBreakFx.PlayAsync(host);
+            host.Free();
+            await ExpectCancellation(playback);
+            Check(ScreenBreakFx.Active == null, "Host teardown before capture cancels instead of hanging");
+            using CancellationTokenSource cancellation = new();
+            playback = ScreenBreakFx.PlayAsync(this, cancellation.Token);
+            await Until(() => ScreenBreakFx.Active?.Phase == ScreenBreakFx.PlaybackPhase.Slash);
+            cancellation.Cancel();
+            await ExpectCancellation(playback);
+            Check(ScreenBreakFx.Active == null, "Cancellation token releases the active effect");
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            Check(!GetViewport().GetChildren().OfType<ScreenBreakFx>().Any(), "Repeated playback leaves no effect nodes");
+            Engine.TimeScale = 1;
+            playback = ScreenBreakFx.PlayAsync(this);
+            await Until(() => ScreenBreakFx.Active?.Phase == ScreenBreakFx.PlaybackPhase.Slash);
+            GetWindow().Size = new Vector2I(1000, 600);
+            await ExpectCancellation(playback);
+            Check(ScreenBreakFx.Active == null, "Viewport resize cancels without capturing a second image");
+            GD.Print($"SCREEN_BREAK_PASS checks={_checks}; blackout={blackSeconds:F3}s");
+            GetTree().Quit();
+        }
+        catch (Exception exception)
+        {
+            GD.PushError("SCREEN_BREAK_FAIL " + exception);
+            GetTree().Quit(1);
+        }
+    }
+
+    public override void _Input(InputEvent inputEvent)
+    {
+        if (inputEvent is InputEventKey { Pressed: true, Keycode: Key.Escape or Key.Space })
+            _escapeReachedScene = true;
+    }
+
+    private void TrackBlackFrames()
+    {
+        if (ScreenBreakFx.Active?.Phase == ScreenBreakFx.PlaybackPhase.Blackout && _firstBlackFrame == 0)
+            _firstBlackFrame = Time.GetTicksUsec();
+        if (ScreenBreakFx.Active?.Phase == ScreenBreakFx.PlaybackPhase.Recover && _firstRecoverFrame == 0)
+            _firstRecoverFrame = Time.GetTicksUsec();
+    }
+
+    private void BuildScene()
+    {
+        _background = new ColorRect { Size = new Vector2(960, 540), Color = new Color(0.08f, 0.16f, 0.26f) };
+        AddChild(_background);
+        for (int i = 0; i < 12; ++i)
+            AddChild(new ColorRect { Position = new Vector2(i * 80, 85), Size = new Vector2(40, 300), Color = new Color(0.12f, 0.23f, 0.34f) });
+        var ui = new CanvasLayer { Layer = 5 };
+        AddChild(ui);
+        ui.AddChild(new ColorRect { Size = new Vector2(960, 64), Color = new Color(0.75f, 0.5f, 0.12f) });
+        ui.AddChild(new Label { Text = "TOMORIN / SCREEN BREAK PROTOTYPE       HP 72/80       GOLD 120", Position = new Vector2(22, 20) });
+        for (int i = 0; i < 5; ++i)
+        {
+            ui.AddChild(new ColorRect { Position = new Vector2(25 + i * 150, 420), Size = new Vector2(130, 110), Color = new Color(0.22f + i * 0.06f, 0.32f, 0.49f) });
+            ui.AddChild(new Label { Text = "CARD " + (i + 1), Position = new Vector2(48 + i * 150, 453) });
+        }
+        _button = new Button { Text = "END TURN", Position = new Vector2(810, 453), Size = new Vector2(130, 50) };
+        ui.AddChild(_button);
+    }
+
+    private void VerifyPartitions()
+    {
+        foreach (Vector2 size in new[] { new Vector2(960, 540), new Vector2(2560, 1080), new Vector2(640, 960), new Vector2(1920, 1080) })
+        {
+            ScreenBreakLayout layout = new(size);
+            double area = 0;
+            foreach (ScreenBreakFragment fragment in layout.Fragments)
+            {
+                Check(fragment.Vertices.Length >= 3 && fragment.Center.IsFinite(), "Finite convex fragment");
+                float sum = 0;
+                for (int i = 0; i < fragment.Vertices.Length; ++i)
+                {
+                    Vector2 a = fragment.Vertices[i];
+                    Vector2 b = fragment.Vertices[(i + 1) % fragment.Vertices.Length];
+                    sum += a.Cross(b);
+                    Check((a - layout.Start).Dot(layout.Normal) * fragment.Side >= -0.01f, "Fragment never crosses the main cut");
+                }
+                Check(Math.Abs(sum) > 0.01, "Nondegenerate fragment");
+                area += Math.Abs(sum) * 0.5;
+            }
+            Check(Math.Abs(area - size.X * size.Y) < size.X * size.Y * 0.00001, "Partition covers the screen without area loss");
+        }
+    }
+
+    private void Check(bool value, string message)
+    {
+        ++_checks;
+        if (!value) throw new InvalidOperationException(message);
+    }
+
+    private async Task Until(Func<bool> condition)
+    {
+        ulong start = Time.GetTicksUsec();
+        while (!condition())
+        {
+            if (Time.GetTicksUsec() - start > 5_000_000) throw new TimeoutException("Waiting for screen effect phase");
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+    }
+
+    private async Task Delay(double seconds) => await ToSignal(GetTree().CreateTimer(seconds, ignoreTimeScale: true), SceneTreeTimer.SignalName.Timeout);
+    private async Task Capture(string name)
+    {
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        using Image image = GetViewport().GetTexture().GetImage();
+        image.SavePng(_output + "/" + name + ".png");
+    }
+
+    private async Task ExpectCancellation(Task task)
+    {
+        try { await task; throw new InvalidOperationException("Expected cancellation"); }
+        catch (OperationCanceledException) { }
+    }
+}

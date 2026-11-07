@@ -28,8 +28,17 @@
   "STS2_TOMORIN_MOD-RAANA_ELITE.name": "Raana Kaname",
   "STS2_TOMORIN_MOD-SOYO_ELITE.name": "Soyo Nagasaki",
   "STS2_TOMORIN_MOD-TAKI_ELITE.name": "Taki Shiina",
-  "STS2_TOMORIN_MOD-CARD_INTENT_TEST_MONSTER.name": "Card Intent Test",
-  "STS2_TOMORIN_MOD-SHADOW_TOMORIN.name": "‘Takamasu Tomori’",
-  "STS2_TOMORIN_MOD-SHADOW_TOMORIN.moves.pendingPhaseTwo": "The shadow begins gathering words into a song.",
-  "STS2_TOMORIN_MOD-SHADOW_TOMORIN.moves.pendingPhaseThree": "The nameless page opens. The song must end now."
+  "STS2_TOMORIN_MOD-CARD_INTENT_TEST_MONSTER.name": "Card Intent Test Subject",
+  "STS2_TOMORIN_MOD-SHADOW_TOMORIN.name": "‘Tomori Takamatsu’",
+  "STS2_TOMORIN_MOD-SHADOW_TOMORIN.moves.pendingPhaseTwo": "I don't want to be sad anymore. I don't want to hurt anymore.",
+  "STS2_TOMORIN_MOD-SHADOW_TOMORIN.moves.pendingPhaseThree": "Then let it all play out again. Back to those first days, the time that belonged to us.",
+  "STS2_TOMORIN_MOD-TRUE_SHADOW_TOMORIN.name": "Tomori Takamatsu",
+  "STS2_TOMORIN_MOD-SOYO.name": "Soyo Nagasaki",
+  "STS2_TOMORIN_MOD-SOYO.moves.enter": "I'll claim Top Star, so I can stand on that stage once more!",
+  "STS2_TOMORIN_MOD-SOYO.moves.changePhase": "For Crychic, I'll do anything! I can do anything!",
+  "STS2_TOMORIN_MOD-SOYO.moves.whyPlayHaru": "Why did you play Haruhikage?!",
+  "STS2_TOMORIN_MOD-SOYO.moves.doEverything": "What will it take for you to come back? I'll do anything!",
+  "STS2_TOMORIN_MOD-SOYO.moves.forEnding": "Don't get the wrong idea. I came here to end this!",
+  "STS2_TOMORIN_MOD-SHADOW_TOMORIN.moves.start": "I failed again. Everything failed.",
+  "STS2_TOMORIN_MOD-SHADOW_TOMORIN.moves.realEnding": "This time, I'll make my feelings heard through my song!"
 }

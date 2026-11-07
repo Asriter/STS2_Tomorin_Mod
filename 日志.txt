@@ -188,3 +188,72 @@
 - 额外回归通过：Band Boss 遗物奖励、FeedTheCat、FixedFirstEvent、GiraffeAncient、Raana、Soyo、StageDeviceEnchantments 等 PowerShell 脚本；BandMemberEncounterHarness 11/11、CardIntentModelDbHarness 1/1、StageHarness 5/5。
 - 仓库全量测试当前仍有三个与本需求无关的既有阻塞：`CardIntent.Tests.ps1` 在当前未提交 Card Intent 工作树上缺少“双软锁”静态结构；`BandMemberEncounter.Tests.ps1` 的正常入口需要本机未安装的 PowerShell 7 `pwsh`；CardIntentHarness 已通过 66 项后在无 Godot 运行时环境初始化 `Log` 时发生测试宿主原生崩溃。本次未越权修改这些模块或安装系统工具。
 - 设计文档已改为实现状态，本任务已从 `docs/TODO.md` 的实施清单移除；仅保留游戏内单机／多人、双 Boss、PNG／Spine 和存档恢复验收，以及 Boss 重做和专属美术等后续独立事项。
+
+## 2026-10-26：回合对话 Power 与战斗等待演出
+
+- 通过 Basic Memory CLI 读取 TomorinMod 的 v3 最终确认稿，完成方案评估并先写入本地实施计划；用户补充确认使用 await 异步等待，验收模型改为 gpt-6-luna。
+- 新增不可变脚本定义、隐藏 `BaseTurnDialoguePower`、局部 `TurnDialoguePlayback`、文本错误解析及 `DialoguePowerCmd.ApplyOnce<T>`。
+- 实现初始施加链内等待、获得后独立阵营切换计数、同阵营额外回合不重播、分段保留进度、全脚本完成自动移除及局部取消清理。
+- 新增透明 `TurnDialogueOverlay` 和 `TurnDialogueInputPatch`，复用原生气泡、Mod sound、原生动画、菜单及独立确认框，演出期在动作入队前阻止战斗手动操作。
+- 新增链接生产源码的 `tests/DialogueHarness` 和 `tests/TurnDialogue.Tests.ps1`。配置驱动测试不锁定具体生产数值；初次 Debug、Release 均 63/63 通过，主代理复跑 Debug 63/63 通过。
+- 新增 `docs/TurnDialogue.md` 接入说明和真实游戏验收清单，更新根目录接口文档；保留原有 ScreenBreak 未跟踪原型文件，不修改无关代码。
+- 当前集成构建通过：0 错误、172 条警告，与本任务开始时基线一致。真实 Godot/Harmony 探针和完整最终复验另行记录，不以核心替身测试代替实际输入、渲染或完整游戏验收。
+- 退出路径复查补充 `TurnDialogueLifecyclePatch`：在 `RunManager.CleanUp` 和 `NCombatRoom._ExitTree` 前取消本房间持有的剧情能力，覆盖尚未创建遮罩及段落间休眠；补充后核心行为测试 67/67 通过，主项目仍无编译错误。
+- 在 `.godot/mono/temp/DialogueValidation/tools` 安装隔离 PowerShell 7.5.12，补齐 BandMemberEncounter 原始包装脚本的运行环境；未改系统 PATH 或既有测试，原脚本全流程通过。
+- 独立验收中发现 Godot 默认加载 .NET 10，既有 Harmony 拒绝该运行时；不能用跳过安装的警告代替补丁验证，要求修正隔离测试运行时或拆分 .NET 9 补丁探针后重新验收。
+- 最终将真实 Godot UI 与 net9 Harmony 进程分离，新增合并探针原入口强制执行两组检查；实际 0Harmony.dll 通过 CreateClassProcessor 安装两个生产补丁，16 项通过；真实 Godot 控件、输入树和动态背景像素检查 23 项通过。主代理复跑合并入口成功，两个子进程均正常退出。
+- gpt-6-luna 独立完整复验：15 个 PowerShell 原入口全部通过；BandMemberEncounter 11 项、CardIntent 176 项、ModelDb 1 项；独立 AnonDeath 3、DolorisPassive 11、EnemyMaxDamageReceived 19、FeedTheCat 4、OblivionisDeath 4、Stage 54 项均通过；Dialogue Debug/Release 各 67 项通过；CharacterPlaylist 34、ScreenBreak 1076、Spine 138 项及已部署 PCK 的 BGM 检查通过。Spine 引擎退出另有既有扩展注销诊断，断言和进程退出成功。
+- 新增探针预期来自 fixture、事件和调用前后状态，不固定断言生产配置或字面调用次数；所有新增生产类和方法均有 UTF-8 中文注释。未发现需要修复的已确认生产问题，未使用 superpowers 或递归子代理。
+- 最后更新 CLAUDE.md、日志.txt、文档.txt、接入说明及计划完成状态；Basic Memory 设计读回无 TODO/待实施标志，原实施任务已移除，只保留尚未执行的完整游戏交互验收。
+- 本次未修改 Mod 的场景、图像或音频资源，隔离测试工程不进入 Mod 发布，所以未运行 dotnet publish。没有改动原有 ScreenBreak 未跟踪原型；没有残留测试子进程。完整验收日志：`.godot/mono/temp/DialogueValidation/final`。
+
+2026-10-26 两句对话 Demo
+- 按最新要求改为获得时连续播放两句，不等待下一次阵营切换；新增 DemoTurnDialoguePower 与中英文文本，默认每句 8 秒，无语音和动作依赖。
+- 新增 tomorin_dialogue 开发控制台入口，限定单人交互战斗，收起控制台后给存活玩家施加演示能力；不接入正式 Boss。
+- 新增配置驱动的双方初始阵营、逐句点击、自动移除和真实本地化引用测试，核心测试现为 71 项通过，不锁定生产配置数字。
+- 主项目构建 0 错误；已运行 dotnet publish。Godot 导出进程退出出现扩展注销/资源残留诊断并返回 -1，MSBuild 将其作为警告；因此没有仅凭顶层退出码宣称包有效。额外以独立 Godot 进程加载实际部署 PCK，对照两种语言完整文本表，退出 0 且输出 TURN_DIALOGUE_DEMO_PCK_PASS。
+- 更新接入说明、CLAUDE.md 与文档.txt。Basic Memory MCP 忽略项目参数返回 blade-field-test，改用 basic-memory CLI 明确 TomorinMod project-id 读取 tomorin-mod/todo-list；无本次 Demo 实施条目，仅保留未实际执行的完整游戏交互验收，未误删。
+- gpt-6-luna 独立验收完成：14 个 PowerShell 原入口通过，剩余 TurnDialogue 原入口仅包装同一个核心 Harness，以直接运行替代且 Debug/Release 各 71 项通过。其余独立 Harness：AnonDeath 3、DolorisPassive 11、EnemyMaxDamageReceived 19、FeedTheCat 4、OblivionisDeath 4、Stage 54、CharacterPlaylist 34 项通过。Godot/Harmony 探针通过，包校验脚本只读复核无明显问题；日志位于 `.godot/mono/temp/DialogueValidation/demo`。控制台命令没有专用独立 Harness，已编译验证但未在完整游戏执行。
+
+2026-10-26 Demo 敌人台词与相对回合计数调整
+- 根据追加要求：获得时保留玩家两句并追加敌人一句，首次交换回合权后敌人再说一句。控制台将能力施加给首个存活敌人，用 AllPlayers 表示玩家、Self 表示敌人；未新增说话者类型或修改正式战斗。
+- 新增 DialogueTurnBlock(TurnIndex, Lines)，不配置初始阵营；获得时计数 0，每次真实交换回合权加 1，同阵营重复钩子/额外回合不推进。Side 改为可空兼容过滤，旧显式阵营脚本仍可使用。Demo 不再读取 CurrentSide 或配置后续 Side，避免脚本与初始阵营绑定。
+- 初始对话后关闭遮罩、恢复操作并保留能力；后续块在回合钩子 await 中播放，完成后自动移除。敌人死亡或离场则正常取消。
+- 更新英中敌人文本、接入文档和 CLAUDE.md。最终主项目构建 0 错误、173 条警告；已发布新文本，Godot 导出仍有扩展注销/资源残留退出诊断。独立 Godot 加载实际部署 PCK，两语言文本与工作区一致，输出 TURN_DIALOGUE_DEMO_PCK_PASS 且退出 0。
+- 通过 Basic Memory CLI 明确项目 UUID 读取 tomorin-mod/todo-list，没有本次 Demo/计数实施待办；完整游戏验收尚未执行，保留原条目。
+- gpt-6-luna 最终验收：15/15 根脚本及 7 个额外 Harness 全部退出 0；Dialogue Debug/Release 各 73 项、实际 Harmony 16 项和 Godot UI 23 项通过。新增无 Side、双方初始阵营、同阵营不推进和连续交换递增回归；未固定生产数值。首次旧 PowerShell 的编码/PATH 失败由现有隔离 PowerShell 7 原入口复跑解决，未修改业务或测试入口掩盖问题。报告：`.godot/mono/temp/DialogueValidation/demo-enemy/6-luna-report.md`。
+- Memory 主稿追加第十五节，明确最新无初始阵营合同取代默认脚本的旧 Side 必填要求；读回确认无 TODO 标志。全游戏实际输入观感仍待体验，不能由隔离自动化代替。
+
+2026-10-26 第四层直面未来结局与真影灯转场
+方案来源：引用聊天 01a17815-b74e-7d30-bf8b-714748e2de96；TomorinMod Basic Memory designs/第四层直面未来结局与真影灯转场设计.md（revision 2，P01–P08 已确认）。
+- 解锁现有“直面未来”，经原 BossMapRouteService 选择完整 TrueShadowTomorinBoss；Stage 纳入合法遭遇，默认普通路线保留。
+- 前置完整复用普通影灯卡组、阶段与伤害额度。真实死亡后隐藏血条、交互和意图，保留尸体并阻止胜利；玩家结束回合后由专用敌人 Move 进行转场。
+- 转场按本次 ScreenBreakFx Blackout 换入新实例，等待整体特效、独立 entrance 自然完成并回到 idle-1，再 await 现有 ShadowTomoriDialoguePower；转场不计入剧情行动。局部取消与战斗退出按里程碑处理，不重复生成或施加对话。
+- 实现独立六剧情状态、剧情免伤与灾厄施加/加层免疫、StoryLockHpPower、两次原生真实攻击、第六招纯动画。前三招具体动作仍为后续设计，本次仅独立 debuff 意图占位。
+- T7 玩家开始前幂等安装正式形态和首伤害门，再解除剧情保护并公开原卡组固定开场；直接生成 TrueShadowTomorin 的正式入口保留。
+- 独立场景引用敌人 ShadowTomorin 骨骼，局内名“高松灯”；双语文本和既有对话脚本顺序保持约定。
+- 修复 Windows 资源发布环境：本地构建依赖完整复制；隔离资产工程避开既有插件/重复扩展，使用标准 Godot 导出 API 保留原始音频；导出/核验失败中止且不覆盖旧包。非 Windows 保留原标准导出入口。
+- 标准 build、publish 成功，编译 0 错误。最终 PCK 独立核验旧734生产路径零丢失、91份源文本一致、65份原始音频MD5一致、入口/待机原生片段存在。
+- 主 Agent 全量及失败项补跑完成；gpt-6-luna 独立重跑构建和最终29入口，全通过。真影灯 xUnit 20、真实渲染转场26；源Spine173/1303帧；PCK Spine216/1334帧及入场16项/1次自然完成通过。无固定生产配置数值断言。
+- 独立反编译确认原版敌人回合不按 IsAlive 过滤保留实体，尸体会执行专用 Move，并于原生 PerformMove 收尾移除。
+- 用户明确完整游戏手动测试；未把隔离原生/渲染探针冒充完整游戏验收。保留前三招具体动作及用户实机验收 TODO；Basic Memory 只使用 CLI --project TomorinMod --local，不操作 blade-field-test。
+- 正式证据：本聊天 outputs/真影灯独立验证报告.txt；最终29入口逐项结果在本聊天 work/independent-validation/results.json。项目复现入口 tests/TrueShadowEnding.All.Tests.ps1。
+
+2026-10-27：实现并部署好结局先古遗物。
+来源：好结局遗物本地设计文档、无实体队友接口对话、TemariMod 本地 Memory 的 TemariMechanics.md 耳机右键记录及现有实现。
+新增四件先古遗物与四张0费先古召唤牌；复用旧遗物图标及已有角色骨骼/语音；召唤对应成员并移除相应追忆；爱音主动效果复用 Temari 原生同步动作结构。保留既有事件遗物及工作区其他修改。
+验证：TrueShadowStoryHarness 35/35；Companion Godot 69项；BandBossRelicRewards通过；dotnet publish 暂存导出及源资源核验通过。增量包1364项旧资源哈希保持、8项目标资源逐字节匹配；已部署 DLL/PCK/manifest 并核对SHA256。首次沙箱导出因Godot用户设置权限失败，提升权限后成功。旧包t-15.wav等源目录缺失资源由增量部署保留。
+文档：docs/GoodEndingRelics.md。备份与部署证据：build/good-ending-release。实机鼠标操作、多人实战及同时召唤的布局观感尚未手动验收。
+
+2026-10-27：为四张好结局先古召唤牌增加使用后移出本局效果，沿用本体PileType.None结算，在全部重放后移除，不进入弃牌或消耗牌堆。中英文描述及docs/GoodEndingRelics.md同步更新。39项真实程序集测试全部通过；资源增量校验保留1370项原资源、两份卡牌本地化与源文件一致；已备份并部署DLL/PCK/manifest，部署DLL与测试DLL哈希一致。证据位于build/good-ending-single-use与.tmp/good-ending-api/single-use-tests.log。
+本次 dotnet publish 暂存发布成功：Godot资源核验98份源文本、64份原始音频，失败0；正式部署使用已验证的增量包保留旧资源。
+
+2026-10-27：按本对话确认实现四张独立好结局支援牌，供外部逻辑生成，保持同名同图及相同追忆移除。爱音抽3回2能量；立希回10能量、保留消耗且不抽牌；乐奈X+2次六项等概率可重复随机效果，伤害打同一选定敌人；素世抽5、对选定敌人100缠绕10虚弱10易伤并消耗。
+新增队友攻击后回待机入口并修复Sprite长期包装的生命周期；保留原召唤卡使用后移除规则。测试53/53、Godot89项通过，暂存publish成功（98份文本、64份原音频核验无失败）。增量包保留1370项旧资源，两份cards.json与源文件逐字节一致。DLL/PCK/manifest已备份部署并核对哈希，部署DLL与测试产物一致。文档：docs/GoodEndingRelics.md；发布证据：build/good-ending-support。卡面实机布局与真实多人游玩尚未手测。
+
+2026-11-08：v0.4.2 发布整理。
+- 汇总第四层直面未来、真影灯、结局影片、回合对话、好结局遗物及队友支援、日文本地化和 Android 遗物初始化等当前项目内容；清单版本 v0.4.2，发布 DLL 版本 0.4.2.0。
+- 同步 CardIntent 和影灯对话旧测试到当前永久追忆及语音顺序；剧情生命测试使用独立伤害配置，避免绑定正式平衡数值；补齐 Godot 对话测试宿主的停止音乐入口。
+- 按实际 WAV 时长延长四句剧情对白的等待时间，避免录音被提前截断。
+- 完整回归 29 入口经失败项修复复验全部通过；另有队友、结局影片、剧情生命和 Temari 共存意图 UI 四组探针通过，遗物跨平台注册七场景通过。CardIntent 187、对话 Debug/Release 各88、剧情80、队友130项通过；发布 PCK Spine 220检查/1431帧通过。
+- Release build 与完整 publish 成功；安装包包含 Mod DLL/PCK/清单与 BaseLib 3.4.7，README 安装路径和版本链接同步更新。验证证据和发布附件暂存于 build/release-v0.4.2；完整游戏手动验收仍独立保留。

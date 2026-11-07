@@ -525,6 +525,8 @@ public sealed class CardIntentMoveState : MoveState
     /// <summary>正式阶段牌组读取权威阶段模板；旧单阶段测试牌组保留调用方覆盖规则。</summary>
     private EnemyCardPlanningRules ResolveRules(EnemyCardPhase phase)
     {
+        if (Owner is BaseCardIntentMonsterModel monster && monster.GetCardIntentPlanningRules(this) is { } rules)
+            return rules;
         EnemyCardContentDirectory directory = EnemyCardDeckRegistry.GetContentDirectory(DeckId);
         return phase == EnemyCardPhase.None
             ? _rules

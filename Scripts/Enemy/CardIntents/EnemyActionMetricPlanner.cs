@@ -97,7 +97,7 @@ public sealed class EnemyActionMetricPlanner
     {
         _rules = rules ?? throw new ArgumentNullException(nameof(rules));
         _scoreCalculator = scoreCalculator ?? throw new ArgumentNullException(nameof(scoreCalculator));
-        _resolutionPlanner = new(new EnemyCardMaterialResolver(rules.PreferHandForCompose));
+        _resolutionPlanner = new(new EnemyCardMaterialResolver(rules.PreferHandForCompose, rules.MaterialSupply is not null));
     }
 
     /// <summary>
@@ -172,32 +172,10 @@ public sealed class EnemyActionMetricPlanner
 
             try
             {
-                EnemyPreparedPlanningState resolutionTransaction = state.CreatePreparedPlanningState(
-                    candidate,
-                    preparationCycle.Delta);
-                EnemyProjectionInitialState projectionInitialState = CreateProjectionInitialState(
-                    state.ActivePhase,
-                    resolutionTransaction);
-                EnemyEffectiveCardLedger effectiveCardLedger = new();
-                PreparedEnemyCardSource[] retainedSources = state.RetainedCards
-                    .Select(card => _resolutionPlanner.PlanSource(
-                        card,
-                        checked(resolutionTransaction.GetReplayCount(card.InstanceKey) + 1),
-                        resolutionTransaction,
-                        context.RandomSource,
-                        _rules.StepLimit,
-                        effectiveCardLedger))
-                    .ToArray();
-                EnemyEffectiveCardLedger metricLedger = _rules.ExcludeRetainedFromLimits
-                    ? new EnemyEffectiveCardLedger()
-                    : effectiveCardLedger;
-                PreparedEnemyCardSource[] sources = retainedSources.Concat(selected.Select(card =>
-                    _resolutionPlanner.PlanSource(card,
-                        checked(resolutionTransaction.GetReplayCount(card.InstanceKey) + 1),
-                        resolutionTransaction, context.RandomSource, _rules.StepLimit, metricLedger))).ToArray();
-                EnemyFrozenEffectiveCardState[] effectiveStates = effectiveCardLedger.States.Values
-                    .Concat(ReferenceEquals(metricLedger, effectiveCardLedger) ? [] : metricLedger.States.Values)
-                    .ToArray();
+                FrozenCandidate frozen = FreezeCandidate(state, candidate, selected, preparationCycle.Delta, context.RandomSource);
+                EnemyProjectionInitialState projectionInitialState = frozen.InitialState;
+                PreparedEnemyCardSource[] sources = frozen.Sources;
+                EnemyFrozenEffectiveCardState[] effectiveStates = frozen.EffectiveStates;
                 EnemySoftLockDiagnostic provisionalDiagnostic = new(
                     staticScore,
                     new EnemyActionRiskScore(decimal.Zero, decimal.Zero, decimal.Zero, decimal.Zero),
@@ -213,7 +191,7 @@ public sealed class EnemyActionMetricPlanner
                     selected,
                     sources,
                     provisionalDiagnostic,
-                    preparationCycle.Delta,
+                    frozen.Delta,
                     effectiveStates,
                     state.ActivePhase);
                 EnemyActionProjectionInput projectionInput = context.CreateProjectionInput(
@@ -261,7 +239,7 @@ public sealed class EnemyActionMetricPlanner
                     selected,
                     sources,
                     finalDiagnostic,
-                    preparationCycle.Delta,
+                    frozen.Delta,
                     effectiveStates,
                     state.ActivePhase);
                 if (overAnyLock)
@@ -282,6 +260,7 @@ public sealed class EnemyActionMetricPlanner
                     continue;
                 }
 
+                state.ExtendPreparationDelta(action.PreActionInventoryDelta);
                 state.CommitPreparedAction(candidate, action);
                 context.StoreAcceptedProjection(projection);
                 return action;
@@ -317,6 +296,7 @@ public sealed class EnemyActionMetricPlanner
                 fallback.Action.PreActionInventoryDelta,
                 fallback.Action.EffectiveCardStates.Values,
                 fallback.Action.Phase);
+            state.ExtendPreparationDelta(fallbackAction.PreActionInventoryDelta);
             state.CommitPreparedAction(fallback.Candidate, fallbackAction);
             context.StoreAcceptedProjection(fallback.Projection);
             return fallbackAction;
@@ -328,6 +308,43 @@ public sealed class EnemyActionMetricPlanner
         state.MarkFault(faultDiagnostic);
         throw new EnemyCandidatePlanningException(faultDiagnostic, rejections, planningFailure);
     }
+
+    private FrozenCandidate FreezeCandidate(EnemyCardCombatState state, EnemyCardPlanningStateSnapshot candidate,
+        IReadOnlyList<BaseEnemyCard> selected, EnemyPreparedPreActionInventoryDelta initialDelta,
+        IEnemyCardRandomSource random)
+    {
+        EnemyPreparedPreActionInventoryDelta delta = initialDelta;
+        EnemyPlanningReplayRandom replayRandom = new(random);
+        for (int supplied = 0; supplied <= _rules.StepLimit; supplied++)
+        {
+            replayRandom.Rewind();
+            EnemyPreparedPlanningState transaction = state.CreatePreparedPlanningState(candidate, delta);
+            EnemyProjectionInitialState initial = CreateProjectionInitialState(state.ActivePhase, transaction);
+            EnemyEffectiveCardLedger ledger = new();
+            try
+            {
+                PreparedEnemyCardSource[] retained = state.RetainedCards.Select(card =>
+                    _resolutionPlanner.PlanSource(card, checked(transaction.GetReplayCount(card.InstanceKey) + 1),
+                        transaction, replayRandom, _rules.StepLimit, ledger)).ToArray();
+                EnemyEffectiveCardLedger metricLedger = _rules.ExcludeRetainedFromLimits ? new() : ledger;
+                PreparedEnemyCardSource[] sources = retained.Concat(selected.Select(card =>
+                    _resolutionPlanner.PlanSource(card, checked(transaction.GetReplayCount(card.InstanceKey) + 1),
+                        transaction, replayRandom, _rules.StepLimit, metricLedger))).ToArray();
+                return new(delta, initial, sources, ledger.States.Values
+                    .Concat(ReferenceEquals(metricLedger, ledger) ? [] : metricLedger.States.Values).ToArray());
+            }
+            catch (EnemyMaterialSupplyRequiredException) when (_rules.MaterialSupply is not null)
+            {
+                long sequence = checked(state.CollectionInventory.NextSequence + delta.AddedAvailable.Count);
+                delta = new([.. delta.AddedAvailable, new EnemyCollectionInstance(_rules.MaterialSupply, sequence)]);
+            }
+        }
+        throw new InvalidOperationException("素材补足超出本轮步骤预算，拒绝公开不完整行动。");
+    }
+
+    private sealed record FrozenCandidate(EnemyPreparedPreActionInventoryDelta Delta,
+        EnemyProjectionInitialState InitialState, PreparedEnemyCardSource[] Sources,
+        EnemyFrozenEffectiveCardState[] EffectiveStates);
 
     private sealed record CompleteOverLockCandidate(
         int Attempt,

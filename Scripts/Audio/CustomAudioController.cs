@@ -137,26 +137,36 @@ public static class CustomAudioController
     //音效相关
     public static void PlaySfx(string path)
     {
-        var player = CustomSfxPlayer;
+        TryPlaySfx(path);
+    }
 
+    /// <summary>播放存在的音效；支持带扩展名的语音路径，旧编号仍默认使用 MP3。</summary>
+    public static bool TryPlaySfx(string path)
+    {
         if (!_sfxDict.TryGetValue(path, out var sfxStream))
         {
-            sfxStream = GD.Load<AudioStream>(GetSfxPath(path));
+            string resourcePath = GetSfxPath(path);
+            if (!ResourceLoader.Exists(resourcePath))
+                return false;
+            sfxStream = GD.Load<AudioStream>(resourcePath);
             if (sfxStream == null)
-                return;
+                return false;
 
             _sfxDict[path] = sfxStream;
         }
         
+        var player = CustomSfxPlayer;
         player.Stream = sfxStream;
 
         // 6. 开始播放
         player.Play();
+        return true;
     }
 
     private static string GetSfxPath(string path)
     {
-        return $"res://STS2_Tomorin_Mod/sound/sfx/{path}.mp3";
+        string extension = System.IO.Path.HasExtension(path) ? string.Empty : ".mp3";
+        return $"res://STS2_Tomorin_Mod/sound/sfx/{path}{extension}";
     }
 
     private static string GetBgmPath(string path)

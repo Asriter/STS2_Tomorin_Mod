@@ -1,0 +1,584 @@
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.Helpers;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Rooms;
+using MegaCrit.Sts2.Core.Runs;
+using STS2_Tomorin_Mod.Commands;
+using STS2_Tomorin_Mod.Dialogue;
+using Xunit;
+
+namespace DialogueHarness;
+
+/// <summary>通过原生命令替身执行真实能力调度及其完整等待链。</summary>
+public sealed class PowerTests
+{
+    /// <summary>无阵营脚本在双方起始时均按真实交换次数递增，同阵营通知不消耗任何索引。</summary>
+    [Theory]
+    [InlineData(CombatSide.Player)]
+    [InlineData(CombatSide.Enemy)]
+    public void SideIndependentScriptAdvancesOnEveryRealSwap(CombatSide start)
+    {
+        var initial = ScriptData.Block(0, ScriptData.Line("unrestricted-start"));
+        var next = ScriptData.Block(initial.TurnIndex + 1, ScriptData.Line("unrestricted-next"));
+        var later = ScriptData.Block(next.TurnIndex + 1, ScriptData.Line("unrestricted-later"));
+        var last = ScriptData.Block(later.TurnIndex + 1, ScriptData.Line("unrestricted-last"));
+        DialogueTurnBlock[] script = [initial, next, later, last];
+        Assert.All(script, block => Assert.Null(block.Side));
+        using var fixture = new PowerFixture(script, start);
+        Task pending = fixture.Apply();
+        var currentSide = start;
+        var previousIndex = initial.TurnIndex;
+        foreach (var block in script)
+        {
+            var shown = fixture.View.Next();
+            Assert.Same(block.Lines.Single(), shown.Line);
+            Assert.Equal(block.TurnIndex, shown.Context.TurnIndex);
+            Assert.Equal(currentSide, shown.Context.Side);
+            Assert.False(pending.IsCompleted);
+            fixture.Loop.Complete(fixture.Boundary(currentSide));
+            fixture.View.AssertNoPresentation();
+            Assert.False(pending.IsCompleted);
+            fixture.FinishLine();
+            fixture.Loop.Complete(pending);
+            if (ReferenceEquals(block, last))
+                break;
+
+            Assert.Contains(fixture.Power, fixture.Owner.Powers);
+            Assert.False(fixture.Power.IsPlaying);
+            fixture.View.AssertClean(destroyed: false);
+            fixture.Loop.Complete(fixture.Boundary(currentSide));
+            fixture.View.AssertNoPresentation();
+            currentSide = ScriptData.Opposite(currentSide);
+            pending = fixture.Boundary(currentSide);
+            previousIndex++;
+            Assert.Equal(previousIndex, script[Array.IndexOf(script, block) + 1].TurnIndex);
+        }
+
+        Assert.Equal(script.SelectMany(block => block.Lines), fixture.View.History.Select(item => item.Line));
+        Assert.DoesNotContain(fixture.Power, fixture.Owner.Powers);
+        Assert.False(fixture.Power.IsPlaying);
+        fixture.View.AssertClean(destroyed: true);
+        fixture.AssertUnsubscribed();
+    }
+
+    /// <summary>初始施加必须等待句末，正常播放清理结束后才进入自动移除。</summary>
+    [Fact]
+    public void InitialApplyWaitsUntilSentenceEndsAndRemovesWithoutSelfDeadlock()
+    {
+        var block = ScriptData.Block(0, CombatSide.Player, ScriptData.Line("initial"));
+        using var fixture = new PowerFixture([block]);
+        PowerCmd.BeforeRemove = power =>
+        {
+            Assert.Same(fixture.Power, power);
+            Assert.False(fixture.Power.IsPlaying);
+            fixture.View.AssertClean(destroyed: false);
+        };
+        var applied = fixture.Apply();
+        var shown = fixture.View.Next();
+        Assert.Same(block.Lines.Single(), shown.Line);
+        Assert.Equal(block.TurnIndex, shown.Context.TurnIndex);
+        Assert.False(applied.IsCompleted);
+        Assert.True(fixture.Power.IsPlaying);
+        Assert.Contains(fixture.Power, fixture.Owner.Powers);
+        Assert.False(fixture.Power.IsVisible);
+        Assert.False(fixture.Power.ShouldPlayVfx);
+        Assert.Empty(PowerCmd.Removes);
+
+        fixture.View.Frame(shown.Line.PauseSeconds / 2);
+        fixture.Loop.Drain();
+        Assert.False(applied.IsCompleted);
+        fixture.View.Frame(shown.Line.PauseSeconds / 2);
+        Assert.Same(fixture.Power, fixture.Loop.Complete(applied));
+        Assert.DoesNotContain(fixture.Power, fixture.Owner.Powers);
+        Assert.Same(fixture.Power, Assert.Single(PowerCmd.Removes));
+        fixture.View.AssertClean(destroyed: true);
+        fixture.AssertUnsubscribed();
+    }
+
+    /// <summary>持有期间重复施加或重复初始化均返回现有对象，不重置进度或重播。</summary>
+    [Fact]
+    public void ApplyOnceWhileHeldNeverReappliesOrResetsProgress()
+    {
+        var initial = ScriptData.Block(0, CombatSide.Player, ScriptData.Line("initial-held"));
+        var future = ScriptData.Block(initial.TurnIndex + 1, ScriptData.Opposite(initial.Side!.Value),
+            ScriptData.Line("future-held"));
+        using var fixture = new PowerFixture([initial, future]);
+        var initialApply = fixture.Apply();
+        fixture.View.Next();
+        ApplyCall[] calls = PowerCmd.Applies.ToArray();
+        Assert.Same(fixture.Power, fixture.Loop.Complete(fixture.Apply()));
+        fixture.Loop.Complete(fixture.Power.AfterApplied(fixture.Owner, null));
+        Assert.Equal(calls, PowerCmd.Applies);
+        Assert.False(initialApply.IsCompleted);
+        fixture.View.AssertNoPresentation();
+        fixture.FinishLine();
+        fixture.Loop.Complete(initialApply);
+        Assert.Contains(fixture.Power, fixture.Owner.Powers);
+        Assert.Empty(PowerCmd.Removes);
+        fixture.View.AssertClean(destroyed: false);
+
+        Assert.Same(fixture.Power, fixture.Loop.Complete(fixture.Apply()));
+        Assert.Equal(calls, PowerCmd.Applies);
+        fixture.Loop.Complete(fixture.Boundary(initial.Side!.Value));
+        fixture.View.AssertNoPresentation();
+        var boundary = fixture.Boundary(future.Side!.Value);
+        var shown = fixture.View.Next();
+        Assert.Same(future.Lines.Single(), shown.Line);
+        Assert.Equal(future.TurnIndex, shown.Context.TurnIndex);
+        Assert.False(boundary.IsCompleted);
+        fixture.FinishLine();
+        fixture.Loop.Complete(boundary);
+        fixture.AssertUnsubscribed();
+    }
+
+    /// <summary>初始局部计数独立于全局轮次，且双方切换才推进配置匹配。</summary>
+    [Theory]
+    [InlineData(CombatSide.Player, 47)]
+    [InlineData(CombatSide.Enemy, 91)]
+    public void SideChangesAdvanceLocalIndexButSameSideNeverReplays(CombatSide start, int globalRound)
+    {
+        var initial = ScriptData.Block(0, start, ScriptData.Line("local-start"));
+        var next = ScriptData.Block(initial.TurnIndex + 1, ScriptData.Opposite(start), ScriptData.Line("local-next"));
+        var last = ScriptData.Block(next.TurnIndex + 1, start, ScriptData.Line("local-last"));
+        using var fixture = new PowerFixture([initial, next, last], start);
+        fixture.Combat.RoundNumber = globalRound;
+        var apply = fixture.Apply();
+        var previous = fixture.View.Next();
+        Assert.Equal(initial.TurnIndex, previous.Context.TurnIndex);
+        Assert.NotEqual(fixture.Combat.RoundNumber, previous.Context.TurnIndex);
+        Assert.Equal(start, previous.Context.Side);
+        fixture.Loop.Complete(fixture.Boundary(start));
+        fixture.View.AssertNoPresentation();
+        Assert.False(apply.IsCompleted);
+        fixture.FinishLine();
+        fixture.Loop.Complete(apply);
+
+        foreach (var block in new[] { next, last })
+        {
+            fixture.Combat.RoundNumber += globalRound;
+            fixture.Loop.Complete(fixture.Boundary(previous.Context.Side));
+            fixture.View.AssertNoPresentation();
+            var wait = fixture.Boundary(block.Side!.Value);
+            var current = fixture.View.Next();
+            Assert.Same(block.Lines.Single(), current.Line);
+            Assert.Equal(previous.Context.TurnIndex + 1, current.Context.TurnIndex);
+            Assert.Equal(block.TurnIndex, current.Context.TurnIndex);
+            Assert.Equal(block.Side, current.Context.Side);
+            Assert.NotEqual(fixture.Combat.RoundNumber, current.Context.TurnIndex);
+            Assert.False(wait.IsCompleted);
+            fixture.Loop.Complete(fixture.Boundary(block.Side!.Value));
+            fixture.View.AssertNoPresentation();
+            Assert.False(wait.IsCompleted);
+            fixture.FinishLine();
+            fixture.Loop.Complete(wait);
+            previous = current;
+        }
+        Assert.Equal(new[] { initial, next, last }.SelectMany(block => block.Lines),
+            fixture.View.History.Select(item => item.Line));
+        Assert.Single(fixture.Power.CreatedViews);
+        fixture.AssertUnsubscribed();
+    }
+
+    /// <summary>同边界多块按声明及块内顺序播放，不能因未来块先声明而丢失。</summary>
+    [Fact]
+    public void SameBoundaryBlocksStayOrderedAndFutureBlockSurvives()
+    {
+        var first = ScriptData.Line("ordered-first");
+        var middle = ScriptData.Line("ordered-middle", speaker: DialogueSpeaker.AllPlayers);
+        var last = ScriptData.Line("ordered-last");
+        var initial = ScriptData.Block(0, CombatSide.Player, first);
+        var later = ScriptData.Block(initial.TurnIndex + 1, ScriptData.Opposite(initial.Side!.Value), ScriptData.Line("later"));
+        var second = ScriptData.Block(initial.TurnIndex, initial.Side!.Value, middle, last);
+        using var fixture = new PowerFixture([later, initial, second]);
+        var apply = fixture.Apply();
+        foreach (var expected in new[] { first, middle, last })
+        {
+            var shown = fixture.View.Next();
+            Assert.Same(expected, shown.Line);
+            Assert.Equal(expected.Speaker, shown.Line.Speaker);
+            Assert.Equal(initial.TurnIndex, shown.Context.TurnIndex);
+            Assert.False(apply.IsCompleted);
+            fixture.FinishLine();
+        }
+        fixture.Loop.Complete(apply);
+        Assert.Empty(PowerCmd.Removes);
+        Assert.Contains(fixture.Power, fixture.Owner.Powers);
+        fixture.View.AssertClean(destroyed: false);
+        var boundary = fixture.Boundary(later.Side!.Value);
+        Assert.Same(later.Lines.Single(), fixture.View.Next().Line);
+        fixture.FinishLine();
+        fixture.Loop.Complete(boundary);
+        Assert.Equal(new[] { first, middle, last }.Concat(later.Lines),
+            fixture.View.History.Select(item => item.Line));
+        fixture.AssertUnsubscribed();
+    }
+
+    /// <summary>空脚本或当前边界只有空台词块时直接移除，不创建任何视图。</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EmptyScriptOrEmptyLinesRemovesWithoutCreatingView(bool emptyBlocks)
+    {
+        DialogueTurnBlock[] script = emptyBlocks
+            ? [ScriptData.Block(0, CombatSide.Player), ScriptData.Block(0, CombatSide.Player)]
+            : [];
+        using var fixture = new PowerFixture(script);
+        Assert.Same(fixture.Power, fixture.Loop.Complete(fixture.Apply()));
+        Assert.Empty(fixture.Power.CreatedViews);
+        Assert.Empty(fixture.View.Operations);
+        Assert.Same(fixture.Power, Assert.Single(PowerCmd.Removes));
+        Assert.DoesNotContain(fixture.Power, fixture.Owner.Powers);
+        fixture.AssertUnsubscribed();
+    }
+
+    /// <summary>无当前块及中间空边界都保留未来队列，初次真正播放才创建视图。</summary>
+    [Fact]
+    public void GapsAndEmptyBlocksPreserveFutureQueueWithoutPrematureView()
+    {
+        var empty = ScriptData.Block(1, CombatSide.Enemy);
+        var future = ScriptData.Block(empty.TurnIndex + 1, ScriptData.Opposite(empty.Side!.Value), ScriptData.Line("after-gap"));
+        using var fixture = new PowerFixture([empty, future]);
+        fixture.Loop.Complete(fixture.Apply());
+        Assert.Empty(fixture.Power.CreatedViews);
+        fixture.Loop.Complete(fixture.Boundary(empty.Side!.Value));
+        Assert.Empty(fixture.Power.CreatedViews);
+        Assert.Contains(fixture.Power, fixture.Owner.Powers);
+        Assert.Empty(PowerCmd.Removes);
+        var wait = fixture.Boundary(future.Side!.Value);
+        var shown = fixture.View.Next();
+        Assert.Equal(future.TurnIndex, shown.Context.TurnIndex);
+        Assert.Same(future.Lines.Single(), shown.Line);
+        Assert.False(wait.IsCompleted);
+        fixture.FinishLine();
+        fixture.Loop.Complete(wait);
+        Assert.DoesNotContain(fixture.Power, fixture.Owner.Powers);
+        fixture.AssertUnsubscribed();
+    }
+
+    /// <summary>匹配必须同时满足局部计数与阵营；其他战斗的钩子不能推进当前能力。</summary>
+    [Fact]
+    public void MatchingRequiresBothIndexAndSideAndOriginalCombat()
+    {
+        var wrongSide = ScriptData.Block(1, CombatSide.Player, ScriptData.Line("wrong-side"));
+        var future = ScriptData.Block(wrongSide.TurnIndex + 1, wrongSide.Side!.Value, ScriptData.Line("right-pair"));
+        using var fixture = new PowerFixture([wrongSide, future]);
+        fixture.Loop.Complete(fixture.Apply());
+        var foreign = new FakeCombatState { CurrentSide = CombatSide.Enemy };
+        fixture.Loop.Complete(fixture.Power.BeforeSideTurnStart(fixture.Choice,
+            foreign.CurrentSide, foreign.Creatures, foreign));
+        Assert.Empty(fixture.Power.CreatedViews);
+        fixture.Loop.Complete(fixture.Boundary(ScriptData.Opposite(wrongSide.Side!.Value)));
+        Assert.Empty(fixture.Power.CreatedViews);
+        var wait = fixture.Boundary(future.Side!.Value);
+        var shown = fixture.View.Next();
+        Assert.Same(future.Lines.Single(), shown.Line);
+        Assert.Equal(future.TurnIndex, shown.Context.TurnIndex);
+        fixture.FinishLine();
+        fixture.Loop.Complete(wait);
+        Assert.DoesNotContain(fixture.View.History, item => ReferenceEquals(item.Line, wrongSide.Lines.Single()));
+        Assert.Contains(fixture.Power, fixture.Owner.Powers);
+        fixture.Loop.Complete(PowerCmd.Remove(fixture.Power));
+        fixture.AssertUnsubscribed();
+    }
+
+    /// <summary>公开施加入口拒绝非单人、非交互及无战斗环境，不调用原生命令。</summary>
+    [Theory]
+    [InlineData("multiplayer")]
+    [InlineData("multiple-players")]
+    [InlineData("no-players")]
+    [InlineData("noninteractive")]
+    [InlineData("no-combat")]
+    public void UnsupportedEnvironmentDoesNotApplyOrPlay(string mode)
+    {
+        using var fixture = new PowerFixture([ScriptData.Block(0, CombatSide.Player, ScriptData.Line("unsupported"))]);
+        ConfigureUnsupported(fixture, mode);
+        Assert.Null(fixture.Loop.Complete(fixture.Apply()));
+        Assert.Empty(PowerCmd.Applies);
+        Assert.Empty(fixture.Owner.Powers);
+        Assert.Empty(fixture.Power.CreatedViews);
+        Assert.Empty(fixture.View.Operations);
+        fixture.AssertUnsubscribed();
+    }
+
+    /// <summary>绕过公开命令直接挂载到不受支持环境时，基类仍会立即移除且不播放。</summary>
+    [Theory]
+    [InlineData("multiplayer")]
+    [InlineData("multiple-players")]
+    [InlineData("no-players")]
+    [InlineData("noninteractive")]
+    [InlineData("no-combat")]
+    public void DirectApplyInUnsupportedEnvironmentRemovesWithoutView(string mode)
+    {
+        using var fixture = new PowerFixture([ScriptData.Block(0, CombatSide.Player, ScriptData.Line("direct"))]);
+        ConfigureUnsupported(fixture, mode);
+        fixture.Loop.Complete(PowerCmd.Apply<ScriptedPower>(fixture.Choice, fixture.Owner,
+            1, fixture.Owner, null, silent: true));
+        Assert.Empty(fixture.Power.CreatedViews);
+        Assert.DoesNotContain(fixture.Power, fixture.Owner.Powers);
+        Assert.Same(fixture.Power, Assert.Single(PowerCmd.Removes));
+        fixture.AssertUnsubscribed();
+    }
+
+    /// <summary>播放间隙切到不受支持模式不创建视图；恢复后仍按原局部进度匹配。</summary>
+    [Theory]
+    [InlineData("multiplayer")]
+    [InlineData("multiple-players")]
+    [InlineData("noninteractive")]
+    public void UnsupportedBoundaryDoesNotPlayOrAdvancePendingQueue(string mode)
+    {
+        var future = ScriptData.Block(1, CombatSide.Enemy, ScriptData.Line("after-mode-restored"));
+        using var fixture = new PowerFixture([future]);
+        fixture.Loop.Complete(fixture.Apply());
+        ConfigureUnsupported(fixture, mode);
+        fixture.Loop.Complete(fixture.Boundary(future.Side!.Value));
+        Assert.Empty(fixture.Power.CreatedViews);
+        Assert.Empty(fixture.View.History);
+        Assert.Contains(fixture.Power, fixture.Owner.Powers);
+
+        RunManager.Instance.IsSingleplayerOrFakeMultiplayer = true;
+        NonInteractiveMode.IsActive = false;
+        if (mode == "multiple-players")
+            fixture.Combat.PlayerList.RemoveAt(fixture.Combat.PlayerList.Count - 1);
+        var wait = fixture.Boundary(future.Side!.Value);
+        var shown = fixture.View.Next();
+        Assert.Equal(future.TurnIndex, shown.Context.TurnIndex);
+        Assert.Same(future.Lines.Single(), shown.Line);
+        fixture.FinishLine();
+        fixture.Loop.Complete(wait);
+        fixture.AssertUnsubscribed();
+    }
+
+    /// <summary>施加链及后续回合链中的外部取消路径都先清理，再释放等待者。</summary>
+    [Theory]
+    [InlineData("remove", false)]
+    [InlineData("after-removed", false)]
+    [InlineData("death", false)]
+    [InlineData("leave", false)]
+    [InlineData("combat-event", false)]
+    [InlineData("combat-hook", false)]
+    [InlineData("view-exit", false)]
+    [InlineData("combat-exit", false)]
+    [InlineData("remove", true)]
+    [InlineData("after-removed", true)]
+    [InlineData("death", true)]
+    [InlineData("leave", true)]
+    [InlineData("combat-event", true)]
+    [InlineData("combat-hook", true)]
+    [InlineData("view-exit", true)]
+    [InlineData("combat-exit", true)]
+    public void LifecycleCancellationCleansBeforeWaitingCommandResumes(string reason, bool laterBoundary)
+    {
+        var initial = ScriptData.Block(0, CombatSide.Player, ScriptData.Line("lifecycle-start"));
+        var future = ScriptData.Block(initial.TurnIndex + 1, ScriptData.Opposite(initial.Side!.Value),
+            ScriptData.Line("lifecycle-next"), ScriptData.Line("must-not-play"));
+        using var fixture = new PowerFixture([initial, future]);
+        Task waiting = fixture.Apply();
+        fixture.View.Next();
+        if (laterBoundary)
+        {
+            fixture.FinishLine();
+            fixture.Loop.Complete(waiting);
+            waiting = fixture.Boundary(future.Side!.Value);
+            Assert.Same(future.Lines.First(), fixture.View.Next().Line);
+        }
+        Assert.False(waiting.IsCompleted);
+        var observed = ObserveCleanup(waiting, fixture);
+        var cleanupAtSignal = new List<bool>();
+        fixture.Loop.OnResumePosted = () => cleanupAtSignal.Add(
+            fixture.View.ActiveLine is null && !fixture.View.VoiceActive && !fixture.View.AnimationActive &&
+            !fixture.View.IsOpen && fixture.View.IsDestroyed);
+        fixture.View.OnClear = () => Assert.False(observed.IsCompleted);
+        TriggerCancellation(fixture, reason);
+        fixture.View.OnClear = null;
+        fixture.Loop.Complete(observed);
+        fixture.Loop.OnResumePosted = null;
+        Assert.NotEmpty(cleanupAtSignal);
+        Assert.All(cleanupAtSignal, clean => Assert.True(clean));
+        fixture.Loop.Complete(waiting);
+        fixture.View.AssertClean(destroyed: true);
+        fixture.AssertUnsubscribed();
+        fixture.View.AssertNoPresentation();
+        Assert.True(fixture.View.Operations.IndexOf("destroy") < fixture.View.Operations.IndexOf("resumed"));
+
+        Presentation[] history = fixture.View.History.ToArray();
+        string[] operations = fixture.View.Operations.ToArray();
+        fixture.Owner.Die();
+        fixture.Combat.Leave(fixture.Owner);
+        CombatManager.Instance.EndCombat();
+        fixture.View.Exit();
+        fixture.View.Skip();
+        fixture.View.Frame(double.MaxValue);
+        fixture.Loop.Complete(fixture.Power.AfterRemoved(fixture.Owner));
+        fixture.Loop.Complete(fixture.Boundary(future.Side!.Value));
+        Assert.Equal(history, fixture.View.History);
+        Assert.Equal(operations, fixture.View.Operations);
+    }
+
+    /// <summary>尚未创建遮罩和段落间已关闭遮罩时，退出也撤销订阅且不再调度未来块。</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CombatExitCleansDormantPowerWithoutCreatingView(bool afterInitialQueue)
+    {
+        var initial = ScriptData.Block(0, CombatSide.Player, ScriptData.Line("before-dormant"));
+        var future = ScriptData.Block(initial.TurnIndex + 1, ScriptData.Opposite(initial.Side!.Value),
+            ScriptData.Line("never-after-exit"));
+        using var fixture = new PowerFixture(afterInitialQueue ? [initial, future] : [future]);
+        var apply = fixture.Apply();
+        if (afterInitialQueue)
+        {
+            Assert.Same(initial.Lines.Single(), fixture.View.Next().Line);
+            fixture.FinishLine();
+        }
+        fixture.Loop.Complete(apply);
+        Assert.Contains(fixture.Power, fixture.Owner.Powers);
+        Assert.Empty(PowerCmd.Removes);
+        if (!afterInitialQueue)
+            Assert.Empty(fixture.Power.CreatedViews);
+
+        Presentation[] history = fixture.View.History.ToArray();
+        fixture.Power.CancelForCombatExit();
+        Assert.False(fixture.Power.IsPlaying);
+        fixture.AssertUnsubscribed();
+        if (afterInitialQueue)
+            fixture.View.AssertClean(destroyed: true);
+        else
+            Assert.Empty(fixture.View.Operations);
+        string[] operations = fixture.View.Operations.ToArray();
+        fixture.Power.CancelForCombatExit();
+        fixture.Loop.Complete(fixture.Boundary(future.Side!.Value));
+        Assert.Equal(history, fixture.View.History);
+        Assert.Equal(operations, fixture.View.Operations);
+    }
+
+    /// <summary>真实命令收到原始上下文、施加者及来源；没有隐藏的替换或额外 Apply。</summary>
+    [Fact]
+    public void ApplyForwardsNativeContextAndSource()
+    {
+        using var fixture = new PowerFixture([]);
+        var source = new CardModel();
+        var applier = new Creature();
+        fixture.Loop.Complete(DialoguePowerCmd.ApplyOnce<ScriptedPower>(fixture.Choice, fixture.Owner, applier, source));
+        var call = Assert.Single(PowerCmd.Applies);
+        Assert.Same(fixture.Choice, call.Context);
+        Assert.Same(fixture.Owner, call.Owner);
+        Assert.Same(applier, call.Applier);
+        Assert.Same(source, call.CardSource);
+        Assert.True(call.Silent);
+        Assert.True(call.Amount > default(decimal));
+    }
+
+    /// <summary>正常移除只撤销本能力订阅，保留其他观察者且不留下本能力回调。</summary>
+    [Fact]
+    public void RemovalPreservesUnrelatedEventSubscribers()
+    {
+        var block = ScriptData.Block(0, CombatSide.Player, ScriptData.Line("subscriptions"));
+        using var fixture = new PowerFixture([block]);
+        var notifications = new List<string>();
+        Action<Creature> death = _ => notifications.Add("death");
+        Action<ICombatState> changed = _ => notifications.Add("changed");
+        Action<CombatRoom> ended = _ => notifications.Add("ended");
+        fixture.Owner.Died += death;
+        fixture.Combat.CreaturesChanged += changed;
+        CombatManager.Instance.CombatEnded += ended;
+        Delegate[] deaths = fixture.Owner.DeathSubscriptions;
+        Delegate[] changes = fixture.Combat.ChangeSubscriptions;
+        Delegate[] ends = CombatManager.Instance.EndSubscriptions;
+        try
+        {
+            var apply = fixture.Apply();
+            fixture.View.Next();
+            Assert.Contains(fixture.Owner.DeathSubscriptions, callback => !deaths.Contains(callback));
+            Assert.Contains(fixture.Combat.ChangeSubscriptions, callback => !changes.Contains(callback));
+            Assert.Contains(CombatManager.Instance.EndSubscriptions, callback => !ends.Contains(callback));
+            fixture.FinishLine();
+            fixture.Loop.Complete(apply);
+            Assert.Equal(deaths, fixture.Owner.DeathSubscriptions);
+            Assert.Equal(changes, fixture.Combat.ChangeSubscriptions);
+            Assert.Equal(ends, CombatManager.Instance.EndSubscriptions);
+            string[] operations = fixture.View.Operations.ToArray();
+            fixture.Owner.Die();
+            fixture.Combat.Leave(fixture.Owner);
+            CombatManager.Instance.EndCombat();
+            Assert.Equal(new[] { "death", "changed", "ended" }, notifications);
+            Assert.Equal(operations, fixture.View.Operations);
+        }
+        finally
+        {
+            fixture.Owner.Died -= death;
+            fixture.Combat.CreaturesChanged -= changed;
+            CombatManager.Instance.CombatEnded -= ended;
+        }
+        fixture.AssertUnsubscribed();
+    }
+
+    /// <summary>移除后的再次施加不受跨战斗历史账本阻止，使用新实例和全新初始进度。</summary>
+    [Fact]
+    public void RemovedPowerDoesNotPreventFreshApplication()
+    {
+        var initial = ScriptData.Block(0, CombatSide.Player, ScriptData.Line("fresh"));
+        using var fixture = new PowerFixture([initial]);
+        var firstApply = fixture.Apply();
+        var first = fixture.View.Next();
+        fixture.FinishLine();
+        fixture.Loop.Complete(firstApply);
+        var newView = new RecordingView();
+        var newPower = new ScriptedPower([initial], newView);
+        PowerCmd.Register(() => newPower);
+        var reapplied = fixture.Apply();
+        var second = newView.Next();
+        Assert.NotSame(fixture.Power, fixture.Owner.GetPower<ScriptedPower>());
+        Assert.Equal(first.Context.TurnIndex, second.Context.TurnIndex);
+        Assert.Same(first.Line, second.Line);
+        Assert.False(reapplied.IsCompleted);
+        newView.Skip();
+        Assert.Same(newPower, fixture.Loop.Complete(reapplied));
+        Assert.Equal(new[] { fixture.Power, newPower }, PowerCmd.Removes);
+        newView.AssertClean(destroyed: true);
+        fixture.AssertUnsubscribed();
+    }
+
+    /// <summary>等待实际外层任务后立刻检查资源和全部原生订阅。</summary>
+    private static async Task ObserveCleanup(Task waiting, PowerFixture fixture)
+    {
+        await waiting;
+        fixture.View.AssertClean(destroyed: true);
+        fixture.AssertUnsubscribed();
+        Assert.False(fixture.Power.IsPlaying);
+        fixture.View.Operations.Add("resumed");
+    }
+
+    /// <summary>只发送对应原生退出信号，不替生产核心执行清理。</summary>
+    private static void TriggerCancellation(PowerFixture fixture, string reason)
+    {
+        switch (reason)
+        {
+            case "remove": fixture.Loop.Complete(PowerCmd.Remove(fixture.Power)); break;
+            case "after-removed": fixture.Loop.Complete(fixture.Power.AfterRemoved(fixture.Owner)); break;
+            case "death": fixture.Owner.Die(); break;
+            case "leave": fixture.Combat.Leave(fixture.Owner); break;
+            case "combat-event": CombatManager.Instance.EndCombat(); break;
+            case "combat-hook": fixture.Loop.Complete(fixture.Power.AfterCombatEnd(new CombatRoom())); break;
+            case "view-exit": fixture.View.Exit(); break;
+            case "combat-exit": fixture.Power.CancelForCombatExit(); break;
+            default: throw new ArgumentOutOfRangeException(nameof(reason));
+        }
+    }
+
+    /// <summary>配置不受支持的原生环境，不修改生产门禁实现。</summary>
+    private static void ConfigureUnsupported(PowerFixture fixture, string mode)
+    {
+        switch (mode)
+        {
+            case "multiplayer": RunManager.Instance.IsSingleplayerOrFakeMultiplayer = false; break;
+            case "multiple-players": fixture.Combat.PlayerList.Add(new object()); break;
+            case "no-players": fixture.Combat.PlayerList.Clear(); break;
+            case "noninteractive": NonInteractiveMode.IsActive = true; break;
+            case "no-combat": fixture.Owner.CombatState = null; break;
+            default: throw new ArgumentOutOfRangeException(nameof(mode));
+        }
+    }
+}

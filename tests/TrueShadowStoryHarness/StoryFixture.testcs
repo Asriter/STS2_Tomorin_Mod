@@ -1,0 +1,228 @@
+using System.Reflection;
+using System.Reflection.Emit;
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Commands.Builders;
+using MegaCrit.Sts2.Core.Context;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Entities.Powers;
+using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.Hooks;
+using MegaCrit.Sts2.Core.Logging;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Characters;
+using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Saves;
+using MegaCrit.Sts2.Core.TestSupport;
+using MegaCrit.Sts2.Core.ValueProps;
+using STS2_Tomorin_Mod.Enemy;
+using STS2_Tomorin_Mod.Enemy.CardIntents;
+using STS2_Tomorin_Mod.Powers;
+using Xunit;
+
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+namespace TrueShadowStoryHarness;
+
+/// <summary>使用真实游戏战斗状态与命令，仅屏蔽需要原生窗口的动画和存档读取。</summary>
+public sealed class StoryFixture : IDisposable
+{
+    private static readonly FieldInfo TurnStateField = AccessTools.Field(typeof(CombatManager), "_turnState");
+    private readonly object? _previousTurnState = TurnStateField.GetValue(CombatManager.Instance);
+    private readonly ulong? _previousNetId = LocalContext.NetId;
+    private readonly Harmony _harmony = new("Tomorin.Tests.TrueShadowStory");
+    internal static readonly List<(Creature Owner, string Trigger)> Animations = [];
+    public CombatState Combat { get; } = new();
+    public ThrowingPlayerChoiceContext Context { get; } = new();
+
+    /// <summary>建立真实回合状态，保留攻击构建器、伤害计算与能力接收路径。</summary>
+    public StoryFixture()
+    {
+        TestMode.IsOn = true;
+        LocalContext.NetId = 1;
+        Animations.Clear();
+        _harmony.Patch(AccessTools.PropertyGetter(typeof(SaveManager), nameof(SaveManager.Instance)),
+            prefix: new HarmonyMethod(typeof(StoryFixture), nameof(SkipSaveManager)));
+        _harmony.Patch(AccessTools.Method(typeof(CreatureCmd), nameof(CreatureCmd.TriggerAnim)),
+            prefix: new HarmonyMethod(typeof(StoryFixture), nameof(ObserveAnimation)));
+        _harmony.Patch(AccessTools.Method(typeof(CardIntentMoveState), nameof(CardIntentMoveState.PrepareCards)),
+            transpiler: new HarmonyMethod(typeof(StoryFixture), nameof(RedirectLogIo)));
+        _harmony.Patch(AccessTools.Method(typeof(BaseCardIntentMonsterModel), "LogCardIntentError"),
+            transpiler: new HarmonyMethod(typeof(StoryFixture), nameof(RedirectLogIo)));
+        foreach (string name in new[] { "EnemyMaxDamageReceivedDoomEligibilityPatch", "EnemyMaxDamageReceivedDoomKillPatch" })
+            _harmony.CreateClassProcessor(typeof(EnemyMaxDamageReceivedPower).Assembly
+                .GetType($"STS2_Tomorin_Mod.Patch.{name}", true)!).Patch();
+        _harmony.CreateClassProcessor(typeof(STS2_Tomorin_Mod.Patch.TrueShadowNativeHandCapacityPatch)).Patch();
+        object turn = Activator.CreateInstance(TurnStateField.FieldType, [Combat])!;
+        TurnStateField.FieldType.GetProperty("IsInProgress")!.SetValue(turn, true);
+        TurnStateField.FieldType.GetProperty("IsStarting")!.SetValue(turn, false);
+        TurnStateField.SetValue(CombatManager.Instance, turn);
+        CombatManager.Instance.StateTracker.SetState(Combat);
+    }
+
+    /// <summary>创建真实玩家但不填充与本测试无关的初始卡牌或遗物。</summary>
+    public Player AddPlayer(int hp = 37)
+    {
+        ConstructorInfo ctor = typeof(Player).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single();
+        var player = (Player)ctor.Invoke([ModelDb.Character<Ironclad>(), (ulong)(Combat.Players.Count + 1),
+            hp, hp, 3, 0, 0, 0, new RelicGrabBag(), null, null, null, null, null, null]);
+        player.ResetCombatState();
+        Combat.AddPlayer(player);
+        return player;
+    }
+
+    /// <summary>创建独立 Boss 实例，剧情配置在关联 Creature 前设置。</summary>
+    public T AddMonster<T>(Action<T>? configure = null) where T : MonsterModel
+    {
+        T boss = (T)ModelDb.Monster<T>().ToMutable();
+        configure?.Invoke(boss);
+        Creature creature = Combat.CreateCreature(boss, CombatSide.Enemy, null);
+        Combat.AddCreature(creature);
+        boss.SetUpForCombat();
+        boss.RollMove(Combat.PlayerCreatures);
+        return boss;
+    }
+
+    /// <summary>以真实剧情行动推进到第六个玩家回合前，不依赖战斗总回合数。</summary>
+    public async Task<TrueShadowTomorin> PrepareSixthStoryPlayerTurn()
+    {
+        var boss = AddMonster<TrueShadowTomorin>(boss => boss.ConfigureStoryEntrance());
+        await boss.AfterAddedToRoom();
+        for (int index = 0; index < 5; index++)
+        {
+            await BeginSide(CombatSide.Enemy);
+            await boss.PerformMove();
+            if (index < 4) await BeginSide(CombatSide.Player);
+            boss.RollMove(Combat.PlayerCreatures);
+        }
+        Assert.Equal(5, boss.StoryCompletedActionCount);
+        return boss;
+    }
+
+    /// <summary>使用原生内部施加作为夹具初始化；行为断言仍经正式 PowerCmd 或伤害命令。</summary>
+    public T ApplySeed<T>(Creature owner, int amount = 1) where T : PowerModel
+    {
+        var power = (T)ModelDb.Power<T>().ToMutable();
+        power.ApplyInternal(owner, amount);
+        return power;
+    }
+
+    /// <summary>按真实补丁接入玩家侧准备，专门验证正式边界与原生后缀的先后关系。</summary>
+    public void EnableCardTurnCoordinator() => _harmony.CreateClassProcessor(typeof(TrueShadowTomorin).Assembly
+        .GetType("STS2_Tomorin_Mod.Patch.CardIntentTurnCoordinatorPatch", true)!).Patch();
+
+    /// <summary>按原生回合顺序先设置当前阵营，再运行完整侧开始 Hook。</summary>
+    public Task BeginSide(CombatSide side)
+    {
+        Combat.CurrentSide = side;
+        return Hook.BeforeSideTurnStart(Combat, side, side == CombatSide.Player ? Combat.PlayerCreatures : Combat.Enemies);
+    }
+
+    /// <summary>只禁用存档原生 I/O，不改变玩家或战斗模型。</summary>
+    private static bool SkipSaveManager(ref SaveManager? __result) { __result = null; return false; }
+
+    /// <summary>记录动画命令而不调用窗口；原生攻击命令和命中管线继续执行。</summary>
+    private static bool ObserveAnimation(Creature __0, string __1, ref Task __result)
+    {
+        Animations.Add((__0, __1));
+        __result = Task.CompletedTask;
+        return false;
+    }
+
+    /// <summary>只替换目标方法内的日志输出调用，避免 Log 静态初始化触碰原生 Godot.OS。</summary>
+    private static IEnumerable<CodeInstruction> RedirectLogIo(IEnumerable<CodeInstruction> instructions)
+    {
+        foreach (var instruction in instructions)
+        {
+            if (instruction.opcode == OpCodes.Call && instruction.operand is MethodInfo method &&
+                method.DeclaringType == typeof(Log) && method.ReturnType == typeof(void) &&
+                method.GetParameters().Select(p => p.ParameterType).SequenceEqual(new[] { typeof(string), typeof(int) }))
+                instruction.operand = AccessTools.Method(typeof(StoryFixture), nameof(WriteManagedLog));
+            yield return instruction;
+        }
+    }
+
+    /// <summary>保留诊断文字到测试输出，不调用窗口或改变任何战斗状态。</summary>
+    private static void WriteManagedLog(string message, int skipFrames) => Console.WriteLine(message);
+
+    /// <summary>恢复进程级回合上下文，避免前一用例的原生 Hook 污染下一用例。</summary>
+    public void Dispose()
+    {
+        _harmony.UnpatchAll(_harmony.Id);
+        TurnStateField.SetValue(CombatManager.Instance, _previousTurnState);
+        CombatManager.Instance.StateTracker.SetState(null!);
+        LocalContext.NetId = _previousNetId;
+        TestMode.IsOn = false;
+    }
+}
+
+/// <summary>真实 Hook 监听器：观察攻击、命中、生命变化和保护安装时机。</summary>
+public sealed class StoryObserverPower : PowerModel
+{
+    // 测试监听器不是游戏增益，不能被剧情的真实增益清除命令移除。
+    public override PowerType Type => PowerType.None;
+    public override PowerStackType StackType => PowerStackType.Single;
+    public List<AttackCommand> Attacks { get; private set; } = [];
+    public List<DamageResult> Hits { get; private set; } = [];
+    public List<int> HpAfterChanges { get; private set; } = [];
+    public List<bool> LockedAtAttack { get; private set; } = [];
+    public List<int> BufferAtAttack { get; private set; } = [];
+    public Action? OnHpChanged { get; set; }
+    public Creature? RedirectTarget { get; set; }
+    public List<bool> GateInstalledUnderStoryProtection { get; private set; } = [];
+    public int ShuffleCount { get; private set; }
+
+    /// <summary>确保 mutable 监听器不共享规范实例的可变集合。</summary>
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        Attacks = []; Hits = []; HpAfterChanges = []; LockedAtAttack = []; BufferAtAttack = [];
+        OnHpChanged = null;
+        RedirectTarget = null; GateInstalledUnderStoryProtection = []; ShuffleCount = 0;
+    }
+
+    /// <summary>记录原生洗牌完成回调，验证恢复卡组确实执行了洗牌命令。</summary>
+    public override Task AfterShuffle(PlayerChoiceContext choiceContext, Player player)
+    {
+        if (player.Creature == Owner) ShuffleCount++;
+        return Task.CompletedTask;
+    }
+
+    /// <summary>在原生攻击开始处读取玩家保护，证明施加先于首个命中。</summary>
+    public override Task BeforeAttack(AttackCommand command)
+    {
+        Attacks.Add(command);
+        LockedAtAttack.Add(Owner.HasPower<StoryLockHpPower>());
+        BufferAtAttack.Add(Owner.GetPower<MegaCrit.Sts2.Core.Models.Powers.BufferPower>()?.Amount ?? 0);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>只统计实际 Owner 接收的原生命中，包含被缓冲和生命下限完全抵消的命中。</summary>
+    public override Task AfterDamageReceived(PlayerChoiceContext ctx, Creature target, DamageResult result,
+        ValueProp props, Creature? dealer, CardModel? cardSource)
+    {
+        if (target == Owner) Hits.Add(result);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>捕捉每次生命提交后的值，检测多段攻击中间态是否越过生命下限。</summary>
+    public override Task AfterCurrentHpChanged(Creature creature, decimal delta)
+    {
+        if (creature == Owner) { HpAfterChanges.Add(creature.CurrentHp); OnHpChanged?.Invoke(); }
+        return Task.CompletedTask;
+    }
+
+    /// <summary>用原生重定向 Hook 改变实际伤害接收者，覆盖下限不会误保护其他实体。</summary>
+    public override Creature ModifyUnblockedDamageTarget(Creature target, decimal amount, ValueProp props, Creature? dealer) =>
+        target == Owner && RedirectTarget is not null ? RedirectTarget : target;
+
+    /// <summary>在正式伤害门实际安装回调中捕捉剧情保护仍有效，验证解锁顺序。</summary>
+    public override Task AfterPowerAmountChanged(PlayerChoiceContext choiceContext, PowerModel power,
+        decimal amount, Creature? applier, CardModel? cardSource)
+    {
+        if (power is EnemyMaxDamageReceivedPower && power.Owner.Monster is TrueShadowTomorin boss)
+            GateInstalledUnderStoryProtection.Add(boss.IsStoryProtected);
+        return Task.CompletedTask;
+    }
+}

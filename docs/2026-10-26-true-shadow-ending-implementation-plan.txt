@@ -1,0 +1,142 @@
+真影灯转场实现计划（实现与自动化验证已完成）
+日期：2026-10-26
+
+一、方案及工作区
+
+代码仓库：D:/Game/Slayer_Spire/STS2_Tomorin_Mod。
+引用聊天：01a17815-b74e-7d30-bf8b-714748e2de96，已经通过 read_thread 读取。
+采用方案：Basic Memory 项目 TomorinMod，designs/第四层直面未来结局与真影灯转场设计.md，permalink 为 tomorin-mod/designs/第四层直面未来结局与真影灯转场设计。
+对应本地版本：C:/Users/Asriter/Documents/Codex/2026-10-26/boss-thread-01a17776-1c21-7933-b8e4-2/outputs/第四层直面未来结局与真影灯转场设计.md，revision 2；正文与 Memory 一致，差异仅为本地 YAML 元数据及空行。
+关联原卡组：现有 TrueShadowTomorin、TrueShadowTomorinDeck、TrueShadowTomorinRules 及 docs/2026-10-26-true-shadow-tomorin-implementation-plan.md。
+Basic Memory 统一通过 basic-memory tool ... --project TomorinMod --local 操作，不调用 Basic Memory MCP，不改变默认项目，不操作 blade-field-test。
+
+二、只读评估结论
+
+1. 方案可行，已确认的 U01–U19、P01–P08 足以指导实施，本轮没有新增设计选择需要决定。
+2. 已遵循根目录 AGENTS.md，代码定位先用现有 CodeGraph；未重新索引。仓库内未发现下级 AGENTS.md。
+3. FateGuidance 的 ChooseOblivionis 当前仍锁定且指向 OblivionisBoss；Stage 尚未注册完整真影灯遭遇。可复用 BossMapRouteService.ChangePrimaryBoss 和 StageRoomResolver 的恢复流程。
+4. TrueShadowTomorinBoss 当前直接生成真影灯，真影灯入房立即启用卡组、形态及伤害门。应改为完整遭遇先生成带标记的普通影灯，并将真影灯正式初始化抽为幂等入口。
+5. 普通影灯为 sealed，无需改变继承结构；增加 mutable 实例入口标记、死亡保留 Power 和专用 MoveState 即可保留完整普通战斗逻辑。
+6. ScreenBreakFx 已提供 PlayAsync、Active、Phase、Completion。PlayAsync 可能复用正在播放的实例，必须先等外部特效结束，再追踪本次实例；不能靠固定时长推测黑屏。
+7. DialoguePowerCmd.ApplyOnce 已存在且可 await。保留 ShadowTomoriDialoguePower 的脚本、顺序、索引和基类调度。
+8. 独立敌人骨骼已包含 attack、die、cast、hurt、entrance、idle-1；当前普通影灯场景仍引用角色骨骼。新建专用真影灯场景，不修改普通影灯共用场景。
+9. .NET 9 SDK、游戏 sts2.dll 和配置指定的 Spine 版 Godot 4.5.1 均存在；有 PowerShell、真实游戏程序集 xUnit、Harmony 和 Godot 测试入口。环境具备实施与验证基础，但尚未执行本轮编译或测试。
+10. 仓库已有大量未提交的卡组、对话、音频、Spine、本地化、测试及文档改动。实施前保存差异清单，并以当前文件为基线增量修改，不回退或覆盖。
+11. 既有发布记录存在 Godot 导出异常退出；本次必须核实导出日志、产物更新及实际挂载结果，不能仅依据 dotnet publish 的顶层返回码认定资源成功。
+12. 前三招具体动作、联机演出扩展不属于本次范围。前三招只实现独立状态、独立方法和 debuff 意图占位，后续 TODO 保留。
+
+三、需求与验收目标
+
+A. 路由：解锁现有“直面未来”，保持标题与兼容键，选择完整 TrueShadowTomorinBoss；Stage 注册遭遇，默认普通路线及地图恢复保持原有规则。
+B. 前置战斗：完整复用普通影灯的卡组、内部阶段及伤害额度。仅最终真实死亡后倒地，保留尸体及转场持有者，隐藏血条和交互，阻止胜利。死亡回调不播放破屏；等待玩家提交结束回合、进入敌人侧后执行专用转场行动。
+C. 转场：转场独占敌人回合。主线程异步等待本次 ScreenBreakFx 的 Blackout，在黑屏内加入新真影灯；等待特效整体结束，再等待 entrance 自然完成、回到 idle-1，最后 await 一次性对话施加。下一轮才执行剧情首招。
+D. 生命周期：按 Armed、WaitingForEnemyTurn、PlayingBreak、ReplacementAdded、EntranceFinished、Completed 维护实例里程碑。换敌前局部取消保留倒地、下次敌人行动重试；换敌后不重复生成，在同一行动链补完剩余入场与对话；退出战斗只清理，不重试，不把退出标记为剧情完成。
+E. 剧情：前三个独立 debuff 状态占位；第四招按配置实际执行原生多段攻击，先施加 StoryLockHpPower；第五招先追加原版 BufferPower，再实际执行原生单段攻击；第六招仅 BuffIntent 和攻击动画，不发伤害、格挡或 Power 变更命令。伤害基础参数采用已确认的 100×9 和 999999999，缓冲与保命下限按已确认配置提供。
+F. 保护：真影灯剧情期可选中、免伤，其他减益正常施加；拦截 DoomPower 正向首次施加及加层，不积累至正式期。为绕过普通伤害的其他原生死亡入口实现符合本体契约的剧情期死亡保护。
+G. 正式衔接：在 T7 玩家开始行动前，先安装形态与第一段伤害门，再解除剧情保护并公开原卡组开场。正式卡组完成数、资源、倒计时、追忆链、锁血在剧情期不提前推进。直接生成真影灯的调试入口默认仍进入正式战斗。
+H. 视觉：局内名称为“高松灯”，专用场景绑定独立 ShadowTomorin 骨骼，校准缩放、Bounds、IntentPos、CenterPos；入场以实际非循环轨道完成信息等待，不使用固定延时或替代动画。
+
+四、修改模块与接口
+
+事件和章节：Scripts/Events/FateGuidance.cs、Scripts/Acts/Stage.cs。
+遭遇和前置 Boss：Scripts/Encounters/TrueShadowTomorinBoss.cs、Scripts/Enemy/ShadowTomorin.cs。
+新增转场持有者：Scripts/Powers/EnemyPowers/ShadowTomorinFutureTransitionPower.cs。
+新增编排命令：Scripts/Commands/TrueShadowTransitionCmd.cs。
+真影灯及配置：Scripts/Enemy/TrueShadowTomorin.cs；新增 Scripts/Enemy/TrueShadowStoryConfig.cs。
+新增玩家保护：Scripts/Powers/StoryLockHpPower.cs。
+资源：STS2_Tomorin_Mod/scenes/creature_visuals/enemies/TrueShadowTomorin.tscn；localization/{zhs,eng}/monsters.json 与 powers.json。
+测试：扩展 StageHarness、OblivionisDeathHarness 或新增专用真实程序集测试项目，扩展 CardIntentHarness 及必要 ModelDb 回归；新增真影灯转场 Godot 探针；更新 FateGuidance.Tests.ps1、Stage.Tests.ps1 相关旧语义断言。
+
+计划接口（按现有命名空间与原生契约落实）：
+ShadowTomorin.EnableFutureEndingTransition()：只允许入房前 mutable 实例配置。
+ShadowTomorinFutureTransitionPower.TryMarkFirstDeath(...)：只接受首次有效真实死亡。
+TrueShadowTransitionCmd.RunAsync(ShadowTomorin oldBoss, CancellationToken cancellationToken = default)：等待完整替换、入场和对话链。
+TrueShadowTomorin.ConfigureStoryEntrance()：在 CreatureCmd.Add 前设置剧情入口。
+TrueShadowTomorin.PlayEntranceAsync(CancellationToken cancellationToken = default)：等待绑定的原生非循环入场完成。
+TrueShadowTomorin.BeginNormalCombatAsync(...)：幂等启用正式形态、伤害计划与伤害门。
+
+以上新增类型和方法目前尚不存在。实施时不另造真影灯卡组或对话系统。若实际原生接口与方案核实结果出现影响规则的冲突，先报告具体问题，再确认受影响范围。
+
+五、实施顺序与 SubAgent 分工
+
+确认前：仅进行只读评估、读取 Memory 和编写本计划，不修改项目实现。
+
+确认后由主 Agent 创建以下实现 SubAgent，均明确 model=gpt-6.1-sol、reasoning_effort=high、fork_turns=none：
+1. Boss/剧情实现 Agent：负责 TrueShadowTomorin.cs、TrueShadowStoryConfig.cs、StoryLockHpPower.cs；落实入口、剧情状态、原生攻击、保护规则、正式初始化及入场播放接口。
+2. 路由/转场/资源实现 Agent：负责 FateGuidance、Stage、TrueShadowTomorinBoss、ShadowTomorin、转场 Power、转场命令、专用场景和本地化；与第一位先约定接口，再接入编排。
+3. 测试实现 Agent：独占本次新增/修改测试，结合两位生产实现的公开契约接入真实程序集行为回归与 Godot 探针，更新旧事件检查；不以测试桩替代需要验证的真实原生命令。
+
+主 Agent 只负责计划、接口协调、审查、运行验收、项目文档与 Memory 收尾，不直接修改功能、测试、源数据、模板或生成器。所有子 Agent 均禁止继续委派，并明确“你不是唯一修改者，不得回退他人修改”。
+实施按依赖推进：基线清单及接口约定 → 两块功能实现与测试准备 → 合并审查 → 实际构建及全量测试 → 指派修复 → 最终全量检查 → 独立验证 → 文档与 Memory。
+
+六、生成和发布约束
+
+所有本次新增或修改的类、方法补充 UTF-8 中文职责和关键约束注释；不批量处理范围外代码。
+不手写或手动修补 Godot/.NET 生成物、.import、自动注册产物等；修改源场景、源配置或模板，再由既有工具生成。多个生成和构建流程不得并发修改共享产物。
+新增场景和本地化后执行 dotnet build、dotnet publish；必要时先使用配置指定的 Spine Godot 执行资源导入。若生成工具不可用则立即停止，不以手工生成物替代。
+发布后实际挂载 PCK，验证新场景、骨骼、entrance/idle-1 绑定和修改文本已进入产物；导出异常不得记为成功。
+
+七、测试策略
+
+数值禁令：不固定断言配置数值、当前配置快照或从当前配置抄写的期望常量。输入可使用数值；断言聚焦行为、顺序、不变量和运行结果与注入配置的关系。
+
+重点覆盖：
+1. 事件解锁、主 Boss 路由、存档/房间恢复和普通路线回归。
+2. 普通影灯内部额度耗尽不提前转场；真实 Kill/DoomKill 后保留，重复/被阻止死亡不重复触发；玩家结束回合前不启动。
+3. 黑屏前不换敌，Blackout 内切换；特效结束后入场，入场结束后对话；外部既有特效、局部取消、退出及重入均有有效生命周期测试。
+4. 六个剧情动作独立有序，转场及额外玩家回合不推进；首招不会被原生 PrepareNextMove 跳过。
+5. 真实 PowerCmd 接收路径验证灾厄首次施加与加层免疫，其他减益对照，正式边界后恢复原规则。
+6. 真实原生多段/单段攻击、格挡、缓冲叠加、伤害重定向、逐次生命下限及后继玩家边界移除。即使伤害被保护抵消，攻击命令与命中管线仍实际执行。
+7. 第六招只发动画，无攻击及数值副作用。
+8. T7 伤害门先安装再解除免伤；正式首次行动等价于直接模式固定开场；原卡组资源、计数及 Idle 锁血推进不受剧情污染。
+9. 换敌后旧尸体不继续阻止最终胜利；场景、视觉挂点和入场轨道真实加载及完成信号。
+
+现有测试基础设施充足；若缺少整个转场的原生集成入口，补入最小专用 xUnit/Godot Harness。新增夹具测试真实生产契约，不仅检查源码字符串或复制实现算法。
+
+八、验证命令和全量范围
+
+所有命令从 D:/Game/Slayer_Spire/STS2_Tomorin_Mod 执行，逐项记录实际命令、退出码、有效测试结果和日志；共享生成/构建串行。主程序入口：
+dotnet build STS2_Tomorin_Mod.csproj
+dotnet publish STS2_Tomorin_Mod.csproj
+
+路径从项目属性读取：
+$gameData = (dotnet msbuild STS2_Tomorin_Mod.csproj -nologo -getProperty:Sts2DataDir | Out-String).Trim()
+$spineGodot = (dotnet msbuild STS2_Tomorin_Mod.csproj -nologo -getProperty:GodotPath | Out-String).Trim()
+
+PowerShell 全量入口，每个用 pwsh -NoProfile -File tests/<名称>.Tests.ps1 独立运行并核对失败状态：
+BandBossRelicRewards、BandMemberEncounter、CardIntent、FateGuidance、FeedTheCat、FixedFirstEvent、GiraffeAncient、RaanaBossBehavior、ScreenBreak、SoyoTaskPowerBehavior、Stage、StageDeviceEnchantments、StageSupplyEvent、TurnDialogue、TurnDialogue.Godot。
+TurnDialogue 核心补跑 -Configuration Release；Godot 包装入口使用实际配置路径。ScreenBreak 必须使用真实渲染器，不能把 headless dummy 渲染当作视觉通过。
+
+xUnit 全量项目（由包装器运行过的项目不重复，但最终清单必须覆盖；其余直接执行）：
+dotnet test tests/<项目>/<项目>.csproj "-p:Sts2DataDir=$gameData"
+项目：AnonDeathHarness、BandMemberEncounterHarness、CardIntentHarness、CardIntentModelDbHarness、DialogueHarness、DolorisPassiveHarness、EnemyMaxDamageReceivedHarness、FeedTheCatHarness、OblivionisDeathHarness、StageHarness，以及本次新增测试项目。
+
+其他可执行和 Godot 入口：
+dotnet run --project tests/CharacterPlaylistHarness/CharacterPlaylistHarness.csproj "-p:Sts2DataDir=$gameData"
+DialogueHarmonyHarness、DialogueGodotHarness 由 TurnDialogue.Godot.Tests.ps1 实际运行。
+& $spineGodot --headless --path . --script tests/SpineResources.Verify.gd
+使用 tests/CharacterPlaylistHarness/ResourceCheck/verify.gd 挂载实际导出 PCK，按其 README 的项目目录及参数验证音频资源。
+使用 tests/DialogueGodotHarness/VerifyDemoPack.gd 挂载实际 PCK，对比仓库两种语言文本。
+运行本次新增的转场/入场原生 Godot 探针，并实际检查完整游戏中的倒地、换敌、入场、意图、血条、对话和退出。自动化与完整游戏交互结果分开记录；未实际完成的游戏验收保留 TODO，不记为通过。
+
+实施时重新清点入口，纳入当前已有及本次新增的有效测试，去重包装器覆盖；不将 .codex-*、obj/bin 等历史构建产物当作独立测试套件。任何既有基线失败均单独记录，不以“原来就失败”宣称全量通过。
+
+九、独立验证
+
+主 Agent 审查并完成最终构建和全量测试后，创建 model=gpt-6-luna、fork_turns=none 的独立验证 SubAgent，提供方案、本计划、工作区、实际差异、项目约定、全部入口及数值测试禁令。
+验证 Agent 不修改实现或测试，禁止递归委派；必须实际重跑构建和全量测试，检查需求覆盖、真实执行路径和数值断言，报告命令、结果、失败/阻塞及测试有效性结论。
+发现问题由 gpt-6.1-sol/high 实现 Agent 修复，主 Agent 复审后重新验证最终状态。指定模型、生成工具或必要环境不可用时停止反馈，不静默替换、不伪记通过。
+
+十、项目文档和 Memory 收尾
+
+仅在构建、全量测试及独立验证通过后：
+1. UTF-8 追加根目录 日志.txt：日期、任务、方案来源、变更及验证结果。
+2. 更新根目录 文档.txt：需求、实际行为、接口签名、保护期、配置、调用顺序及使用方式，保留其他内容。
+3. 将本计划及实际验证记录纳入项目 docs，记录自动化与完整游戏验收的界限。
+4. CLI 重新读取 TomorinMod 的 TODO List，精确移除已完成的本任务及明确子项；保留前三招具体动作、其他项目任务和任何尚未执行的真实游戏验收。
+5. CLI 重新读取采用的设计文档，清理仅属于本次已完成范围的 TODO/未实施状态，保留设计正文及后续范围；同步已确认关联的本地 revision 2 文档状态。
+6. 回读项目文档、Memory 和关联设计，确认写入成功。任一必需项失败时报告具体残留项，不宣称任务全部完成。
+
+当前状态：已按用户确认完成实现、标准构建与资源发布、全量自动化、gpt-6-luna 独立复验及项目文档/Memory 收尾。最终独立 29 个入口全部通过，构建 0 错误；设计与 TODO 回读一致，其他任务保留。前三招具体动作仍为后续设计，完整游戏由用户手动验收。详细结果见本聊天 outputs/真影灯实现与验证报告.txt、真影灯独立验证报告.txt。
+
+2026-10-26 执行范围补充：用户明确“不管游戏本体情况，我手动测试”。游戏内完整实机验收交由用户执行；本任务继续完成实现、构建与资源发布、自动化全量测试、gpt-6-luna 独立验证及项目文档和 TomorinMod Memory 收尾，不再处理游戏本体启动或控制界面。未执行的实机验收保留在 TODO，并如实报告。

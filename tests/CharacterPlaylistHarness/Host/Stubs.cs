@@ -77,12 +77,17 @@ namespace MegaCrit.Sts2.Core.Models.Events { public class TheArchitect { } }
 namespace MegaCrit.Sts2.Core.Rooms
 {
     public enum RoomType { Map, Monster, Elite, Boss, Event }
-    public class AbstractRoom { public RoomType RoomType; }
+    public class AbstractRoom
+    {
+        public RoomType RoomType;
+        public bool IsVictoryRoom => this is EventRoom e &&
+            (e.CustomVictory || e.CanonicalEvent is MegaCrit.Sts2.Core.Models.Events.TheArchitect);
+    }
     public class CombatRoom : AbstractRoom
     {
         public bool IsPreFinished; public MegaCrit.Sts2.Core.Models.EncounterModel Encounter = new();
     }
-    public class EventRoom : AbstractRoom { public object CanonicalEvent = new(); }
+    public class EventRoom : AbstractRoom { public object CanonicalEvent = new(); public bool CustomVictory; }
 }
 namespace MegaCrit.Sts2.Core.Context
 {

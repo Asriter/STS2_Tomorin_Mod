@@ -1,4 +1,6 @@
 {
+  "STS2_TOMORIN_MOD-STAGE_ENDING.title": "落幕",
+  "STS2_TOMORIN_MOD-STAGE_ENDING.pages.INITIAL.description": "舞台的帷幕缓缓落下。",
   "STS2_TOMORIN_MOD-FEED_THE_CAT.title": "咖啡厅的野猫",
   "STS2_TOMORIN_MOD-FEED_THE_CAT.pages.INITIAL.description": "一只异色瞳的白猫蹲在桌边，正眼巴巴地看着你手里的......抹茶芭菲？",
   "STS2_TOMORIN_MOD-FEED_THE_CAT.pages.INITIAL.options.VoteReward.title": "我自己还不够吃。",
@@ -55,6 +57,8 @@
   "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.options.ChooseCrychic.description": "我只希望...能够回到那段美好的时光，那段我们曾一起度过的时光...",
   "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.options.ChooseOblivionis.title": "直面未来。",
   "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.options.ChooseOblivionis.description": "不需要选拔，不需要星冠，我会用自己的力量和朋友们走向未来！",
+  "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.options.ChooseOblivionisLocked.title": "直面未来。",
+  "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.options.ChooseOblivionisLocked.description": "一度踏入轮回且齐聚所有羁绊，方可独自一人踏上未来。",
   "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.options.ChooseTaki.title": "皆杀。",
   "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.options.ChooseTaki.description": "乐队只是累赘，只有我才是唯一的Star！",
   "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.NORMAL.description": "好吧。\n\n无法触及，因而闪耀。\n\n[我知道的。]",

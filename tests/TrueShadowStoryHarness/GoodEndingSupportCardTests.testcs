@@ -1,0 +1,194 @@
+using System.Reflection;
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Powers;
+using MegaCrit.Sts2.Core.Random;
+using MegaCrit.Sts2.Core.Runs;
+using STS2_Tomorin_Mod.Cards;
+using STS2_Tomorin_Mod.Enemy;
+using STS2_Tomorin_Mod.Powers;
+using Xunit;
+
+namespace TrueShadowStoryHarness;
+
+/// <summary>在真实战斗模型中验证独立支援牌；仅随机选择目录由测试脚本控制。</summary>
+public sealed class GoodEndingSupportCardTests
+{
+    /// <summary>通过生产入口执行效果，保留清除追忆和原生卡牌命令。</summary>
+    private static Task Play(StoryFixture f, GoodEndingSupportCard card, Creature? target = null)
+    {
+        if (card.Pile is null) card.Owner.PlayerCombatState!.PlayPile.AddInternal(card, silent: true);
+        return (Task)typeof(GoodEndingSupportCard).GetMethod("OnPlay", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(card, [f.Context, new CardPlay { Card = card, Player = card.Owner, Target = target,
+                ResultPile = card.Keywords.Contains(CardKeyword.Exhaust) ? PileType.Exhaust : PileType.Discard,
+                PlayIndex = 0, PlayCount = 1, IsAutoPlay = false,
+                Resources = new ResourceInfo { EnergySpent = 0, EnergyValue = 0, StarsSpent = 0, StarValue = 0 } }])!;
+    }
+
+    /// <summary>加入真实抽牌堆，避免测试依赖洗牌或牌库不足的额外规则。</summary>
+    private static void FillDraw(StoryFixture f, Player player, int count)
+    {
+        for (int i = 0; i < count; i++)
+            player.PlayerCombatState!.DrawPile.AddInternal(f.Combat.CreateCard<DefendTomorin>(player), silent: true);
+    }
+
+    /// <summary>爱音正常弃置且可再次结算；抽牌与回能分别服从配置，不支付第二份人工费用。</summary>
+    [Fact]
+    public async Task AnonDrawsAndRestoresEnergyOnEveryUse()
+    {
+        using var f = new StoryFixture(); var player = f.AddPlayer(); f.AddMonster<ShadowTomorin>();
+        var card = f.Combat.CreateCard<ShiningLightAheadSupport>(player);
+        int draws = card.DynamicVars.Cards.IntValue;
+        FillDraw(f, player, draws * 2);
+        int energy = player.PlayerCombatState!.Energy;
+        await Play(f, card); await Play(f, card);
+        Assert.Equal(draws * 2, player.PlayerCombatState.Hand.Cards.Count);
+        Assert.Equal(energy + card.DynamicVars.Energy.IntValue * 2, player.PlayerCombatState.Energy);
+        Assert.DoesNotContain(CardKeyword.Exhaust, card.Keywords);
+        var result = (CardLocation)AccessTools.Method(typeof(CardModel), "GetResultLocationForCardPlay").Invoke(card, null)!;
+        Assert.Equal(PileType.Discard, result.pileType);
+    }
+
+    /// <summary>立希可保留且正常消耗；只回能而不抽牌，能量可以超过自然上限。</summary>
+    [Fact]
+    public async Task TakiRetainsAndExhaustsWhileRestoringEnergyWithoutDrawing()
+    {
+        using var f = new StoryFixture(); var player = f.AddPlayer(); f.AddMonster<ShadowTomorin>();
+        var card = f.Combat.CreateCard<AnswerAheadSupport>(player);
+        FillDraw(f, player, 6);
+        int energy = player.PlayerCombatState!.Energy;
+        await Play(f, card);
+        Assert.Equal(energy + card.DynamicVars.Energy.IntValue, player.PlayerCombatState.Energy);
+        Assert.Empty(player.PlayerCombatState.Hand.Cards);
+        Assert.Contains(CardKeyword.Retain, card.Keywords);
+        var result = (CardLocation)AccessTools.Method(typeof(CardModel), "GetResultLocationForCardPlay").Invoke(card, null)!;
+        Assert.Equal(PileType.Exhaust, result.pileType);
+    }
+
+    /// <summary>素世只削弱选定敌人，持有者与另一敌人保持原状，同时抽取配置张数。</summary>
+    [Fact]
+    public async Task SoyoDrawsAndAppliesAllDebuffsOnlyToSelectedEnemy()
+    {
+        using var f = new StoryFixture(); var player = f.AddPlayer();
+        var selected = f.AddMonster<ShadowTomorin>().Creature;
+        var other = f.AddMonster<ShadowTomorin>().Creature;
+        var card = f.Combat.CreateCard<RainKeepsFallingSupport>(player);
+        FillDraw(f, player, card.DynamicVars.Cards.IntValue);
+        await Play(f, card, selected);
+        Assert.Equal(card.DynamicVars.Cards.IntValue, player.PlayerCombatState!.Hand.Cards.Count);
+        Assert.Equal(card.DynamicVars[nameof(ConstrictPower)].IntValue, selected.GetPower<ConstrictPower>()!.Amount);
+        Assert.Equal(card.DynamicVars[nameof(WeakPower)].IntValue, selected.GetPower<WeakPower>()!.Amount);
+        Assert.Equal(card.DynamicVars[nameof(VulnerablePower)].IntValue, selected.GetPower<VulnerablePower>()!.Amount);
+        Assert.Empty(player.Creature.Powers); Assert.Empty(other.Powers);
+        Assert.Contains(CardKeyword.Exhaust, card.Keywords);
+    }
+
+    /// <summary>脚本逐个选择六个分支，验证每个真实效果、选定目标和 X 次数。</summary>
+    [Fact]
+    public async Task RanaExecutesAllSixOutcomesAgainstTheSelectedTarget()
+    {
+        using var f = new StoryFixture(); var player = f.AddPlayer(200);
+        var target = f.AddMonster<ShadowTomorin>().Creature;
+        var other = f.AddMonster<ShadowTomorin>().Creature;
+        player.Creature.SetCurrentHpInternal(50);
+        var card = f.Combat.CreateCard<AsYouWishSupport>(player);
+        card.EnergyCost.CapturedXValue = 6 - card.DynamicVars["ExtraRolls"].IntValue;
+        int hp = target.CurrentHp, otherHp = other.CurrentHp, ownHp = player.Creature.CurrentHp;
+        using var random = new RandomScript([0, 1, 2, 3, 4, 5]);
+        await Play(f, card, target);
+        Assert.Empty(random.Pending);
+        Assert.Equal(hp - card.DynamicVars.Damage.IntValue, target.CurrentHp);
+        Assert.Equal(otherHp, other.CurrentHp);
+        Assert.Equal(ownHp + card.DynamicVars.Heal.IntValue, player.Creature.CurrentHp);
+        Assert.Equal(card.DynamicVars[nameof(StrengthPower)].IntValue, player.Creature.GetPower<StrengthPower>()!.Amount);
+        Assert.Equal(card.DynamicVars[nameof(DexterityPower)].IntValue, player.Creature.GetPower<DexterityPower>()!.Amount);
+        Assert.Equal(card.DynamicVars[AtFieldPower.DefaultName].IntValue, player.Creature.GetPower<AtFieldPower>()!.Amount);
+        Assert.True(player.Creature.Block >= card.DynamicVars.Block.IntValue);
+        Assert.True(card.EnergyCost.CostsX);
+    }
+
+    /// <summary>X 为零仍执行额外次数，相同结果可重复选中；所选目标死亡后伤害不转移。</summary>
+    [Fact]
+    public async Task RanaAllowsRepeatedOutcomesAndDoesNotRetargetAfterDeath()
+    {
+        using var f = new StoryFixture(); var player = f.AddPlayer();
+        var target = f.AddMonster<ShadowTomorin>().Creature;
+        var other = f.AddMonster<ShadowTomorin>().Creature;
+        var card = f.Combat.CreateCard<AsYouWishSupport>(player);
+        card.EnergyCost.CapturedXValue = 0;
+        int rolls = card.DynamicVars["ExtraRolls"].IntValue;
+        using var random = new RandomScript(Enumerable.Repeat(2, rolls));
+        await Play(f, card, target);
+        Assert.Empty(random.Pending);
+        Assert.Equal(card.DynamicVars[nameof(StrengthPower)].IntValue * rolls, player.Creature.GetPower<StrengthPower>()!.Amount);
+        target.SetCurrentHpInternal(0);
+        int hp = other.CurrentHp;
+        random.Pending.Enqueue(0); random.Pending.Enqueue(0);
+        await Play(f, card, target);
+        Assert.Equal(hp, other.CurrentHp);
+        Assert.Empty(random.Pending);
+    }
+
+    /// <summary>所有新牌复用原图与追忆映射，而非继承原牌使用后移除的结算规则。</summary>
+    [Theory]
+    [InlineData(typeof(ShiningLightAheadSupport), typeof(ShiningLightAhead))]
+    [InlineData(typeof(AnswerAheadSupport), typeof(AnswerAhead))]
+    [InlineData(typeof(AsYouWishSupport), typeof(AsYouWish))]
+    [InlineData(typeof(RainKeepsFallingSupport), typeof(RainKeepsFalling))]
+    public async Task SupportCardsReusePortraitsAndClearOnlyMappedRecollection(Type supportType, Type summonType)
+    {
+        using var f = new StoryFixture(); var player = f.AddPlayer();
+        var target = f.AddMonster<ShadowTomorin>().Creature;
+        var template = (GoodEndingCompanionCard)ModelDb.GetById<CardModel>(ModelDb.GetId(summonType));
+        var card = (GoodEndingSupportCard)f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(supportType)), player);
+        FillDraw(f, player, 6);
+        f.ApplySeed<TrueShadowDrawPower>(player.Creature); f.ApplySeed<TrueShadowEnergyPower>(player.Creature);
+        f.ApplySeed<TrueShadowDamagePower>(player.Creature); f.ApplySeed<TrueShadowSevenCardsPower>(player.Creature);
+        using var random = new RandomScript([2, 2]);
+        await Play(f, card, target);
+        Assert.DoesNotContain(player.Creature.Powers, power => power.GetType() == template.RecollectionPowerType);
+        Assert.Equal(3, player.Creature.Powers.Count(power => power is ITrueShadowRecollectionPower));
+        Assert.Equal(template.PortraitPath, card.PortraitPath);
+        Assert.Equal(template.CustomPortraitPath, card.CustomPortraitPath);
+        Assert.Equal(template.BetaPortraitPath, card.BetaPortraitPath);
+        Assert.Equal(template.Rarity, card.Rarity);
+    }
+
+    /// <summary>只拦截效果牌使用的生成 RNG 和六项选择，不替换伤害、治疗或施加能力。</summary>
+    private sealed class RandomScript : IDisposable
+    {
+        private readonly Harmony _harmony = new("Tomorin.Tests.SupportRandom");
+        private static Rng? _rng;
+        private static Queue<int>? _pending;
+        private static RunRngSet? _runRng;
+        public Queue<int> Pending { get; }
+
+        /// <summary>安装可重复的选择序列，用完后意外重掷将直接使测试失败。</summary>
+        public RandomScript(IEnumerable<int> values)
+        {
+            // NullRunState 每次读取会新建 RNG 集；夹具固定同一集合才能观察指定流。
+            _runRng = new RunRngSet("support-test");
+            _rng = _runRng.CombatCardGeneration; _pending = Pending = new Queue<int>(values);
+            _harmony.Patch(AccessTools.PropertyGetter(typeof(NullRunState), nameof(NullRunState.Rng)),
+                prefix: new HarmonyMethod(typeof(RandomScript), nameof(UseRng)));
+            _harmony.Patch(AccessTools.Method(typeof(Rng), nameof(Rng.NextInt), [typeof(int)]),
+                prefix: new HarmonyMethod(typeof(RandomScript), nameof(Choose)));
+        }
+
+        /// <summary>只为无运行状态的测试玩家提供稳定 RNG，生产始终使用正式 RunState。</summary>
+        private static bool UseRng(ref RunRngSet __result) { __result = _runRng!; return false; }
+
+        /// <summary>不改变任何其他 RNG 流的行为，确保测试仍运行真实命令。</summary>
+        private static bool Choose(Rng __instance, int __0, ref int __result)
+        {
+            if (!ReferenceEquals(__instance, _rng) || __0 != 6) return true;
+            __result = _pending!.Dequeue(); return false;
+        }
+
+        /// <summary>恢复原生随机接口，防止跨用例污染。</summary>
+        public void Dispose() { _harmony.UnpatchAll(_harmony.Id); _rng = null; _pending = null; _runRng = null; }
+    }
+}

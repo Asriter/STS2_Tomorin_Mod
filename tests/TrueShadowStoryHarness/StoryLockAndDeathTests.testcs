@@ -1,0 +1,120 @@
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Hooks;
+using MegaCrit.Sts2.Core.Models.Powers;
+using MegaCrit.Sts2.Core.ValueProps;
+using STS2_Tomorin_Mod.Commands;
+using STS2_Tomorin_Mod.Enemy;
+using STS2_Tomorin_Mod.Powers;
+using Xunit;
+
+namespace TrueShadowStoryHarness;
+
+/// <summary>验证前置真实死亡保留，以及玩家持续生命下限与原生减伤的组合。</summary>
+public sealed class StoryLockAndDeathTests
+{
+    /// <summary>普通入口与未来入口死亡前共享卡组与伤害额度，普通最终死亡正常移除。</summary>
+    [Fact]
+    public async Task OrdinaryRouteRetainsCombatRulesAndCanEndNormally()
+    {
+        using var f = new StoryFixture();
+        f.AddPlayer();
+        var ordinary = f.AddMonster<ShadowTomorin>();
+        var future = f.AddMonster<ShadowTomorin>(b => b.EnableFutureEndingTransition());
+        await ordinary.AfterAddedToRoom();
+        await future.AfterAddedToRoom();
+        Assert.False(ordinary.IsFutureEndingTransitionEnabled);
+        Assert.False(ordinary.Creature.HasPower<ShadowTomorinFutureTransitionPower>());
+        Assert.Equal(ordinary.CardState.CombatState.DeckId, future.CardState.CombatState.DeckId);
+        Assert.Equal(ordinary.CardState.CombatState.DrawPile.Select(c => c.CardId),
+            future.CardState.CombatState.DrawPile.Select(c => c.CardId));
+        Assert.Equal(ordinary.Creature.GetPower<EnemyMaxDamageReceivedPower>()!.RemainingAllowance,
+            future.Creature.GetPower<EnemyMaxDamageReceivedPower>()!.RemainingAllowance);
+        await PowerCmd.Remove<EnemyMaxDamageReceivedPower>(ordinary.Creature);
+        await CreatureCmd.Kill(ordinary.Creature);
+        Assert.DoesNotContain(ordinary.Creature, f.Combat.Enemies);
+        Assert.True(ordinary.ShouldDisappearFromDoom);
+        Assert.NotEqual(ShadowTomorin.FutureTransitionStateId, ordinary.NextMove.Id);
+    }
+
+    /// <summary>原生命中次数不因达到下限而减少，格挡与已有缓冲各按本体语义结算。</summary>
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(8, 0)]
+    [InlineData(0, 2)]
+    [InlineData(200, 0)]
+    public async Task NativeMultiHitRespectsFloorBlockAndExistingBuffer(int block, int buffer)
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer();
+        var boss = f.AddMonster<TrueShadowTomorin>();
+        var observer = f.ApplySeed<StoryObserverPower>(player.Creature);
+        var config = new TrueShadowStoryConfig(19m, 5, 999m, 2, 4);
+        var protection = f.ApplySeed<StoryLockHpPower>(player.Creature);
+        protection.ConfigureMinimumHp(config.MinimumHp);
+        player.Creature.GainBlockInternal(block);
+        if (buffer > 0) f.ApplySeed<BufferPower>(player.Creature, buffer);
+        int hp = player.Creature.CurrentHp;
+        f.Combat.CurrentSide = CombatSide.Enemy;
+        var result = await DamageCmd.Attack(config.MultiAttackDamage).FromMonster(boss)
+            .WithHitCount(config.MultiAttackHitCount).Execute(f.Context);
+        Assert.Equal(config.MultiAttackHitCount, result.Results.Count());
+        Assert.All(observer.HpAfterChanges, value => Assert.True(value >= config.MinimumHp));
+        Assert.InRange(player.Creature.CurrentHp, config.MinimumHp, hp);
+        Assert.True(player.Creature.Block <= block);
+        if (block > config.MultiAttackDamage * config.MultiAttackHitCount)
+            Assert.Equal(hp, player.Creature.CurrentHp);
+        if (buffer > 0) Assert.True((player.Creature.GetPower<BufferPower>()?.Amount ?? 0) < buffer);
+        await f.BeginSide(CombatSide.Enemy);
+        Assert.Same(protection, player.Creature.GetPower<StoryLockHpPower>());
+        await f.BeginSide(CombatSide.Player);
+        Assert.Same(protection, player.Creature.GetPower<StoryLockHpPower>());
+        int protectedHp = player.Creature.CurrentHp;
+        await CreatureCmd.Damage(f.Context, player.Creature, 1m, ValueProp.Unblockable | ValueProp.Unpowered,
+            boss.Creature, null, null);
+        Assert.Equal(Math.Max(config.MinimumHp, protectedHp - 1), player.Creature.CurrentHp);
+    }
+
+    /// <summary>生命低于配置下限时不补血，且玩家侧仍保留下限保护。</summary>
+    [Fact]
+    public async Task StoryFloorNeverHealsAndKeepsProtectingAtPlayerSide()
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer(8);
+        var boss = f.AddMonster<TrueShadowTomorin>();
+        var protection = f.ApplySeed<StoryLockHpPower>(player.Creature);
+        protection.ConfigureMinimumHp(10);
+        int hp = player.Creature.CurrentHp;
+        f.Combat.CurrentSide = CombatSide.Enemy;
+        await CreatureCmd.Damage(f.Context, player.Creature, 3m, ValueProp.Unblockable | ValueProp.Unpowered,
+            boss.Creature, null, null);
+        Assert.Equal(hp, player.Creature.CurrentHp);
+        f.Combat.CurrentSide = CombatSide.Player;
+        await CreatureCmd.Damage(f.Context, player.Creature, 2m, ValueProp.Unblockable | ValueProp.Unpowered,
+            boss.Creature, null, null);
+        Assert.Equal(hp, player.Creature.CurrentHp);
+    }
+
+    /// <summary>实际重定向目标不套玩家生命下限，溢出回到玩家时仍经过晚期下限 Hook。</summary>
+    [Fact]
+    public async Task RedirectedDamageProtectsOnlyActualOwnerAndClampsOverflow()
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer();
+        var boss = f.AddMonster<TrueShadowTomorin>();
+        var redirect = f.AddMonster<TrueShadowTomorin>();
+        redirect.Creature.SetCurrentHpInternal(5);
+        var observer = f.ApplySeed<StoryObserverPower>(player.Creature);
+        observer.RedirectTarget = redirect.Creature;
+        var config = new TrueShadowStoryConfig(99m, 2, 999m, 2, 4);
+        var protection = f.ApplySeed<StoryLockHpPower>(player.Creature);
+        protection.ConfigureMinimumHp(config.MinimumHp);
+        f.Combat.CurrentSide = CombatSide.Enemy;
+        var command = await DamageCmd.Attack(config.MultiAttackDamage).FromMonster(boss).Execute(f.Context);
+        Assert.True(redirect.Creature.IsDead);
+        Assert.Equal(config.MinimumHp, player.Creature.CurrentHp);
+        Assert.Contains(Assert.Single(command.Results), result => result.Receiver == redirect.Creature);
+        Assert.Contains(Assert.Single(command.Results), result => result.Receiver == player.Creature);
+    }
+}

@@ -1,0 +1,57 @@
+using System.Reflection;
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Hooks;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Powers;
+using MegaCrit.Sts2.Core.MonsterMoves.Intents;
+using MegaCrit.Sts2.Core.ValueProps;
+using STS2_Tomorin_Mod.Cards;
+using STS2_Tomorin_Mod.Enemy;
+using STS2_Tomorin_Mod.Patch;
+using STS2_Tomorin_Mod.Powers;
+using Xunit;
+
+namespace TrueShadowStoryHarness;
+
+public sealed class TrueShadowFinaleTests
+{
+    [Fact]
+    public async Task FinaleMoveActuallyAttacksFor999999AndAncientBypassesHandPlayLock()
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer();
+        var observer = f.ApplySeed<StoryObserverPower>(player.Creature);
+        var boss = f.AddMonster<TrueShadowTomorin>();
+        await boss.AfterAddedToRoom();
+        await PowerCmd.Remove<EnemyMaxDamageReceivedPower>(boss.Creature);
+        await CreatureCmd.Kill(boss.Creature);
+        var card = Assert.IsType<UtakotobaAncient>(Assert.Single(player.PlayerCombatState!.Hand.Cards));
+        var seven = f.ApplySeed<TrueShadowSevenCardsPower>(player.Creature);
+        for (int i = 0; i < 7; i++) seven.RegisterHandPlay();
+        Assert.True(seven.ShouldPlay(card, AutoPlayType.None));
+        Task seventhPlay = Task.CompletedTask;
+        TrueShadowSevenCardsPatch.Postfix(ref seventhPlay, player);
+        await seventhPlay; // 触发终曲的第七张牌不能先强制结束回合。
+        var locked = f.ApplySeed<TrueShadowLockedHandPower>(player.Creature);
+        await locked.AfterPlayerTurnStart(f.Context, player);
+        Assert.Same(card, locked.LockedCard);
+        Assert.True(locked.ShouldPlay(card, AutoPlayType.None));
+        f.Combat.CurrentSide = CombatSide.Enemy;
+        await boss.PerformMove();
+        var attack = Assert.Single(observer.Attacks);
+        Assert.Equal(999999m, (decimal)attack.GetType().GetField("_damagePerHit", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(attack)!);
+        Assert.Single(attack.Results);
+    }
+
+    internal static Task Play(StoryFixture f, CardModel card) =>
+        (Task)typeof(UtakotobaAncient).GetMethod("OnPlay", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(card, [f.Context, new CardPlay
+            {
+                Card = card, Player = card.Owner, Target = null, ResultPile = PileType.Exhaust,
+                Resources = new ResourceInfo { EnergySpent = 0, EnergyValue = 0, StarsSpent = 0, StarValue = 0 },
+                PlayIndex = 0, PlayCount = 1, IsAutoPlay = false
+            }])!;
+}

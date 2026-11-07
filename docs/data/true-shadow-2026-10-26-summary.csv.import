@@ -1,0 +1,17 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://cqm5qsb0uijav"
+
+[deps]
+
+files=["res://docs/data/true-shadow-2026-10-26-summary.Turn.translation", "res://docs/data/true-shadow-2026-10-26-summary.Count.translation", "res://docs/data/true-shadow-2026-10-26-summary.DamageMean.translation", "res://docs/data/true-shadow-2026-10-26-summary.DamageMin.translation", "res://docs/data/true-shadow-2026-10-26-summary.DamageMax.translation", "res://docs/data/true-shadow-2026-10-26-summary.DamageP50.translation", "res://docs/data/true-shadow-2026-10-26-summary.DamageP90.translation", "res://docs/data/true-shadow-2026-10-26-summary.HeartWallMean.translation", "res://docs/data/true-shadow-2026-10-26-summary.BlockMean.translation", "res://docs/data/true-shadow-2026-10-26-summary.ScoreMean.translation", "res://docs/data/true-shadow-2026-10-26-summary.ForcedOverLock.translation", "res://docs/data/true-shadow-2026-10-26-summary.SuppliesMean.translation", "res://docs/data/true-shadow-2026-10-26-summary.UnitsMean.translation", "res://docs/data/true-shadow-2026-10-26-summary.NeverLetGoReplayMean.translation", "res://docs/data/true-shadow-2026-10-26-summary.MuteCreatedMean.translation", "res://docs/data/true-shadow-2026-10-26-summary.EchoCreatedMean.translation"]
+
+source_file="res://docs/data/true-shadow-2026-10-26-summary.csv"
+dest_files=["res://docs/data/true-shadow-2026-10-26-summary.Turn.translation", "res://docs/data/true-shadow-2026-10-26-summary.Count.translation", "res://docs/data/true-shadow-2026-10-26-summary.DamageMean.translation", "res://docs/data/true-shadow-2026-10-26-summary.DamageMin.translation", "res://docs/data/true-shadow-2026-10-26-summary.DamageMax.translation", "res://docs/data/true-shadow-2026-10-26-summary.DamageP50.translation", "res://docs/data/true-shadow-2026-10-26-summary.DamageP90.translation", "res://docs/data/true-shadow-2026-10-26-summary.HeartWallMean.translation", "res://docs/data/true-shadow-2026-10-26-summary.BlockMean.translation", "res://docs/data/true-shadow-2026-10-26-summary.ScoreMean.translation", "res://docs/data/true-shadow-2026-10-26-summary.ForcedOverLock.translation", "res://docs/data/true-shadow-2026-10-26-summary.SuppliesMean.translation", "res://docs/data/true-shadow-2026-10-26-summary.UnitsMean.translation", "res://docs/data/true-shadow-2026-10-26-summary.NeverLetGoReplayMean.translation", "res://docs/data/true-shadow-2026-10-26-summary.MuteCreatedMean.translation", "res://docs/data/true-shadow-2026-10-26-summary.EchoCreatedMean.translation"]
+
+[params]
+
+compress=true
+delimiter=0

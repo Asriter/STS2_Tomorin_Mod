@@ -1,0 +1,310 @@
+using System.Collections.Concurrent;
+using System.Threading.Channels;
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.Helpers;
+using MegaCrit.Sts2.Core.Runs;
+using STS2_Tomorin_Mod.Commands;
+using STS2_Tomorin_Mod.Dialogue;
+using STS2_Tomorin_Mod.Powers.Dialogue;
+using Xunit;
+
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+
+namespace DialogueHarness;
+
+/// <summary>可手动派发异步 continuation，使同帧竞争不依赖线程或真实延迟。</summary>
+internal sealed class DialogueLoop : SynchronizationContext, IDisposable
+{
+    private readonly ConcurrentQueue<(SendOrPostCallback Callback, object? State)> _pending = new();
+    private readonly SynchronizationContext? _previous = Current;
+    private static readonly TimeSpan InfrastructureTimeout = TimeSpan.FromSeconds(10);
+    public Action? OnResumePosted { get; set; }
+
+    /// <summary>为本测试接管异步恢复点，退出时恢复 xUnit 上下文。</summary>
+    public DialogueLoop() => SetSynchronizationContext(this);
+
+    /// <summary>仅登记恢复消息，由测试显式决定何时执行。</summary>
+    public override void Post(SendOrPostCallback callback, object? state)
+    {
+        OnResumePosted?.Invoke();
+        _pending.Enqueue((callback, state));
+    }
+
+    /// <summary>执行全部已就绪消息，不使用真实等待来猜测队列是否推进。</summary>
+    public void Drain()
+    {
+        while (_pending.TryDequeue(out var item))
+            item.Callback(item.State);
+    }
+
+    /// <summary>取得已经驱动完成的任务；超时仅用于报告自锁基础设施错误。</summary>
+    public void Complete(Task task)
+    {
+        Drain();
+        task.WaitAsync(InfrastructureTimeout).GetAwaiter().GetResult();
+    }
+
+    /// <summary>取得已经驱动完成的结果，沿用同一基础设施超时。</summary>
+    public T Complete<T>(Task<T> task)
+    {
+        Complete((Task)task);
+        return task.GetAwaiter().GetResult();
+    }
+
+    /// <summary>派发剩余清理并恢复宿主同步上下文。</summary>
+    public void Dispose()
+    {
+        Drain();
+        SetSynchronizationContext(_previous);
+    }
+}
+
+/// <summary>记录一次真实核心提交的台词及调度位置。</summary>
+internal sealed record Presentation(DialogueLineDefinition Line, DialoguePlaybackContext Context);
+
+/// <summary>可控表现端；媒体状态只记录副作用，不模拟生产调度或时钟。</summary>
+internal sealed class RecordingView : ITurnDialogueView
+{
+    private readonly Channel<Presentation> _presented = Channel.CreateUnbounded<Presentation>();
+    private Action? _exited;
+    public event Action<double>? FrameAdvanced;
+    public event Action? SkipRequested;
+
+    /// <summary>提供订阅临界点注入，以测试令牌在注册前刚好取消的路径。</summary>
+    public event Action? Exited
+    {
+        add
+        {
+            _exited += value;
+            OnExitSubscribed?.Invoke();
+        }
+        remove => _exited -= value;
+    }
+    public List<Presentation> History { get; } = [];
+    public List<string> Operations { get; } = [];
+    public List<(string BgmId, DialoguePlaybackContext Context)> BgmChanges { get; } = [];
+    public DialogueLineDefinition? ActiveLine { get; private set; }
+    public bool IsOpen { get; private set; }
+    public bool IsDestroyed { get; private set; }
+    public bool VoiceActive { get; private set; }
+    public bool AnimationActive { get; private set; }
+    public Action? OnClear { get; set; }
+    public Action? OnExitSubscribed { get; set; }
+    public IEnumerable<Delegate> Subscriptions =>
+        (FrameAdvanced?.GetInvocationList() ?? []).Concat(SkipRequested?.GetInvocationList() ?? [])
+        .Concat(_exited?.GetInvocationList() ?? []);
+
+    /// <summary>打开当前队列的表现层。</summary>
+    public void Open()
+    {
+        IsOpen = true;
+        Operations.Add("open");
+    }
+
+    /// <summary>隐藏表现层并记录顺序。</summary>
+    public void Close()
+    {
+        IsOpen = false;
+        Operations.Add("close");
+    }
+
+    /// <summary>记录核心实际提交的对象，通过消息通道提供确定性观测。</summary>
+    public void Present(DialogueLineDefinition line, DialoguePlaybackContext context)
+    {
+        Assert.False(IsDestroyed);
+        Assert.True(IsOpen);
+        Assert.Null(ActiveLine);
+        ActiveLine = line;
+        VoiceActive = line.VoiceId is not null;
+        AnimationActive = line.AnimationTrigger is not null;
+        var presentation = new Presentation(line, context);
+        History.Add(presentation);
+        Operations.Add("present:" + line.TextId.Key);
+        Assert.True(_presented.Writer.TryWrite(presentation));
+    }
+
+    /// <summary>记录实际队列发起的切歌，确保它不借用台词或媒体等待。</summary>
+    public void SwitchBgm(string bgmId, DialoguePlaybackContext context)
+    {
+        Assert.False(IsDestroyed);
+        Assert.True(IsOpen);
+        Assert.Null(ActiveLine);
+        Assert.False(VoiceActive);
+        Assert.False(AnimationActive);
+        BgmChanges.Add((bgmId, context));
+        Operations.Add("bgm:" + bgmId);
+    }
+
+    /// <summary>清理本句可观察资源，并允许在清理临界点注入重复完成通知。</summary>
+    public void ClearLine()
+    {
+        ActiveLine = null;
+        VoiceActive = false;
+        AnimationActive = false;
+        Operations.Add("clear");
+        OnClear?.Invoke();
+    }
+
+    /// <summary>记录销毁但不替核心自动清除事件，避免掩盖订阅泄漏。</summary>
+    public void Destroy()
+    {
+        IsDestroyed = true;
+        Operations.Add("destroy");
+    }
+
+    /// <summary>发送由测试输入的表现帧时长。</summary>
+    public void Frame(double delta) => FrameAdvanced?.Invoke(delta);
+
+    /// <summary>发送一次快进通知，不保存跨句标志。</summary>
+    public void Skip() => SkipRequested?.Invoke();
+
+    /// <summary>发送宿主退出事件，不主动执行核心清理。</summary>
+    public void Exit() => _exited?.Invoke();
+
+    /// <summary>模拟媒体提前结束；不产生帧或快进事件。</summary>
+    public void FinishMedia()
+    {
+        VoiceActive = false;
+        AnimationActive = false;
+        Operations.Add("media-ended");
+    }
+
+    /// <summary>读取已经呈现的消息；缺失立即失败，禁止通过延迟碰运气。</summary>
+    public Presentation Next()
+    {
+        Assert.True(_presented.Reader.TryRead(out var value), "派发恢复消息后应当已经呈现下一句。");
+        return value!;
+    }
+
+    /// <summary>断言没有未预期的呈现消息。</summary>
+    public void AssertNoPresentation() => Assert.False(_presented.Reader.TryPeek(out _));
+
+    /// <summary>断言全部本句资源及表现层已经释放。</summary>
+    public void AssertClean(bool destroyed)
+    {
+        Assert.Null(ActiveLine);
+        Assert.False(VoiceActive);
+        Assert.False(AnimationActive);
+        Assert.False(IsOpen);
+        Assert.Equal(destroyed, IsDestroyed);
+        Assert.Empty(Subscriptions);
+    }
+}
+
+/// <summary>只提供测试脚本和视图工厂，其余行为全部来自链接的生产基类。</summary>
+internal sealed class ScriptedPower : BaseTurnDialoguePower
+{
+    private readonly IReadOnlyList<DialogueTurnBlock> _script;
+    public RecordingView View { get; }
+    public List<ITurnDialogueView> CreatedViews { get; } = [];
+    protected override IReadOnlyList<DialogueTurnBlock> DialogueScript => _script;
+
+    /// <summary>注入测试数据，不复制或覆写任何调度和生命周期实现。</summary>
+    public ScriptedPower(IReadOnlyList<DialogueTurnBlock> script, RecordingView view)
+    {
+        _script = script;
+        View = view;
+    }
+
+    /// <summary>以纯内存表现端替代唯一 Godot 工厂入口。</summary>
+    protected override ITurnDialogueView CreateDialogueView()
+    {
+        CreatedViews.Add(View);
+        return View;
+    }
+}
+
+/// <summary>统一创建测试数据，所有预期均引用传入对象或前值。</summary>
+internal static class ScriptData
+{
+    /// <summary>构造与生产配置无关的测试台词。</summary>
+    public static DialogueLineDefinition Line(string key, double seconds = 8,
+        DialogueSpeaker speaker = DialogueSpeaker.Self, bool media = true) =>
+        new(speaker, new DialogueTextId("harness-table", key), media ? "test-voice" : null,
+            seconds, media ? "test-animation" : null);
+
+    /// <summary>构造可明确指定边界的测试块。</summary>
+    public static DialogueTurnBlock Block(int index, CombatSide side, params DialogueLineDefinition[] lines) =>
+        new(index, side, lines);
+
+    /// <summary>构造仅按真实阵营交换次数匹配的通用台词块。</summary>
+    public static DialogueTurnBlock Block(int index, params DialogueLineDefinition[] lines) =>
+        new(index, lines);
+
+    /// <summary>根据前一阵营推导对侧，不引用任何生产脚本配置。</summary>
+    public static CombatSide Opposite(CombatSide side) =>
+        side == CombatSide.Player ? CombatSide.Enemy : CombatSide.Player;
+}
+
+/// <summary>隔离原生静态门禁和工厂，并为每次测试提供独立战斗及手动消息循环。</summary>
+internal sealed class PowerFixture : IDisposable
+{
+    public DialogueLoop Loop { get; } = new();
+    public FakeCombatState Combat { get; } = new();
+    public Creature Owner { get; } = new();
+    public PlayerChoiceContext Choice { get; } = new();
+    public RecordingView View { get; } = new();
+    public ScriptedPower Power { get; }
+
+    /// <summary>挂接最小战斗对象，保留订阅基线以暴露跨测试残留。</summary>
+    public PowerFixture(IReadOnlyList<DialogueTurnBlock> script, CombatSide side = CombatSide.Player)
+    {
+        Assert.Empty(CombatManager.Instance.EndSubscriptions);
+        PowerCmd.Reset();
+        RunManager.Instance.IsSingleplayerOrFakeMultiplayer = true;
+        NonInteractiveMode.IsActive = false;
+        Combat.CurrentSide = side;
+        Owner.CombatState = Combat;
+        Combat.CreatureList.Add(Owner);
+        Power = new ScriptedPower(script, View);
+        PowerCmd.Register(() => Power);
+    }
+
+    /// <summary>经过真实公开施加命令启动初始队列。</summary>
+    public Task<ScriptedPower?> Apply() => DialoguePowerCmd.ApplyOnce<ScriptedPower>(Choice, Owner);
+
+    /// <summary>更新原生当前阵营并调用真实回合钩子。</summary>
+    public Task Boundary(CombatSide side, BaseTurnDialoguePower? power = null)
+    {
+        Combat.CurrentSide = side;
+        return (power ?? Power).BeforeSideTurnStart(Choice, side, Combat.Creatures, Combat);
+    }
+
+    /// <summary>结束当前句并显式派发异步恢复消息。</summary>
+    public void FinishLine()
+    {
+        View.Skip();
+        Loop.Drain();
+    }
+
+    /// <summary>验证能力相关的全部原生订阅均已撤回。</summary>
+    public void AssertUnsubscribed()
+    {
+        Assert.Empty(Owner.DeathSubscriptions);
+        Assert.Empty(Combat.ChangeSubscriptions);
+        Assert.Empty(CombatManager.Instance.EndSubscriptions);
+        Assert.Empty(View.Subscriptions);
+    }
+
+    /// <summary>幂等停止未完成测试，恢复模式；不直接擦除任何事件订阅。</summary>
+    public void Dispose()
+    {
+        try
+        {
+            View.OnClear = null;
+            Loop.OnResumePosted = null;
+            Loop.Complete(Power.AfterRemoved(Owner));
+            Owner.Powers.Remove(Power);
+            RunManager.Instance.IsSingleplayerOrFakeMultiplayer = true;
+            NonInteractiveMode.IsActive = false;
+            PowerCmd.Reset();
+        }
+        finally
+        {
+            Loop.Dispose();
+        }
+    }
+}

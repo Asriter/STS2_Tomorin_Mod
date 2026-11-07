@@ -41,6 +41,9 @@ public abstract class BaseCardIntentMonsterModel : CustomMonsterModel
         CardIntentMoveState state,
         CancellationToken cancellationToken = default) => Task.CompletedTask;
 
+    /// <summary>允许不更换牌组的首领按开场/锁血进度选择规划规则。</summary>
+    protected internal virtual EnemyCardPlanningRules? GetCardIntentPlanningRules(CardIntentMoveState state) => null;
+
     /// <summary>执行条件通过后、实际牌效开始前播放单元表现；不参与准备或投影。</summary>
     protected internal virtual Task BeforeCardIntentUnitExecutionAsync(
         BaseEnemyCard card,

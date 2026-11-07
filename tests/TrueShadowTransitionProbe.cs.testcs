@@ -1,0 +1,301 @@
+using System.Reflection;
+using Godot;
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Nodes.Rooms;
+using STS2_Tomorin_Mod.Commands;
+using STS2_Tomorin_Mod.Enemy;
+using STS2_Tomorin_Mod.Powers;
+using STS2_Tomorin_Mod.Powers.Dialogue;
+using STS2_Tomorin_Mod.Vfx;
+using TrueShadowStoryHarness;
+
+/// <summary>以真实渲染器、SceneTree 和生产转场命令测试里程碑；只隔离怪物视觉挂载、入场与对话输出边界。</summary>
+public partial class TrueShadowTransitionProbe : Control
+{
+    private const string BackgroundScenePath = "res://scenes/backgrounds/sts2_tomorin_mod-true_shadow_tomorin_boss/sts2_tomorin_mod-true_shadow_tomorin_boss_background.tscn";
+    private static TrueShadowTransitionProbe _active = null!;
+    private readonly Harmony _harmony = new("Tomorin.Tests.TrueShadowTransitionGodot");
+    private NCombatRoom? _room;
+    private TaskCompletionSource _entrance = new();
+    private int _additions, _entrances, _dialogues, _checks;
+    private ScreenBreakFx.PlaybackPhase? _additionPhase;
+    private bool _entranceStartedAfterEffect;
+    private StoryFixture? _fixture;
+
+    /// <summary>建立隔离战斗房间并串行执行正常、取消、退出和外部特效场景。</summary>
+    public override async void _Ready()
+    {
+        _active = this;
+        try
+        {
+            PatchBoundary(AccessTools.PropertyGetter(typeof(NCombatRoom), nameof(NCombatRoom.Instance)), nameof(GetRoom));
+            PatchBoundary(AccessTools.Method(typeof(NCombatRoom), nameof(NCombatRoom._Ready)), nameof(SkipRoomLifecycle));
+            PatchBoundary(AccessTools.Method(typeof(NCombatRoom), nameof(NCombatRoom._ExitTree)), nameof(SkipRoomLifecycle));
+            PatchBoundary(AccessTools.Method(typeof(CreatureCmd), nameof(CreatureCmd.Add), [typeof(Creature)]), nameof(AddModelWithoutVisual));
+            PatchBoundary(AccessTools.Method(typeof(TrueShadowTomorin), nameof(TrueShadowTomorin.PlayEntranceAsync)), nameof(WaitForEntranceBoundary));
+            PatchBoundary(AccessTools.Method(typeof(DialoguePowerCmd), "IsSupportedCombat"), nameof(ApplyDialogueBoundary));
+            AddChild(new ColorRect { Color = new Color(.2f, .1f, .3f), Size = new Vector2(960, 540) });
+            await Frame();
+            await VerifyNormalAndExternalEffect();
+            await VerifyCancellationBeforeReplacement();
+            await VerifyCancellationAtBlackoutBeforeObservation();
+            await VerifyCancellationAfterReplacement();
+            await VerifyExitDuringBreak();
+            await VerifyExitDuringEntrance();
+            GD.Print($"TRUE_SHADOW_TRANSITION_GODOT_PASS checks={_checks}; boundary=visual-add/entrance/dialogue; actual=ScreenBreakFx/SceneTree/transition-command");
+            GetTree().Quit(0);
+        }
+        catch (Exception exception)
+        {
+            GD.PushError(exception.ToString());
+            ScreenBreakFx.CancelCurrent();
+            GetTree().Quit(1);
+        }
+        finally
+        {
+            if (_room is not null && _room.IsInsideTree()) RemoveChild(_room);
+            _room?.Free(); _room = null;
+            _fixture?.Dispose(); _harmony.UnpatchAll(_harmony.Id);
+        }
+    }
+
+    /// <summary>真实外部特效尚未结束时不启动自有特效；黑屏换敌、特效后入场、入场后对话严格有序。</summary>
+    private async Task VerifyNormalAndExternalEffect()
+    {
+        var (boss, transition) = await ResetScenario();
+        Task external = ScreenBreakFx.PlayAsync(_room!);
+        ScreenBreakFx prior = ScreenBreakFx.Active!;
+        Task run = boss.PerformMove();
+        await Frame();
+        Check(transition.Effect is null && _additions == 0, "waits for external effect before owning playback");
+        ScreenBreakFx.CancelCurrent();
+        await Until(() => transition.Effect is not null);
+        Check(!ReferenceEquals(prior, transition.Effect), "external effect is never mistaken for own effect");
+        await Until(() => _additions > 0);
+        Check(_additionPhase == ScreenBreakFx.PlaybackPhase.Blackout, "replacement added within actual Blackout");
+        Check(!_room!.Background.GetNode<Sprite2D>("ShadowTomorinRoom").Visible &&
+            _room.Background.GetNode<Sprite2D>("TrueShadowTomorinRoom").Visible,
+            "starfield replaces old background while screen is black");
+        Check(_entrances == 0 && _dialogues == 0 && !run.IsCompleted, "action awaits whole break before entrance");
+        await Until(() => _entrances > 0);
+        Check(_entranceStartedAfterEffect, "entrance starts after effect task completion");
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        Directory.CreateDirectory(ProjectSettings.GlobalizePath("res://results"));
+        using (Image frame = GetViewport().GetTexture().GetImage())
+            Check(frame.SavePng("res://results/starfield-after-transition.png") == Error.Ok,
+                "starfield recovery frame saved for visual inspection");
+        Check(_dialogues == 0 && !run.IsCompleted, "dialogue and action await entrance boundary");
+        _entrance.SetResult();
+        await Observe(run);
+        Check(transition.Phase == TrueShadowTransitionPhase.Completed && transition.DialogueApplied, "normal chain completes");
+        Check(_additions == 1 && _entrances == 1 && _dialogues == 1, $"one replacement entrance and dialogue (add={_additions}, entrance={_entrances}, dialogue={_dialogues})");
+        var replacement = (TrueShadowTomorin)transition.Replacement!.Monster!;
+        Check(replacement.IsStoryEntrance && replacement.StoryCompletedActionCount == default, "transition consumes no story action");
+        Check(replacement.CardState.CombatState.CompletedActionCount == default && replacement.CardState.CombatState.PreparedAction is null,
+            "transition does not prepare formal deck");
+        Check(!_fixture!.Combat.Enemies.Contains(boss.Creature), "native PerformMove removes released corpse");
+        Check(!MegaCrit.Sts2.Core.Hooks.Hook.ShouldStopCombatFromEnding(_fixture.Combat), "released holder no longer prevents victory");
+        Check(external.IsCanceled, "external cancellation is observed without ending own action");
+    }
+
+    /// <summary>换敌前局部取消回到等待，下一敌人行动可重试且不会重复创建。</summary>
+    private async Task VerifyCancellationBeforeReplacement()
+    {
+        var (boss, transition) = await ResetScenario();
+        Task run = boss.PerformMove();
+        await Until(() => transition.Effect?.Phase == ScreenBreakFx.PlaybackPhase.Slash);
+        ScreenBreakFx.CancelCurrent();
+        await Observe(run);
+        Check(transition.Phase == TrueShadowTransitionPhase.WaitingForEnemyTurn && _additions == 0,
+            "pre-replacement local cancel preserves waiting corpse");
+        Check(_room!.Background.GetNode<Sprite2D>("ShadowTomorinRoom").Visible &&
+            !_room.Background.GetNode<Sprite2D>("TrueShadowTomorinRoom").Visible,
+            "cancellation before blackout preserves original background");
+        Check(_fixture!.Combat.Enemies.Contains(boss.Creature), "cancelled corpse remains in combat");
+        run = boss.PerformMove();
+        await Until(() => _entrances > 0);
+        _entrance.SetResult();
+        await Observe(run);
+        Check(transition.Phase == TrueShadowTransitionPhase.Completed && _additions == 1, "retry completes exactly one replacement");
+    }
+
+    /// <summary>在 Blackout 已写入但命令下个观察帧前取消，不可使用取消的黑屏提交换敌。</summary>
+    private async Task VerifyCancellationAtBlackoutBeforeObservation()
+    {
+        var (boss, transition) = await ResetScenario();
+        bool cancelled = false;
+        // 使用真实帧信号抢先取消，验证黑屏阶段写入与命令观察之间的竞态。
+        void CancelBeforeObserver()
+        {
+            if (!cancelled && transition.Effect?.Phase == ScreenBreakFx.PlaybackPhase.Blackout && _additions == 0)
+            { cancelled = true; ScreenBreakFx.CancelCurrent(); }
+        }
+        // ProcessFrame 信号在生产逐帧等待恢复前按连接顺序执行，真实特效 _Process 已推进上一帧阶段。
+        GetTree().ProcessFrame += CancelBeforeObserver;
+        try
+        {
+            Task run = boss.PerformMove();
+            await Observe(run);
+            Check(cancelled && _additions == 0 && transition.Phase == TrueShadowTransitionPhase.WaitingForEnemyTurn,
+                "cancelled Blackout is not accepted as replacement milestone");
+            Check(_room!.Background.GetNode<Sprite2D>("ShadowTomorinRoom").Visible &&
+                !_room.Background.GetNode<Sprite2D>("TrueShadowTomorinRoom").Visible,
+                "cancelled blackout cannot commit a background switch");
+        }
+        finally { GetTree().ProcessFrame -= CancelBeforeObserver; }
+    }
+
+    /// <summary>已加入替身后取消特效仍保留同一行动链，补完入场与一次性对话。</summary>
+    private async Task VerifyCancellationAfterReplacement()
+    {
+        var (boss, transition) = await ResetScenario();
+        Task run = boss.PerformMove();
+        await Until(() => _additions > 0);
+        Creature replacement = transition.Replacement!;
+        ScreenBreakFx.CancelCurrent();
+        await Until(() => _entrances > 0);
+        Check(!run.IsCompleted && _dialogues == 0, "post-replacement cancel still awaits entrance");
+        _entrance.SetResult();
+        await Observe(run);
+        Check(ReferenceEquals(replacement, transition.Replacement) && _additions == 1 && _dialogues == 1,
+            "post-replacement completion reuses replacement");
+        await transition.RunAsync(boss.Creature);
+        Check(_additions == 1 && _dialogues == 1, "completed command cannot replay");
+    }
+
+    /// <summary>真正退出房间立即结束本地等待，不完成剧情或留下输入遮罩。</summary>
+    private async Task VerifyExitDuringBreak()
+    {
+        var (boss, transition) = await ResetScenario();
+        Task run = transition.RunAsync(boss.Creature);
+        await Until(() => transition.Effect?.Phase == ScreenBreakFx.PlaybackPhase.Slash);
+        RemoveChild(_room!);
+        await Observe(run);
+        Check(transition.Phase != TrueShadowTransitionPhase.Completed && _additions == 0 && _dialogues == 0,
+            "room exit before replacement cannot complete or spawn");
+        Check(ScreenBreakFx.Active is null, "room exit releases effect input layer");
+        _room!.QueueFree(); _room = null;
+    }
+
+    /// <summary>已换敌、入场尚未完成时退出，只清理等待且不误标入场或对话完成。</summary>
+    private async Task VerifyExitDuringEntrance()
+    {
+        var (boss, transition) = await ResetScenario();
+        Task run = transition.RunAsync(boss.Creature);
+        await Until(() => _entrances > 0);
+        RemoveChild(_room!);
+        await Observe(run);
+        Check(_additions == 1 && _dialogues == 0 && !transition.DialogueApplied &&
+            transition.Phase != TrueShadowTransitionPhase.Completed, "room exit during entrance never commits completion");
+        _entrance.TrySetCanceled();
+        _room!.QueueFree(); _room = null;
+    }
+
+    /// <summary>使用真实 Kill 建立待转场尸体；每场用例持有独立原生战斗及房间节点。</summary>
+    private async Task<(ShadowTomorin Boss, TrueShadowTransitionCmd Transition)> ResetScenario()
+    {
+        ScreenBreakFx.CancelCurrent();
+        if (_room is not null) { RemoveChild(_room); _room.QueueFree(); }
+        _fixture?.Dispose();
+        _fixture = new StoryFixture();
+        _room = new NCombatRoom { Name = "ProbeCombatRoom" };
+        AddChild(_room);
+        // 隔离工程不能挂载本体的脚本资源；保留真实 NCombatBackground，并从生产场景原样读取 Sprite 配置。
+        NCombatBackground background = new();
+        SceneState scene = GD.Load<PackedScene>(BackgroundScenePath).GetState();
+        for (int node = 1; node < scene.GetNodeCount(); node++)
+        {
+            if (scene.GetNodeType(node) != "Sprite2D") continue;
+            Sprite2D sprite = new() { Name = scene.GetNodeName(node) };
+            for (int property = 0; property < scene.GetNodePropertyCount(node); property++)
+                sprite.Set(scene.GetNodePropertyName(node, property), scene.GetNodePropertyValue(node, property));
+            background.AddChild(sprite);
+        }
+        background.Position = new Vector2(480, 270);
+        background.Scale = new Vector2(.5f, .5f);
+        _room.AddChild(background);
+        AccessTools.PropertySetter(typeof(NCombatRoom), nameof(NCombatRoom.Background)).Invoke(_room, [background]);
+        Check(background.GetNode<Sprite2D>("ShadowTomorinRoom").Visible &&
+            !background.GetNode<Sprite2D>("TrueShadowTomorinRoom").Visible,
+            "actual encounter scene initially shows only original background");
+        _entrance = new TaskCompletionSource();
+        _additions = _entrances = _dialogues = 0;
+        _additionPhase = null; _entranceStartedAfterEffect = false;
+        var boss = _fixture.AddMonster<ShadowTomorin>(b => b.EnableFutureEndingTransition());
+        var holder = _fixture.ApplySeed<ShadowTomorinFutureTransitionPower>(boss.Creature);
+        await CreatureCmd.Kill(boss.Creature);
+        _fixture.Combat.CurrentSide = CombatSide.Enemy;
+        await Frame();
+        return (boss, holder.Transition);
+    }
+
+    /// <summary>仅安装明确列出的表现边界前缀，不替换生产状态迁移算法。</summary>
+    private void PatchBoundary(MethodBase target, string name) => _harmony.Patch(target,
+        prefix: new HarmonyMethod(typeof(TrueShadowTransitionProbe), name));
+
+    /// <summary>隔离房间实例查找；房间本身仍是实际 SceneTree 中的原生 NCombatRoom。</summary>
+    private static bool GetRoom(ref NCombatRoom? __result) { __result = _active._room; return false; }
+
+    /// <summary>空房间不初始化无关游戏 UI，不影响 TreeExiting 的真实 Godot 信号。</summary>
+    private static bool SkipRoomLifecycle() => false;
+
+    /// <summary>保留真实新模型、状态机和 CombatState 加入，只隔离依赖全游戏场景的视觉挂载。</summary>
+    private static bool AddModelWithoutVisual(Creature __0, ref Task __result)
+    {
+        _active._additionPhase = ScreenBreakFx.Active?.Phase;
+        _active._additions++;
+        _active._fixture!.Combat.AddCreature(__0);
+        __0.Monster!.SetUpForCombat();
+        __0.Monster.RollMove(_active._fixture.Combat.PlayerCreatures);
+        __result = __0.Monster.AfterAddedToRoom();
+        return false;
+    }
+
+    /// <summary>可控入场边界仅用于编排测试；实际 Spine 自然完成由独立资源探针验证。</summary>
+    private static bool WaitForEntranceBoundary(ref Task __result)
+    {
+        _active._entrances++;
+        _active._entranceStartedAfterEffect = ScreenBreakFx.Active is null;
+        __result = _active._entrance.Task;
+        return false;
+    }
+
+    /// <summary>记录对话施加边界；既有真实对话 Harness 单独验证脚本文本与调度。</summary>
+    private static bool ApplyDialogueBoundary(ref bool __result)
+    {
+        _active.Check(_active._entrance.Task.IsCompletedSuccessfully, "dialogue occurs only after entrance completion");
+        _active._dialogues++;
+        __result = false;
+        return false;
+    }
+
+    /// <summary>按实际渲染帧异步等待条件，以超时报告悬挂而不是忙等或固定时长冒充完成。</summary>
+    private async Task Until(Func<bool> condition)
+    {
+        ulong deadline = Time.GetTicksMsec() + 15000;
+        while (!condition())
+        {
+            if (Time.GetTicksMsec() > deadline) throw new TimeoutException("转场探针等待条件超时。");
+            await Frame();
+        }
+    }
+
+    /// <summary>保留生产异步异常并检验任务确实结束。</summary>
+    private async Task Observe(Task task) { await Until(() => task.IsCompleted); await task; }
+
+    /// <summary>等待真实 SceneTree 帧，让生产表现与命令等待协作推进。</summary>
+    private async Task Frame() => await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+
+    /// <summary>失败立即使探针失败，输出每项实际执行断言。</summary>
+    private void Check(bool condition, string message)
+    {
+        _checks++;
+        if (!condition) throw new InvalidOperationException(message);
+        GD.Print("CHECK " + message);
+    }
+}

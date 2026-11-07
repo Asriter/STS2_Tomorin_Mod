@@ -1,0 +1,21 @@
+<Project Sdk="Godot.NET.Sdk/4.5.1">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GodotProjectDir>$(MSBuildProjectDirectory)</GodotProjectDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <Compile Include="../../Scripts/Companions/NCompanion.cs" Link="Production/NCompanion.cs" />
+    <Compile Include="../../Scripts/Commands/CompanionCmd.cs" Link="Production/CompanionCmd.cs" />
+    <Compile Include="../../Scripts/Companions/CompanionRoster.cs" Link="Production/CompanionRoster.cs" />
+    <Compile Include="../../Scripts/Companions/CompanionCatalog.cs" Link="Production/CompanionCatalog.cs" />
+    <!-- 游戏边界使用桩；Spine 包装器和原生 SpineSprite 使用真实游戏及引擎。 -->
+    <Reference Include="sts2" Aliases="Game">
+      <HintPath>$(Sts2DataDir)/sts2.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

@@ -1,7 +1,14 @@
+using BaseLib.Audio;
+using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.MonsterMoves.MonsterMoveStateMachine;
+using MegaCrit.Sts2.Core.Nodes.Vfx;
+using STS2_Tomorin_Mod.Audio;
 using STS2_Tomorin_Mod.Enemy.CardIntents;
+using STS2_Tomorin_Mod.Patch;
 using STS2_Tomorin_Mod.Powers;
 
 namespace STS2_Tomorin_Mod.Enemy;
@@ -11,10 +18,53 @@ public sealed class ShadowTomorin : BaseCardIntentMonsterModel
 {
     public const string StateId = "SHADOW_TOMORIN_CARD_LOOP";
 
+    public const string FutureTransitionStateId = "SHADOW_TOMORIN_FUTURE_TRANSITION";
+    private bool _futureEndingTransitionEnabled;
+    private bool _futureEndingTransitionCompleted;
+    private MoveState? _futureTransitionState;
+
+    /// <summary>仅完整直面未来遭遇显式启用，普通路线不受影响。</summary>
+    public bool IsFutureEndingTransitionEnabled => _futureEndingTransitionEnabled;
+
+    /// <summary>灾厄在死亡钩子之前决定是否销毁视觉；未来分支提交替换前始终保留。</summary>
+    public override bool ShouldDisappearFromDoom =>
+        !_futureEndingTransitionEnabled || _futureEndingTransitionCompleted;
+
+    /// <summary>在 mutable 实例加入房间和生成状态机前配置完整结局入口。</summary>
+    public void EnableFutureEndingTransition()
+    {
+        AssertMutable();
+        if (MoveStateMachine is not null)
+            throw new InvalidOperationException("未来结局入口必须在生成状态机前配置。");
+        _futureEndingTransitionEnabled = true;
+    }
+
+    /// <summary>真实死亡后仅切换无意图自循环并隐藏旧血条、交互和意图，不在此启动转场。</summary>
+    public void WaitForFutureEndingTransition()
+    {
+        if (!_futureEndingTransitionEnabled || !Creature.IsDead || _futureTransitionState is null)
+            throw new InvalidOperationException("普通影灯尚未处于可等待未来转场的真实死亡状态。");
+        SetMoveImmediate(_futureTransitionState, forceTransition: true);
+        if (Creature.GetCreatureNode() is { } node)
+        {
+            node.ToggleIsInteractable(false);
+            node.IntentContainer.Hide();
+        }
+    }
+
+    /// <summary>替换提交后允许原版 PerformMove 移除逻辑尸体，不主动清空 CombatState。</summary>
+    internal void CompleteFutureEndingTransition() => _futureEndingTransitionCompleted = true;
+
+    /// <summary>专用敌人 Move 是唯一演出入口；死亡回调与玩家出牌期间不调用它。</summary>
+    private Task PerformFutureEndingTransitionAsync(IReadOnlyList<Creature> targets) =>
+        (Creature.GetPower<ShadowTomorinFutureTransitionPower>() ??
+         throw new InvalidOperationException("未来转场缺少保留尸体的能力实例。")).Transition.RunAsync(Creature);
+
     private CardIntentMoveState? _cardState;
     private EnemyMaxDamageReceivedPower? _damageGate;
     private readonly ShadowTomorinDamageSchedule _damageSchedule = new();
     private EnemyCardPhase _nextPhaseAfterDamageSchedule;
+    private int _lastDialogueRound;
 
     public override int MinInitialHp => ShadowTomorinBalance.MaxHp;
     public override int MaxInitialHp => ShadowTomorinBalance.MaxHp;
@@ -25,6 +75,7 @@ public sealed class ShadowTomorin : BaseCardIntentMonsterModel
     public CardIntentMoveState CardState => _cardState ?? throw new InvalidOperationException(
         "影灯状态机尚未生成。");
 
+    /// <summary>沿用普通影灯非攻击牌的施法表现，不改变卡牌结算。</summary>
     protected internal override Task BeforeCardIntentUnitExecutionAsync(
         BaseEnemyCard card, CancellationToken cancellationToken = default)
     {
@@ -34,6 +85,7 @@ public sealed class ShadowTomorin : BaseCardIntentMonsterModel
             : Task.CompletedTask;
     }
 
+    /// <summary>保留原有卡组状态，仅未来入口额外注册真实死亡后的专用自循环状态。</summary>
     protected override MonsterMoveStateMachine GenerateMoveStateMachine()
     {
         ShadowTomorinDeck.EnsureRegistered();
@@ -46,12 +98,25 @@ public sealed class ShadowTomorin : BaseCardIntentMonsterModel
             createPlanningProjectionInput: CreatePlanningProjectionInput,
             rules: ShadowTomorinRules.ForPhase(EnemyCardPhase.Phase1)));
         _cardState.FollowUpState = _cardState;
-        return new MonsterMoveStateMachine([_cardState], _cardState);
+        if (!_futureEndingTransitionEnabled)
+            return new MonsterMoveStateMachine([_cardState], _cardState);
+        _futureTransitionState = new MoveState(FutureTransitionStateId, PerformFutureEndingTransitionAsync)
+        {
+            MustPerformOnceBeforeTransitioning = true
+        };
+        _futureTransitionState.FollowUpState = _futureTransitionState;
+        return new MonsterMoveStateMachine([_cardState, _futureTransitionState], _cardState);
     }
 
+    /// <summary>完整保留普通影灯初始伤害计划，仅未来入口安装隐藏尸体保留能力。</summary>
     public override async Task AfterAddedToRoom()
     {
         await base.AfterAddedToRoom();
+        if (_futureEndingTransitionEnabled)
+        {
+            await PowerCmd.Apply<ShadowTomorinFutureTransitionPower>(
+                new ThrowingPlayerChoiceContext(), Creature, 1m, Creature, null, silent: true);
+        }
         if (!Creature.HasPower<DuckAndCoverPower>())
         {
             await PowerCmd.Apply<DuckAndCoverPower>(
@@ -61,6 +126,43 @@ public sealed class ShadowTomorin : BaseCardIntentMonsterModel
             ShadowTomorinBalance.Phase1DamageAllowance,
             ShadowTomorinBalance.Phase1DamageTurnCount,
             EnemyCardPhase.Phase2);
+    }
+
+    /// <summary>在第一、三、五个敌方回合开始时播放对应台词，同一轮只播放一次。</summary>
+    public override async Task BeforeSideTurnStart(PlayerChoiceContext choiceContext, CombatSide side,
+        IReadOnlyList<Creature> participants, ICombatState combatState)
+    {
+        await base.BeforeSideTurnStart(choiceContext, side, participants, combatState);
+        if (side != CombatSide.Enemy || !Creature.IsAlive ||
+            !ReferenceEquals(Creature.CombatState, combatState) ||
+            _lastDialogueRound == combatState.RoundNumber)
+            return;
+
+        string? dialogue = combatState.RoundNumber switch
+        {
+            1 => "start",
+            3 => "pendingPhaseTwo",
+            5 => "pendingPhaseThree",
+            _ => null
+        };
+        if (dialogue is null)
+            return;
+        
+        _lastDialogueRound = combatState.RoundNumber;
+        TalkCmd.Play(new LocString("monsters", $"{Id.Entry}.moves.{dialogue}"), Creature, VfxColor.Purple);
+        //播放对应语音
+        switch (combatState.RoundNumber)
+        {
+            case 1:
+                CustomAudioController.PlaySfx("Shadow-phase1-1.wav");
+                break;
+            case 3:
+                CustomAudioController.PlaySfx("Shadow-phase1-2.wav");
+                break;
+            case 5:
+                CustomAudioController.PlaySfx("Shadow-phase1-3.wav");
+                break;
+        }
     }
 
     /// <summary>

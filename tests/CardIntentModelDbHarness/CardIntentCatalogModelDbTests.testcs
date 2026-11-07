@@ -23,6 +23,10 @@ public sealed class CardIntentCatalogModelDbTests
         Type[] cardTypes =
         [
             typeof(PrideManSaki),
+            typeof(TrueShadowFinaleCountdown), typeof(TrueShadowCannotSing), typeof(TrueShadowPastEchoes),
+            typeof(TrueShadowDespairCycle), typeof(TrueShadowDisturbedMemories),
+            typeof(TrueShadowRecollection1), typeof(TrueShadowRecollection2), typeof(TrueShadowRecollection3), typeof(TrueShadowRecollection4),
+            typeof(TrueShadowHaruhikage), typeof(TrueShadowNeverLetGo), typeof(TrueShadowMute), typeof(TrueShadowEcho),
             typeof(Haruhikage),
             typeof(SongOfBeHuman),
             typeof(NamelessPaper),
@@ -71,6 +75,19 @@ public sealed class CardIntentCatalogModelDbTests
             new Dictionary<Type, CardModel>
             {
                 [typeof(PrideManSaki)] = ModelDb.Card<PrideManSaki>(),
+                [typeof(TrueShadowFinaleCountdown)] = ModelDb.Card<TrueShadowFinaleCountdown>(),
+                [typeof(TrueShadowCannotSing)] = ModelDb.Card<TrueShadowCannotSing>(),
+                [typeof(TrueShadowPastEchoes)] = ModelDb.Card<TrueShadowPastEchoes>(),
+                [typeof(TrueShadowDespairCycle)] = ModelDb.Card<TrueShadowDespairCycle>(),
+                [typeof(TrueShadowDisturbedMemories)] = ModelDb.Card<TrueShadowDisturbedMemories>(),
+                [typeof(TrueShadowRecollection1)] = ModelDb.Card<TrueShadowRecollection1>(),
+                [typeof(TrueShadowRecollection2)] = ModelDb.Card<TrueShadowRecollection2>(),
+                [typeof(TrueShadowRecollection3)] = ModelDb.Card<TrueShadowRecollection3>(),
+                [typeof(TrueShadowRecollection4)] = ModelDb.Card<TrueShadowRecollection4>(),
+                [typeof(TrueShadowHaruhikage)] = ModelDb.Card<TrueShadowHaruhikage>(),
+                [typeof(TrueShadowNeverLetGo)] = ModelDb.Card<TrueShadowNeverLetGo>(),
+                [typeof(TrueShadowMute)] = ModelDb.Card<TrueShadowMute>(),
+                [typeof(TrueShadowEcho)] = ModelDb.Card<TrueShadowEcho>(),
                 [typeof(Haruhikage)] = ModelDb.Card<Haruhikage>(),
                 [typeof(SongOfBeHuman)] = ModelDb.Card<SongOfBeHuman>(),
                 [typeof(NamelessPaper)] = ModelDb.Card<NamelessPaper>(),
@@ -149,6 +166,25 @@ public sealed class CardIntentCatalogModelDbTests
         Assert.DoesNotContain(shadowAssetPaths, forbiddenUtakotobaPaths.Contains);
         Assert.All(ShadowTomorinCollectionCatalog.Catalog.Definitions, definition =>
             Assert.Same(registeredCards[definition.CardModelType], definition.ResolveCardModel()));
+
+        TrueShadowTomorinDeck.EnsureRegistered();
+        Assert.All(TrueShadowTomorinCatalog.AllDefinitions.Values, definition =>
+            Assert.Same(registeredCards[definition.CardModel.GetType()], definition.CardModel));
+        IReadOnlyList<string> trueShadowPaths = EnemyCardDeckRegistry.GetAssetPaths(TrueShadowTomorinDeck.DeckId);
+        Assert.NotEmpty(trueShadowPaths);
+        Assert.All(TrueShadowTomorinCatalog.AllDefinitions.Values, definition =>
+        {
+            var paths = Assert.IsAssignableFrom<IEnumerable<string>>(getCardModelAssetPaths.Invoke(null, [definition.CardModel]));
+            Assert.All(paths.Where(path => !string.IsNullOrWhiteSpace(path)), path => Assert.Contains(path, trueShadowPaths));
+        });
+        var trueState = EnemyCardDeckRegistry.CreateCombatState(TrueShadowTomorinDeck.DeckId);
+        var trueContext = new EnemyPlanningContext(new EnemyCardRandomSource(_ => 0),
+            createPreparationCycle: TrueShadowFormPower.CreatePreparationCycle);
+        var trueOpening = new EnemyActionMetricPlanner(TrueShadowTomorinRules.ForState(0, 0), new EnemyCardScoreCalculator())
+            .Prepare(trueState, trueContext);
+        var trueTimeline = EnemyIntentTimelineBuilder.Build(trueOpening, EnemyCardDeckRegistry.GetContentDirectory(TrueShadowTomorinDeck.DeckId));
+        Assert.All(trueTimeline.Entries, entry => Assert.Same(registeredCards[entry.CardModel.GetType()], entry.CardModel));
+        Assert.Contains(trueTimeline.Entries, entry => entry.Role == EnemyIntentTimelineRole.ConsumedCollection);
 
         IReadOnlyCollection<EnemyCollectionDefinition> collectionDefinitions =
             CardIntentTestCollectionCatalog.Catalog.Definitions;

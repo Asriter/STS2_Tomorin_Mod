@@ -9,11 +9,13 @@
 | Taki | `assets/Taki/spine42-v2/` | `enemies/Taki/taki.tres` |
 | Soyo | `assets/Soyo/spine42-v1/` | `enemies/Soyo/soyo.tres` |
 | Raana | `assets/Rana/spine42-v1/` | `enemies/Raana/raana.tres` |
-| 独立影灯 | `assets/ShadowTomori/spine42-v2/` | `enemies/ShadowTomorin/shadowtomorin.tres` |
+| 独立影灯（2026-10-26 更新） | `assets/ShadowTomori/spine42-v14/` | `enemies/ShadowTomorin/shadowtomorin.tres` |
 
 游戏内 `scenes/creature_visuals/enemies/ShadowTomorin.tscn` 继续引用 `characters/tomorin/tomorin.tres`，与玩家灯共用模型。独立影灯资源仅导入备用，未接入该首领。
 
-六套资源均为 Spine 4.2 整帧附件动画，提供 `idle_loop`、`attack`、`cast`、`hurt`、`die`。使用项目现有 Spine 运行库。复制并重定向 `.import`，保留原工程的纹理设置，尤其是立希 v2 的 `process/fix_alpha_border=false`。
+六套资源均为 Spine 4.2 整帧附件动画。灯及四名队员提供 `idle_loop`、`attack`、`cast`、`hurt`、`die`；独立影灯 v14 提供 `idle-1`、`entrance`、`attack`、`cast`、`hurt`、`die`，默认待机为 `idle-1`。使用项目现有 Spine 运行库。复制并重定向 `.import`，保留原工程的纹理设置，尤其是立希 v2 的 `process/fix_alpha_border=false`。
+
+独立影灯 v14 完整导入 41 页图集，保留新版配色、刀光和入场人物尺寸校正；资源文件逐一核对源包验证报告中的 SHA256。既有资源 UID 与 `shadowtomorin.tres` 路径保持稳定。更新未切换游戏内影灯首领的模型引用。
 
 灯保留原 `tomorin.tres` UID，更新其 atlas 与 skeleton 引用。战斗场景按新资源的脚底原点定位；爱音、立希、素世、乐奈按待机首帧的实际附件高度设置固定缩放，与 Tomorin 的约 278 像素待机高度一致，保持各自宽高比例。敌人朝向玩家，选中范围、中心点和意图位置同步适配这一尺寸。游戏内影灯沿用灯的模型与相同缩放。旧静态图片继续供已有商店、休息点及其他场景使用。
 

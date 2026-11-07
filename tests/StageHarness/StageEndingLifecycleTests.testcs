@@ -1,0 +1,100 @@
+using System.Runtime.CompilerServices;
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Context;
+using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Events;
+using MegaCrit.Sts2.Core.Localization;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Acts;
+using MegaCrit.Sts2.Core.Models.Events;
+using MegaCrit.Sts2.Core.Rooms;
+using MegaCrit.Sts2.Core.Runs;
+using STS2_Tomorin_Mod.Events;
+using Xunit;
+
+namespace STS2_Tomorin_Mod.Tests.Stage;
+
+/// <summary>只隔离转场显示及 WinRun 边界，验证生产路线选择和原版事件选项入口。</summary>
+public sealed class StageEndingLifecycleTests : IDisposable
+{
+    private readonly Harmony _harmony = new("Tomorin.Tests.StageEndingLifecycle");
+    private static RunState _run = null!;
+    private static AbstractRoom? _entered;
+    private static bool _local;
+    private static int _wins;
+
+    public StageEndingLifecycleTests()
+    {
+        ModelDb.ResetForTest();
+        ModelDb.Init([typeof(Acts.Stage), typeof(Glory), typeof(StageEnding), typeof(TheArchitect)]);
+        _entered = null; _wins = 0;
+        Patch(AccessTools.Method(typeof(RunManager), nameof(RunManager.DebugOnlyGetState)), nameof(State));
+        Patch(AccessTools.Method(typeof(RunManager), nameof(RunManager.FadeOut)), nameof(CompletedTask));
+        Patch(AccessTools.Method(typeof(RunManager), nameof(RunManager.FadeIn)), nameof(CompletedTask));
+        Patch(AccessTools.Method(typeof(RunManager), "ClearScreens"), nameof(Skip));
+        Patch(AccessTools.Method(typeof(RunManager), nameof(RunManager.EnterRoom)), nameof(EnterRoom));
+        Patch(AccessTools.Method(typeof(RunManager), nameof(RunManager.WinRun)), nameof(Win));
+        Patch(AccessTools.Method(typeof(LocalContext), nameof(LocalContext.IsMe), [typeof(Player)]), nameof(IsMe));
+        Patch(AccessTools.Method(typeof(LocString), nameof(LocString.GetIfExists)), nameof(Localization));
+    }
+
+    [Fact]
+    public async Task StageCompletionEntersCanonicalMovieEvent()
+    {
+        SetAct(ModelDb.Act<Acts.Stage>());
+        var (original, task) = InvokeTransition();
+        Assert.False(original);
+        await task!;
+        Assert.Same(ModelDb.Event<StageEnding>(), Assert.IsType<EventRoom>(_entered).CanonicalEvent);
+        Assert.Equal(0, _wins);
+    }
+
+    [Fact]
+    public void GloryWithoutStageRetainsNativeTransition()
+    {
+        SetAct(ModelDb.Act<Glory>());
+        var (original, task) = InvokeTransition();
+        Assert.True(original);
+        Assert.Null(task);
+        Assert.Null(_entered);
+    }
+
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 0)]
+    public async Task MovieCompletionOptionUsesNativeWinOnlyForLocalPlayer(bool local, int wins)
+    {
+        _local = local;
+        var ending = ModelDb.Event<StageEnding>().ToMutable();
+        var options = (IReadOnlyList<EventOption>)AccessTools.Method(typeof(StageEnding), "GenerateInitialOptions").Invoke(ending, null)!;
+        Assert.Single(options);
+        Assert.False(options[0].ShouldSaveChoiceToHistory);
+        await options[0].Chosen();
+        Assert.Equal(wins, _wins);
+        Assert.True(ending.IsFinished);
+    }
+
+    private static void SetAct(ActModel act)
+    {
+        _run = (RunState)RuntimeHelpers.GetUninitializedObject(typeof(RunState));
+        AccessTools.Field(typeof(RunState), "<Acts>k__BackingField").SetValue(_run, new[] { act });
+    }
+    private static (bool, Task?) InvokeTransition()
+    {
+        var type = typeof(StageEnding).Assembly.GetType("STS2_Tomorin_Mod.Patch.StageActTransitionPatch")!;
+        object?[] arguments = [RunManager.Instance, null];
+        bool original = (bool)AccessTools.Method(type, "Prefix").Invoke(null, arguments)!;
+        return (original, arguments[1] as Task);
+    }
+    private void Patch(System.Reflection.MethodInfo method, string prefix) =>
+        _harmony.Patch(method, prefix: new HarmonyMethod(typeof(StageEndingLifecycleTests), prefix));
+    private static bool State(ref RunState? __result) { __result = _run; return false; }
+    private static bool CompletedTask(ref Task __result) { __result = Task.CompletedTask; return false; }
+    private static bool Skip() => false;
+    private static bool EnterRoom(AbstractRoom room, ref Task __result) { _entered = room; __result = Task.CompletedTask; return false; }
+    private static bool Win(ref Task __result) { _wins++; __result = Task.CompletedTask; return false; }
+    private static bool IsMe(ref bool __result) { __result = _local; return false; }
+    private static bool Localization(string table, string key, ref LocString? __result)
+    { __result = new LocString(table, key); return false; }
+    public void Dispose() => _harmony.UnpatchAll(_harmony.Id);
+}

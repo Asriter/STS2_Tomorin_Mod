@@ -1,0 +1,126 @@
+using System.Reflection;
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.MonsterMoves.MonsterMoveStateMachine;
+using STS2_Tomorin_Mod.Enemy.CardIntents;
+using STS2_Tomorin_Mod.Enemy.CardIntents.Presentation;
+using STS2_Tomorin_Mod.Powers;
+using Xunit;
+
+namespace CardIntentHarness;
+
+public sealed class TrueShadowExecutionTests
+{
+    [Theory]
+    [InlineData(EnemyCardZone.Draw)]
+    [InlineData(EnemyCardZone.Discard)]
+    [InlineData(EnemyCardZone.Retained)]
+    public async Task SpringFreezesOnePenaltyAndExistingTokenStaysInPlace(EnemyCardZone existingZone)
+    {
+        List<Type> applied = [];
+        int randomCalls = 0;
+        var owner = new HarnessMonster();
+        var rules = SingleSpringRules();
+        var move = CardIntentMoveState.Create("TRUE_SHADOW_TEST", owner, TrueShadowTomorinDeck.DeckId, 6,
+            shouldStopExecution: () => false, attackAllExecutor: (_, _) => Task.CompletedTask,
+            defendExecutor: _ => Task.CompletedTask, enemyPowerExecutor: (_, _) => Task.CompletedTask,
+            targetPowerExecutor: (type, _) => { applied.Add(type); return Task.CompletedTask; },
+            collectionPowerExecutor: _ => Task.CompletedTask,
+            combatStateOverride: DispatchProxy.Create<ICombatState, EmptyCombat>(), rules: rules,
+            executionEngine: new EnemyCardExecutionEngine(abilityHooks: new NoOpHooks(), delayExecutor: (_, _) => Task.CompletedTask));
+        var state = move.CombatState;
+        foreach (var card in state.DrawPile.ToArray()) state.MoveCard(card.InstanceKey, EnemyCardZone.Exhaust);
+        var spring = TrueShadowTomorinCatalog.Create(TrueShadowTomorinCatalog.Id("HARUHIKAGE"));
+        state.AddGeneratedCard(spring, EnemyCardZone.Draw);
+        var token = TrueShadowTomorinCatalog.Create(TrueShadowTomorinCatalog.Id("NEVER_LET_GO"));
+        state.AddGeneratedCard(token, existingZone);
+        var star = ShadowTomorinCollectionCatalog.Catalog.GetRequired(ShadowTomorinCollectionCatalog.StarStoneId);
+        state.CollectionInventory.Append(star);
+        state.CollectionInventory.Append(star);
+        var context = new EnemyPlanningContext(new EnemyCardRandomSource(bound => { randomCalls++; return bound - 1; }));
+        var action = new EnemyActionMetricPlanner(rules, new EnemyCardScoreCalculator()).Prepare(state, context);
+        int frozenRandomCalls = randomCalls;
+        var projection = context.AcceptedProjection!;
+        var source = action.Sources.Single(x => x.SourceKey == spring.InstanceKey);
+        var unit = Assert.Single(source.Units);
+        var copy = Assert.Single(unit.OrderedSteps.OfType<PreparedComposeResultStep>(), x => x.Timing == EnemyCardTokenTiming.GeneratedToDiscard);
+        var compose = Assert.Single(unit.OrderedSteps.OfType<PreparedComposeResultStep>(), x => x.Timing == EnemyCardTokenTiming.RetainedNextTurn);
+        Assert.Equal(token.InstanceKey, compose.ResultInstanceKey);
+        Assert.True(compose.IncreasesExistingReplay);
+        Assert.NotEqual(spring.InstanceKey, copy.ResultInstanceKey);
+        Assert.Equal(existingZone == EnemyCardZone.Retained ? EnemyCardZone.Discard : existingZone,
+            projection.EndState.Cards.Single(x => x.InstanceKey == token.InstanceKey).Zone);
+        var timeline = EnemyIntentTimelineBuilder.Build(action, EnemyCardDeckRegistry.GetContentDirectory(state.DeckId));
+        Assert.Contains(timeline.Entries, x => x.CardModel == spring.CardModel);
+        Assert.Contains(timeline.Entries, x => x.Role == EnemyIntentTimelineRole.ConsumedCollection);
+
+        var sync = EnemyCardRuntimeSynchronizer.Capture("TRUE_SHADOW_TEST", state, new EnemyCardExecutionCursor());
+        Assert.True(EnemyCardRuntimeSynchronizer.TryRestore(sync, TrueShadowTomorinDeck.DeckId,
+            TrueShadowTomorinCatalog.AllDefinitions, ShadowTomorinCollectionCatalog.Catalog,
+            out var restored, out _, out var reason), reason);
+        Assert.Equal(unit.OrderedSteps.OfType<PreparedDirectEffectsStep>().Single().EffectProgramIds,
+            restored!.PreparedAction!.Sources.Single(x => x.SourceKey == spring.InstanceKey).Units.Single()
+                .OrderedSteps.OfType<PreparedDirectEffectsStep>().Single().EffectProgramIds);
+
+        await move.ExecuteCardsAsync([]);
+        Assert.False(move.IsFaulted, string.Join(";", owner.Errors));
+        Assert.Equal(frozenRandomCalls, randomCalls);
+        Assert.Single(applied);
+        Assert.Equal(typeof(TrueShadowDamagePower), applied[0]);
+        Assert.Contains(spring, state.ExhaustPile);
+        Assert.Single(state.DiscardPile.Where(c => c.CardId == spring.CardId));
+        Assert.Equal(1, token.ReplayCount);
+        Assert.Equal(projection.EndState.Cards.Single(x => x.InstanceKey == token.InstanceKey).Zone,
+            EnemyProjectionInitialState.FromCombatState(state).Cards.Single(x => x.InstanceKey == token.InstanceKey).Zone);
+    }
+
+    [Fact]
+    public void ReplayedComposeReceivesExactlyEnoughFrozenMaterialsOncePerCycle()
+    {
+        var state = EnemyCardDeckRegistry.CreateCombatState(TrueShadowTomorinDeck.DeckId);
+        foreach (var card in state.DrawPile.ToArray()) state.MoveCard(card.InstanceKey, EnemyCardZone.Exhaust);
+        var spring = TrueShadowTomorinCatalog.Create(TrueShadowTomorinCatalog.Id("HARUHIKAGE"));
+        state.AddGeneratedCard(spring, EnemyCardZone.Draw);
+        for (int i = 0; i < 8; i++) spring.IncreaseReplayCount();
+        int factoryCalls = 0;
+        var context = new EnemyPlanningContext(new EnemyCardRandomSource(_ => 0), createPreparationCycle: (_, _) =>
+        {
+            factoryCalls++;
+            return new EnemyPreparationCycle(null, EnemyPreparedPreActionInventoryDelta.Empty);
+        });
+        var action = new EnemyActionMetricPlanner(SingleSpringRules(), new EnemyCardScoreCalculator()).Prepare(state, context);
+        Assert.Equal(1, factoryCalls);
+        Assert.Equal(18, action.PreActionInventoryDelta.AddedAvailable.Count);
+        Assert.Equal(18, state.CollectionInventory.Available.Count);
+        Assert.Equal(9, action.Sources.Single().Units.Count);
+        Assert.Null(action.Sources.Single().TruncationAttemptIndex);
+        Assert.Empty(state.CurrentCards.Where(c => c != spring));
+        Assert.All(action.Sources.Single().Units.SelectMany(u => u.MaterialReservations).SelectMany(r => r.Bindings),
+            binding => Assert.Equal(EnemyMaterialSource.Collection, binding.Candidate.Source));
+    }
+
+    private static EnemyCardPlanningRules SingleSpringRules() => new(new(0, 0), new(0, 0), 3, 1024,
+        [new EnemyWeightedActionRecipe(new EnemyActionRecipe(EnemyActionMetric.Compose,
+            [new EnemyActionSlotRule(null, new HashSet<EnemyCardId> { TrueShadowTomorinCatalog.Id("HARUHIKAGE") })],
+            EnemyCandidateConstraints.Unrestricted), 1)],
+        materialSupply: ShadowTomorinCollectionCatalog.Catalog.GetRequired(ShadowTomorinCollectionCatalog.StarStoneId));
+
+    private sealed class NoOpHooks : IEnemyAbilityHookDispatcher
+    {
+        public Task AfterComposeAsync(EnemyCardExecutionContext context) => Task.CompletedTask;
+        public Task AfterSuccessfulUnitAsync(EnemyCardExecutionContext context) => Task.CompletedTask;
+    }
+    public class EmptyCombat : DispatchProxy
+    {
+        protected override object? Invoke(MethodInfo? method, object?[]? args) => method?.ReturnType.IsValueType == true
+            ? Activator.CreateInstance(method.ReturnType) : null;
+    }
+    private sealed class HarnessMonster : BaseCardIntentMonsterModel
+    {
+        public List<string> Errors { get; } = [];
+        public override int MinInitialHp => 1;
+        public override int MaxInitialHp => 1;
+        public override string? CustomVisualPath => null;
+        protected override MonsterMoveStateMachine GenerateMoveStateMachine() => null!;
+        protected override void LogCardIntentError(string message) => Errors.Add(message);
+    }
+}

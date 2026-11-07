@@ -1,0 +1,40 @@
+using System.Reflection;
+using BaseLib.Utils;
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.CardPools;
+using STS2_Tomorin_Mod.CardPools;
+using STS2_Tomorin_Mod.Cards;
+using Xunit;
+
+namespace TrueShadowStoryHarness;
+
+public sealed class UtakotobaAncientAvailabilityTests
+{
+    [Theory]
+    [InlineData(CardMultiplayerConstraint.SingleplayerOnly)]
+    [InlineData(CardMultiplayerConstraint.MultiplayerOnly)]
+    public void FinaleCardKeepsTomorinVisualsWithoutEnteringDustyTomePool(CardMultiplayerConstraint constraint)
+    {
+        var finale = ModelDb.Card<UtakotobaAncient>();
+        var tomorinPool = ModelDb.CardPool<TomorinCardPool>();
+
+        Assert.DoesNotContain(finale, tomorinPool.AllCards);
+        Assert.Equal(typeof(TokenCardPool), typeof(UtakotobaAncient).GetCustomAttribute<PoolAttribute>()!.PoolType);
+        Assert.Same(tomorinPool, finale.VisualCardPool);
+        Assert.Equal(CardRarity.Ancient, finale.Rarity);
+        Assert.False(finale.ShouldShowInCardLibrary);
+        Assert.False(finale.CanGetInBattleOrShop);
+        Assert.False(finale.CanBeGeneratedInCombat);
+        Assert.False(finale.IsUpgradable);
+
+        // 自定义卡池不使用原版 epoch 解锁状态；精简宿主无需加载全部章节。
+        // 原版魔典从角色池取先古牌；不加其他排除条件也不能泄漏剧情牌。
+        var tomeCards = tomorinPool.GetUnlockedCards(null!, constraint)
+            .Where(card => card.Rarity == CardRarity.Ancient)
+            .ToArray();
+        Assert.DoesNotContain(finale, tomeCards);
+        Assert.Contains(ModelDb.Card<Mayoiuta>(), tomeCards);
+        Assert.Contains(ModelDb.Card<OnceHome>(), tomeCards);
+    }
+}

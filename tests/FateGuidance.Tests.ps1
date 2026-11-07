@@ -76,14 +76,17 @@ Assert-Contains $event "IsAllowed\s*\([^)]*IRunState[^)]*\)[\s\S]{0,300}(?:is\s+
 Assert-Contains $event "res://STS2_Tomorin_Mod/images/events/FateGuidance\.png" "FateGuidance must reference its shipped portrait."
 Assert-PatternsInOrder $event @(
     "CreateOption\s*\(\s*ChooseCrychic\s*,\s*InitialPage\s*,\s*nameof\s*\(\s*ChooseCrychic\s*\)\s*\)",
-    "LockedOption\s*\(\s*nameof\s*\(\s*ChooseOblivionis\s*\)\s*,\s*InitialPage\s*\)",
+    "CreateOption\s*\(\s*ChooseOblivionis\s*,\s*InitialPage\s*,\s*nameof\s*\(\s*ChooseOblivionis\s*\)\s*\)",
     "LockedOption\s*\(\s*nameof\s*\(\s*ChooseTaki\s*\)\s*,\s*InitialPage\s*\)"
-) "FateGuidance named options must keep the approved order, with only Crychic selectable and the other choices natively locked."
+) "FateGuidance named options must keep the approved order, with normal selectable, future conditional and Taki natively locked."
 
-# 验证当前 Stage 默认首领分支与独立结算页，保留锁定分支映射检查。
+Assert-Contains $event 'StageFutureEndingEligibility\.IsEligible\(Owner!\)[\s\S]{0,200}\?\s*CreateOption\(ChooseOblivionis[\s\S]{0,200}:\s*LockedOption\("ChooseOblivionisLocked"' "The future route must use a native locked option when its requirements are not met."
+Assert-Contains $event 'private Task ChooseOblivionis\(\)[\s\S]{0,150}if \(!StageFutureEndingEligibility\.IsEligible\(Owner!\)\)[\s\S]{0,60}return Task.CompletedTask' "Choosing the future route must recheck eligibility before changing the boss."
+
+# 验证普通路线、直面未来和保留锁定路线各自使用独立结算页。
 foreach ($mapping in @(
     @{ Handler = "ChooseCrychic"; Boss = "ShadowTomorinBoss"; Page = "NormalPage" },
-    @{ Handler = "ChooseOblivionis"; Boss = "OblivionisBoss"; Page = "OblivionisPage" },
+    @{ Handler = "ChooseOblivionis"; Boss = "TrueShadowTomorinBoss"; Page = "OblivionisPage" },
     @{ Handler = "ChooseTaki"; Boss = "TakiBoss"; Page = "TakiPage" })) {
     Assert-Contains $event ("{0}[\s\S]{{0,900}}ModelDb\.Encounter<{1}>" -f $mapping.Handler, $mapping.Boss) `
         ("{0} must resolve {1}." -f $mapping.Handler, $mapping.Boss)
@@ -138,6 +141,8 @@ $requiredLocalizationKeys = @(
     "${localizationPrefix}pages.INITIAL.options.ChooseCrychic.description",
     "${localizationPrefix}pages.INITIAL.options.ChooseOblivionis.title",
     "${localizationPrefix}pages.INITIAL.options.ChooseOblivionis.description",
+    "${localizationPrefix}pages.INITIAL.options.ChooseOblivionisLocked.title",
+    "${localizationPrefix}pages.INITIAL.options.ChooseOblivionisLocked.description",
     "${localizationPrefix}pages.INITIAL.options.ChooseTaki.title",
     "${localizationPrefix}pages.INITIAL.options.ChooseTaki.description",
     "${localizationPrefix}pages.NORMAL.description",

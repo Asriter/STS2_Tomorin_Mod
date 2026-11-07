@@ -250,7 +250,7 @@ public sealed class EnemyActionRiskCalculator
         decimal targetVulnerable = SumTargetPower(end, VulnerableId);
         decimal otherTargetDebuff = end.TargetPowers.Values.Sum(powers => powers
             .Where(pair => !string.Equals(pair.Key, VulnerableId, StringComparison.Ordinal))
-            .Sum(pair => Math.Max(decimal.Zero, pair.Value)));
+            .Sum(pair => TrueShadowRisk.TargetPowerWeight(pair.Key) / 3m * Math.Max(decimal.Zero, pair.Value)));
         decimal engine = 10m * end.GetEnemyPower(StrengthId)
                          + CalculateAbilityRisk(end, context)
                          + 6m * targetVulnerable
@@ -272,7 +272,8 @@ public sealed class EnemyActionRiskCalculator
         HashSet<string> excluded = new(StringComparer.Ordinal)
         {
             StrengthId, DexterityId, HeartWallId, DuckAndCoverId, HeartBeatId,
-            SorrowfulRainId, CardIntentSorrowfulRainId, AdayumeId, CardIntentAdayumeId, NameOfTearId
+            SorrowfulRainId, CardIntentSorrowfulRainId, AdayumeId, CardIntentAdayumeId, NameOfTearId,
+            TrueShadowEffects.CountdownStarted
         };
         excluded.UnionWith(context.AdditionalDefensivePowerIds);
         risk += end.EnemyPowers

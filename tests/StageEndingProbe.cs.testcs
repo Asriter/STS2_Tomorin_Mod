@@ -1,0 +1,123 @@
+using System.Diagnostics;
+using BaseLib.Utils.NodeFactories;
+using Godot;
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Events;
+using MegaCrit.Sts2.Core.Rooms;
+using STS2_Tomorin_Mod.Events;
+using STS2_Tomorin_Mod.Stage;
+
+public partial class StageEndingProbe : Control
+{
+    private int _checks;
+    private readonly Harmony _harmony = new("Tomorin.Tests.StageEnding");
+    private NStageEnding? _view;
+
+    public override async void _Ready()
+    {
+        try
+        {
+            var args = OS.GetCmdlineUserArgs();
+            if (args.Length > 0)
+                Check(args.Length == 2 && args[0] == "--pack" && ProjectSettings.LoadResourcePack(args[1], true), "loads real published PCK without source assets");
+            ModelDb.ResetForTest();
+            ModelDb.Init([typeof(StageEnding), typeof(TheArchitect)]);
+            var canonical = ModelDb.Event<StageEnding>();
+            canonical.RegisterSceneConversions();
+            _harmony.CreateClassProcessor(typeof(NodeFactory).Assembly.GetType("BaseLib.Patches.UI.SceneConversionPatch")!).Patch();
+            var patch = typeof(StageEnding).Assembly.GetType("STS2_Tomorin_Mod.Patch.StageEndingVictoryRoomPatch")!;
+            _harmony.CreateClassProcessor(patch).Patch();
+            Check(new EventRoom(canonical).IsVictoryRoom, "custom ending recognized as victory");
+            Check(new EventRoom(ModelDb.Event<TheArchitect>()).IsVictoryRoom, "architect remains victory");
+            Check(!new MerchantRoom().IsVictoryRoom, "ordinary room remains non-victory");
+            var saved = new EventRoom(canonical).ToSerializable();
+            Check(new EventRoom(saved).CanonicalEvent == canonical, "save restore reuses canonical event");
+            Check(canonical.LayoutType == MegaCrit.Sts2.Core.Events.EventLayoutType.Custom, "custom event layout");
+            GD.Print($"STAGE_ENDING_MODEL entry={canonical.Id.Entry}");
+
+            var scene = GD.Load<PackedScene>(StageEnding.ScenePath);
+            _view = scene.Instantiate<NStageEnding>();
+            AddChild(_view);
+            var video = _view.GetNode<VideoStreamPlayer>("Aspect/Video");
+            var black = _view.GetNode<ColorRect>("Black");
+            var last = _view.GetNode<TextureRect>("Aspect/LastFrame");
+            Check(video.Stream is VideoStreamTheora, "packaged movie is native Theora");
+            Check(!video.Autoplay && !video.Loop, "movie plays once on explicit reveal");
+            Check(Math.Abs(video.GetStreamLength() - 14.6) < .1, "full selected movie duration");
+            await Frame();
+            var aspect = _view.GetNode<AspectRatioContainer>("Aspect");
+            Check(Math.Abs(video.Size.X / video.Size.Y - 16f / 9) < .01, "video maintains 16:9");
+
+            int completed = 0;
+            var fadeClock = new Stopwatch();
+            double completionSeconds = 0;
+            video.Finished += () => fadeClock.Start();
+            _view.Completed += () => { completed++; completionSeconds = fadeClock.Elapsed.TotalSeconds; };
+            _view.Play();
+            _view.Play();
+            await Delay(.8);
+            Check(completed == 0 && black.Color.A == 0, "no settlement or fade during movie");
+            Check(video.StreamPosition > .3 && video.IsPlaying(), "actual native decoding advances");
+            GetViewport().GetTexture().GetImage().SavePng("res://results/movie.png");
+            await Until(() => fadeClock.IsRunning, 20);
+            Check(last.Visible && last.Texture != null, "holds final decoded frame for fade");
+            Check(completed == 0, "finished signal waits for fade before settlement");
+            Engine.TimeScale = 3;
+            await Until(() => black.Color.A > .15, 1);
+            GD.Print($"STAGE_ENDING_FADE sample={black.Color.A} seconds={fadeClock.Elapsed.TotalSeconds}");
+            Check(black.Color.A < 1 && completed == 0, "fade includes intermediate opacity");
+            await Until(() => completed == 1, 2);
+            GD.Print($"STAGE_ENDING_FADE completed_seconds={completionSeconds}");
+            Check(completionSeconds >= .45 && completionSeconds < .8, "settlement follows real 0.5 second fade despite time scale");
+            Check(black.Color.A == 1, "screen fully black at completion");
+            await Frame();
+            GetViewport().GetTexture().GetImage().SavePng("res://results/black.png");
+            await Delay(.1);
+            Check(completed == 1, "completion emitted exactly once");
+            Engine.TimeScale = 1;
+            RemoveChild(_view); _view.Free(); _view = null;
+
+            _view = scene.Instantiate<NStageEnding>(); AddChild(_view);
+            _view.Completed += () => completed++;
+            _view.Play();
+            _view.GetNode<VideoStreamPlayer>("Aspect/Video").EmitSignal(VideoStreamPlayer.SignalName.Finished);
+            RemoveChild(_view); _view.Free(); _view = null;
+            await Delay(.7);
+            Check(completed == 1, "leaving scene cancels pending settlement");
+            GD.Print($"STAGE_ENDING_GODOT_PASS checks={_checks}; actual=scene/movie/decoder/fade/modeldb/victory-patch; boundary=settlement-callback");
+            GetTree().Quit(0);
+        }
+        catch (Exception ex)
+        {
+            GD.PushError(ex.ToString()); GetTree().Quit(1);
+        }
+        finally
+        {
+            Engine.TimeScale = 1;
+            if (_view != null) { if (_view.IsInsideTree()) RemoveChild(_view); _view.Free(); }
+            _harmony.UnpatchAll(_harmony.Id);
+        }
+    }
+
+    private void Check(bool valid, string message)
+    {
+        if (!valid) throw new Exception("Stage ending check failed: " + message);
+        _checks++; GD.Print("STAGE_ENDING_CHECK " + message);
+    }
+    private async Task Frame() => await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+    private async Task Delay(double seconds)
+    {
+        var clock = Stopwatch.StartNew();
+        while (clock.Elapsed.TotalSeconds < seconds) await Frame();
+    }
+    private async Task Until(Func<bool> condition, double seconds)
+    {
+        var clock = Stopwatch.StartNew();
+        while (!condition())
+        {
+            if (clock.Elapsed.TotalSeconds > seconds) throw new TimeoutException("Stage ending probe timed out.");
+            await Frame();
+        }
+    }
+}

@@ -1,0 +1,104 @@
+using System.Runtime.CompilerServices;
+using MegaCrit.Sts2.Core.Models;
+using STS2_Tomorin_Mod.Cards;
+using STS2_Tomorin_Mod.Cards.Collections;
+using STS2_Tomorin_Mod.Enemy.CardIntents;
+using STS2_Tomorin_Mod.Enemy.CardIntents.Test;
+
+using System.Reflection;
+using MegaCrit.Sts2.Core.Models.Characters;
+using MegaCrit.Sts2.Core.Models.Powers;
+using STS2_Tomorin_Mod.Enemy;
+using STS2_Tomorin_Mod.Encounters;
+using STS2_Tomorin_Mod.Powers;
+namespace TrueShadowStoryHarness;
+
+/// <summary>一次初始化真实模型库，使静态卡牌目录始终引用同一组规范模型。</summary>
+internal static class ModelDbBootstrap
+{
+    /// <summary>按游戏顺序注册原卡组、剧情模型与原生能力，避免测试重建规范模型。</summary>
+    [ModuleInitializer]
+    internal static void InitializeCardModels()
+    {
+        ModelDb.ResetForTest();
+        List<Type> types =
+        [
+            typeof(PrideManSaki),
+            typeof(UtakotobaAncient),
+            typeof(TrueShadowFinaleCountdown), typeof(TrueShadowCannotSing), typeof(TrueShadowPastEchoes),
+            typeof(TrueShadowDespairCycle), typeof(TrueShadowDisturbedMemories),
+            typeof(TrueShadowRecollection1), typeof(TrueShadowRecollection2), typeof(TrueShadowRecollection3), typeof(TrueShadowRecollection4),
+            typeof(TrueShadowHaruhikage), typeof(TrueShadowNeverLetGo), typeof(TrueShadowMute), typeof(TrueShadowEcho),
+            typeof(Haruhikage),
+            typeof(SongOfBeHuman),
+            typeof(NamelessPaper),
+            typeof(HitoshizukuToken),
+            typeof(Hitoshizuku),
+            typeof(HeartBeat),
+            typeof(DuckAndCover),
+            typeof(BuildAtField),
+            typeof(TomorinPunch),
+            typeof(UnwantedSixth),
+            typeof(PoetryOrLyrics),
+            typeof(WantBeYourGod),
+            typeof(WantBeYourGodToken),
+            typeof(Mayoiuta),
+            typeof(MayoiutaToken),
+            typeof(Senzaihyoumei),
+            typeof(SenzaihyoumeiToken),
+            typeof(SingFullPower),
+            typeof(WantToBeingHuman),
+            typeof(SorrowfulRain),
+            typeof(Adayume),
+            typeof(NameOfTear),
+            typeof(OnceHome),
+            typeof(StrikeTomorin),
+            typeof(WhyPlayHaruhikage),
+            typeof(ThisNoNeed),
+            typeof(DefendTomorin),
+            typeof(AtField),
+            typeof(HopeOnTheVoice),
+            typeof(CannotBeingHuman),
+            typeof(Woodlouse),
+            typeof(HaHa),
+            typeof(BrokenNote),
+            typeof(ColdRedTea),
+            typeof(CrumpledPaper),
+            typeof(LeftoverBuffet),
+            typeof(MidnightCoffee),
+            typeof(StarStone), typeof(Ironclad), typeof(ShadowTomorin), typeof(TrueShadowTomorin),
+            typeof(ShadowTomorinBoss), typeof(TrueShadowTomorinBoss), typeof(OblivionisBoss), typeof(TakiBoss),
+            typeof(STS2_Tomorin_Mod.Acts.Stage), typeof(STS2_Tomorin_Mod.Encounters.BandMemberEncounter),
+            typeof(DoomPower), typeof(BufferPower), typeof(WeakPower), typeof(IntangiblePower), typeof(StoryObserverPower),
+            typeof(StrengthPower), typeof(DexterityPower), typeof(ConstrictPower), typeof(VulnerablePower)
+        ];
+        types.AddRange(typeof(TrueShadowTomorin).Assembly.GetTypes().Where(type => !type.IsAbstract &&
+            typeof(PowerModel).IsAssignableFrom(type) && type.GetConstructor(Type.EmptyTypes) is not null));
+        types.AddRange(typeof(TrueShadowTomorin).Assembly.GetTypes().Where(type => !type.IsAbstract &&
+            (typeof(STS2_Tomorin_Mod.Relics.GoodEndingRelic).IsAssignableFrom(type) ||
+             typeof(GoodEndingCompanionCard).IsAssignableFrom(type) ||
+             typeof(GoodEndingSupportCard).IsAssignableFrom(type))));
+        types.Add(typeof(STS2_Tomorin_Mod.CardPools.CollectionsCardPool));
+        types.Add(typeof(STS2_Tomorin_Mod.CardPools.TomorinCardPool));
+        types.Add(typeof(MegaCrit.Sts2.Core.Models.CardPools.TokenCardPool));
+        types.AddRange([typeof(STS2_Tomorin_Mod.Relics.AnonGuitar), typeof(STS2_Tomorin_Mod.Relics.TakiDrum),
+            typeof(STS2_Tomorin_Mod.Relics.RaanaGuitar), typeof(STS2_Tomorin_Mod.Relics.SoyoBase),
+            typeof(STS2_Tomorin_Mod.Relics.NormalPencil)]);
+        ModelDb.Init(types.Distinct().ToArray());
+        foreach (var type in new[] { typeof(UtakotobaAncient), typeof(Mayoiuta), typeof(OnceHome) })
+            BaseLib.Patches.Content.CustomContentDictionary.AddModel(type);
+        // 测试保留真实模型库；不在不同用例间破坏静态目录的规范模型引用。
+        RuntimeHelpers.RunClassConstructor(typeof(CardIntentTestCardCatalog).TypeHandle);
+        RuntimeHelpers.RunClassConstructor(typeof(CardIntentTestCollectionCatalog).TypeHandle);
+        RuntimeHelpers.RunClassConstructor(typeof(ShadowTomorinCollectionCatalog).TypeHandle);
+        RuntimeHelpers.RunClassConstructor(typeof(ShadowTomorinCardCatalog).TypeHandle);
+        ShadowTomorinDeck.EnsureRegistered();
+        TrueShadowTomorinDeck.EnsureRegistered();
+        foreach (EnemyCollectionDefinition definition in CardIntentTestCollectionCatalog.Catalog.Definitions)
+        {
+            _ = definition.ResolveCardModel();
+        }
+
+        RuntimeHelpers.RunClassConstructor(typeof(EnemyCollectionEffectResolver).TypeHandle);
+    }
+}

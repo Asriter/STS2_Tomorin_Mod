@@ -1,0 +1,27 @@
+Generation mode: built-in image_gen
+Style master: AnimationGenerate/CharacterCards/Designs/Tomori-turnaround-normal-v1.png
+Costume references: output/imagegen/references/shadowtomori-spine-cast-007.png
+Output: ShadowTomori-turnaround-normal-v1.png
+Note: Unseen rear garment construction is inferred from the project outfit reference.
+
+Use case: stylized-concept
+Asset type: one character's anime game character-setting three-view turnaround, belonging to the SAME SERIES as reference image 1.
+Primary request: 保持参考图1高松灯三视图完全一致的画风、正常人体比例、线条、上色、背景和版式，为指定角色绘制同样的正面、严格侧面、背面三视图。
+REFERENCE PRIORITY:
+Image 1 is the APPROVED STYLE / PROPORTIONS / LAYOUT MASTER. Match its delicate anime linework, restrained soft cel shading, natural roughly 6.5–7-head-tall proportions, realistic hand/foot scale, off-white background, spacing, typography and full-body presentation. Do NOT copy Tomori's hair, face or costume.
+Image 2 is the PRIMARY CHARACTER IDENTITY AND COSTUME reference, an atlas showing repeated CHIBI animation frames of ONE character. Extract only that character's face traits, hair, accessories, exact outfit structure and color design. Do not reproduce the atlas, instruments, action poses or chibi proportions.
+Any further image is supplemental only, according to the character-specific instructions.
+COMPOSITION: one 1536 x 1024 landscape sheet, same as image 1. Exactly THREE full-length views in one row: left front-facing orthographic view; center strict 90-degree right-side profile facing the LEFT edge; right straight back view. Natural neutral standing with relaxed hands held a little away from body and evenly planted feet. Same person, outfit, proportions and scale across all 3. Heads and soles aligned; subtle pale horizontal guides at anatomical landmarks. All hair, fingers and shoes fully in frame, roomy margins. Simple consistent diffuse light. Same refined thin serif title at upper left and labels below.
+Normal slender, age-appropriate anime proportions, not chibi or adult glamour exaggeration. Only three characters on the sheet, no inset portraits or extra drawings.
+WARDROBE CONSISTENCY: Preserve anatomical left/right asymmetry when turning, do not mirror the outfit incorrectly. Fill unseen rear garment construction conservatively from visible panels and seams; no invented large emblems or new equipment. Keep garments readable, render tiny buckles and folds carefully. Empty hands and no instruments, cables or other large props, so the costume is visible as in the approved Tomori sheet.
+Text beneath views, verbatim: "正面 / FRONT", "侧面 / SIDE", "背面 / BACK".
+Avoid: action pose, perspective or 3/4 side view, oversized head or eyes, extreme long legs, inconsistent garments, merging characters, extra limbs, pinup styling, dramatic lighting, busy backgrounds, captions besides the specified title and view labels, watermarks.
+
+CHARACTER-SPECIFIC REQUIREMENTS:
+Special reference note: image 2 is a single extracted active Spine frame rather than a multi-frame atlas; it is the authoritative clothing and identity reference.
+Character: 影灯 / Shadow Tomori. The shadow counterpart of Takamatsu Tomori. Keep essentially the SAME face structure, normal body proportions and short ash gray/lavender bob silhouette as the approved Tomori in image 1, but with image 2's narrower intense golden amber eyes and reserved stern expression. No fantasy ears, horns, eyepatch or new jewelry.
+Exact outfit from image 2: dark charcoal/black military stage tunic/jacket with a high standing collar, precise antique-gold piping, small gold buttons and rectangular gold belt buckle; asymmetrical garnet/burgundy chest panel/sash and layered gold decorative chest cords. A single ornate gold-fringed epaulette at the anatomical RIGHT shoulder (front image left), shoulder fastening matching the reference. Slim fitted black sleeves with burgundy cuffs bordered in gold. Short dark gray pleated skirt with subdued gray stripe/check-like fold accents and gold-edged jacket panels over it. Black thigh-high stockings with the slim thigh-top bands and small gold buckle details of the source. Sturdy black boots with gold crisscross straps and gold buckles and dark thick soles, translated into normal-sized feet.
+Distinctive cape is a real garment: charcoal-black outer face, deep burgundy/red lining, broad soft gray-lavender fur-like border, fastened at shoulders by round gold clasps; relaxed natural drape to roughly just below the knee, coherent with the scaled source. The rear view must show the black outer cape and the gray edging clearly, the side view reveals burgundy lining, the front opens enough to show tunic, chest cords, belt and pleated skirt. Keep the anatomical right gold epaulette visible as in the source; do not add a second matching epaulette just for symmetry. Simple conservative unseen back construction, no large new coat-of-arms, no emblem.
+Do not borrow ordinary Tomori's white coat, lime straps or blue socks. Render outfit in exactly the same delicate anime style and clean sheet format as image 1. Empty hands; remove both swords entirely to match the clothing-focused three-view sheet, no weapon panels or scabbards.
+Title at top left, verbatim: "影灯 / SHADOW TOMORI".
+

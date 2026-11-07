@@ -1,0 +1,134 @@
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Context;
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Hooks;
+using MegaCrit.Sts2.Core.Models;
+using STS2_Tomorin_Mod.Cards;
+using STS2_Tomorin_Mod.Enemy;
+using STS2_Tomorin_Mod.Patch;
+using STS2_Tomorin_Mod.Powers;
+using STS2_Tomorin_Mod.Relics;
+using Xunit;
+
+namespace TrueShadowStoryHarness;
+
+public sealed class GoodEndingTurnLockTests
+{
+    private static readonly List<ulong> EndTurnCalls = [];
+    private static CardPlay Play(CardModel card, int index = 0) => new()
+    {
+        Card = card, Player = card.Owner, Target = card.Owner.Creature, ResultPile = PileType.None,
+        Resources = new ResourceInfo { EnergySpent = 0, EnergyValue = 0, StarsSpent = 0, StarValue = 0 },
+        PlayIndex = index, PlayCount = index + 1, IsAutoPlay = false
+    };
+    private static bool ObserveReady(Player player) { EndTurnCalls.Add(player.NetId); return false; }
+
+    [Fact]
+    public async Task LockPrecedesRelicsAndFourDistinctCardsReleaseOnlyTheirOwner()
+    {
+        using var f = new StoryFixture();
+        var first = f.AddPlayer(); var second = f.AddPlayer();
+        LocalContext.NetId = 999;
+        await f.PrepareSixthStoryPlayerTurn();
+        foreach (var player in new[] { first, second })
+            player.RelicObtained += _ => Assert.True(GoodEndingCompanionTurnLockPower.BlocksEndTurn(player));
+        f.Combat.RoundNumber = 77;
+        await f.BeginSide(CombatSide.Player);
+        var turnLock = first.Creature.GetPower<GoodEndingCompanionTurnLockPower>()!;
+        Assert.Equal(15, turnLock.Amount);
+        Assert.False(turnLock.IsVisible);
+        Assert.False(turnLock.ShouldPlayVfx);
+        var harmony = new Harmony("Tomorin.Tests.GoodEndingTurnLock");
+        try
+        {
+            EndTurnCalls.Clear();
+            harmony.CreateClassProcessor(typeof(GoodEndingCompanionTurnLockPatch)).Patch();
+            harmony.CreateClassProcessor(typeof(GoodEndingCompanionTurnLockButtonPatch)).Patch();
+            harmony.Patch(AccessTools.Method(typeof(CombatManager), nameof(CombatManager.SetReadyToEndTurn)),
+                prefix: new HarmonyMethod(typeof(GoodEndingTurnLockTests), nameof(ObserveReady)) { priority = Priority.Last });
+            foreach (var method in GoodEndingCompanionTurnLockButtonPatch.TargetMethods())
+                Assert.Contains(Harmony.GetPatchInfo(method)!.Prefixes, patch => patch.owner == harmony.Id);
+            PlayerCmd.EndTurn(first, true);
+            CombatManager.Instance.SetReadyToEndTurn(second, true);
+            Assert.Empty(EndTurnCalls);
+            Assert.False(CombatManager.Instance.IsPlayerReadyToEndTurn(first));
+            Assert.False(CombatManager.Instance.IsPlayerReadyToEndTurn(second));
+            var cards = first.PlayerCombatState!.Hand.Cards.ToArray();
+            await Hook.AfterCardPlayed(f.Combat, f.Context, Play(second.PlayerCombatState!.Hand.Cards[0]));
+            Assert.Equal(15, turnLock.Amount);
+            await Hook.AfterCardPlayed(f.Combat, f.Context, Play(f.Combat.CreateCard<ShiningLightAheadSupport>(first)));
+            Assert.Equal(15, turnLock.Amount);
+            await Hook.AfterCardPlayed(f.Combat, f.Context, Play(cards[0]));
+            Assert.Equal(14, turnLock.Amount);
+            await Hook.AfterCardPlayed(f.Combat, f.Context, Play(cards[0]));
+            await Hook.AfterCardPlayed(f.Combat, f.Context, Play(cards[1], index: 1));
+            Assert.Equal(14, turnLock.Amount);
+            await Hook.AfterCardPlayed(f.Combat, f.Context, Play(cards[2]));
+            await Hook.AfterCardPlayed(f.Combat, f.Context, Play(cards[1]));
+            PlayerCmd.EndTurn(first, false);
+            Assert.Empty(EndTurnCalls);
+            Assert.True(GoodEndingCompanionTurnLockPower.BlocksEndTurn(first));
+            await Hook.AfterCardPlayed(f.Combat, f.Context, Play(cards[3]));
+            Assert.False(first.Creature.HasPower<GoodEndingCompanionTurnLockPower>());
+            Assert.False(GoodEndingCompanionTurnLockPower.BlocksEndTurn(first));
+            Assert.True(GoodEndingCompanionTurnLockPower.BlocksEndTurn(second));
+            PlayerCmd.EndTurn(first, true);
+            Assert.Equal(new[] { first.NetId }, EndTurnCalls);
+            PlayerCmd.EndTurn(second, true);
+            Assert.Single(EndTurnCalls);
+        }
+        finally { harmony.UnpatchAll(harmony.Id); }
+    }
+
+    [Fact]
+    public async Task FullHandReceivesAllCompanionCardsAndCapacityReturnsAfterUnlock()
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer(); var other = f.AddPlayer();
+        LocalContext.NetId = 999;
+        await f.PrepareSixthStoryPlayerTurn();
+        for (int index = 0; index < CardPile.MaxCardsInHand; index++)
+            player.PlayerCombatState!.Hand.AddInternal(f.Combat.CreateCard<DefendTomorin>(player), silent: true);
+        int originalCount = player.PlayerCombatState!.Hand.Cards.Count;
+        var harmony = new Harmony("Tomorin.Tests.GoodEndingTurnLockCapacity");
+        try
+        {
+            harmony.CreateClassProcessor(typeof(TrueShadowNativeHandCapacityPatch)).Patch();
+            f.Combat.RoundNumber = 77;
+            await f.BeginSide(CombatSide.Player);
+            var companions = player.PlayerCombatState.Hand.Cards.OfType<GoodEndingCompanionCard>().ToArray();
+            Assert.Equal(4, companions.Length);
+            Assert.Equal(originalCount + 4, player.PlayerCombatState.Hand.Cards.Count);
+            Assert.Empty(player.PlayerCombatState.DiscardPile.Cards);
+            Assert.Equal(CardPile.MaxCardsInHand, TrueShadowNativeHandCapacityPatch.ApplyReduction(CardPile.MaxCardsInHand, other));
+            foreach (var card in companions)
+            {
+                await CardPileCmd.RemoveFromCombat(card, skipVisuals: true);
+                await Hook.AfterCardPlayed(f.Combat, f.Context, Play(card));
+            }
+            Assert.False(GoodEndingCompanionTurnLockPower.BlocksEndTurn(player));
+            Assert.Equal(CardPile.MaxCardsInHand, TrueShadowNativeHandCapacityPatch.ApplyReduction(CardPile.MaxCardsInHand, player));
+        }
+        finally { harmony.UnpatchAll(harmony.Id); }
+    }
+
+    [Fact]
+    public async Task ExistingAncientRelicsDoNotRequireCardsThatWereNotGranted()
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer();
+        LocalContext.NetId = 999;
+        await f.PrepareSixthStoryPlayerTurn();
+        player.AddRelicInternal(ModelDb.Relic<GoodEndingAnonGuitar>().ToMutable(), silent: true);
+        f.Combat.RoundNumber = 77;
+        await f.BeginSide(CombatSide.Player);
+        var turnLock = player.Creature.GetPower<GoodEndingCompanionTurnLockPower>()!;
+        Assert.Equal(14, turnLock.Amount);
+        foreach (var card in player.PlayerCombatState!.Hand.Cards.ToArray())
+            await Hook.AfterCardPlayed(f.Combat, f.Context, Play(card));
+        Assert.False(player.Creature.HasPower<GoodEndingCompanionTurnLockPower>());
+    }
+}

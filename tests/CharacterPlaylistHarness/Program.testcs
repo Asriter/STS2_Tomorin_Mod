@@ -175,6 +175,8 @@ Case("special event yields and returns to same song from start", () => {
     c.StopCustomMusic(); Check(Track() == "B", "event changed index");
 });
 Case("ending and defeat stop playlist; cleanup invalidates act continuation", () => {
+    var stageMusic = Start(); RunManager.Instance.EnterRoom(new EventRoom { CustomVictory = true });
+    stageMusic.UpdateMusic(); Check(Owner == BgmOwner.None, "custom ending restarted playlist");
     var c = Start(); RunManager.Instance.EnterRoom(new EventRoom { CanonicalEvent = new TheArchitect() });
     c.UpdateMusic(); Check(Owner == BgmOwner.None, "ending restarted"); Start(); RunManager.Instance.OnEnded(false);
     c = NRunMusicController.Instance!; c.UpdateTrack(); Check(Owner == BgmOwner.None, "defeat restarted");
@@ -302,5 +304,30 @@ Case("missing tracks skip with bounded attempts; all missing falls back", () => 
     ResourceLoader.Streams.Remove(CharacterPlaylistCatalog.Root + "A.mp3"); Start(); Check(Track() == "B", "did not skip");
     ResourceLoader.Streams.Remove(CharacterPlaylistCatalog.Root + "B.mp3"); ResourceLoader.Streams.Remove(CharacterPlaylistCatalog.Root + "C.mp3");
     CustomBgmPlayer.Finish(); Check(Owner == BgmOwner.None && NRunMusicController.Instance!.Proxy.NativePlaying, "missing list fallback");
+});
+Case("SFX accepts explicit WAV and MP3 paths and legacy extensionless IDs", () => {
+    const string root = "res://STS2_Tomorin_Mod/sound/sfx/";
+    foreach (var pair in new[] {
+        (Id: "dialogue/voice.wav", Resource: "dialogue/voice.wav"),
+        (Id: "dialogue/voice.mp3", Resource: "dialogue/voice.mp3"),
+        (Id: "dialogue/legacy", Resource: "dialogue/legacy.mp3") })
+    {
+        var stream = new AudioStreamMP3 { Id = pair.Resource };
+        ResourceLoader.Streams[root + pair.Resource] = stream;
+        int plays = CustomSfxPlayer.Plays;
+        Check(TryPlaySfx(pair.Id), "existing SFX did not play: " + pair.Id);
+        Check(ReferenceEquals(stream, CustomSfxPlayer.Stream) && CustomSfxPlayer.Plays == plays + 1,
+            "wrong SFX path/stream: " + pair.Id);
+        PlaySfx(pair.Id);
+        Check(CustomSfxPlayer.Plays == plays + 2, "legacy PlaySfx entry did not play");
+    }
+});
+Case("missing optional SFX preserves the current stream and does not report playback", () => {
+    var stream = CustomSfxPlayer.Stream;
+    int plays = CustomSfxPlayer.Plays;
+    Check(!TryPlaySfx("dialogue/missing.wav"), "missing WAV reported playback");
+    Check(!TryPlaySfx("dialogue/missing"), "missing legacy MP3 reported playback");
+    Check(ReferenceEquals(stream, CustomSfxPlayer.Stream) && CustomSfxPlayer.Plays == plays,
+        "missing optional SFX changed the shared player");
 });
 Console.WriteLine($"All {passed} playlist integration checks passed.");

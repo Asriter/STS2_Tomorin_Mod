@@ -14,7 +14,7 @@ using STS2_Tomorin_Mod.Enemy.CardIntents.View;
 namespace STS2_Tomorin_Mod.Patch;
 
 /// <summary>
-/// 将 CardListIntent 标记桥接到动态逐牌视图，并在普通 Intent、故障、空列或视图异常时恢复原版 Unknown。
+/// 将 CardListIntent 标记桥接到动态逐牌视图，仅在普通 Intent、故障或视图异常时恢复原版显示。
 /// </summary>
 [HarmonyPatch(typeof(NIntent), nameof(NIntent.UpdateIntent),
     [typeof(AbstractIntent), typeof(IEnumerable<Creature>), typeof(Creature)])]
@@ -26,9 +26,23 @@ internal static class NIntentCardListPatch
     private static int _loggedFailureWithoutCombat;
 
     /// <summary>
-    /// 在原版完成 Unknown 根更新后幂等启用复合视图，普通 Intent 则恢复原版 Holder。
+    /// 仅在离开本模组卡牌视图时预先恢复原版 Holder，让其他模组随后接管同一节点。
+    /// </summary>
+    [HarmonyPrefix]
+    private static void Prefix(NIntent __instance, AbstractIntent intent)
+    {
+        if (intent is not CardListIntent &&
+            __instance.GetChildren().OfType<NCardListIntentView>().Any())
+        {
+            RestoreVanillaAndHideCustomView(__instance);
+        }
+    }
+
+    /// <summary>
+    /// 在原版及手毬补丁完成更新后接管本模组卡牌视图，不改写其他模组的 Holder 状态。
     /// </summary>
     [HarmonyPostfix]
+    [HarmonyAfter("STS2_Temari_Mod")]
     private static void Postfix(
         NIntent __instance,
         AbstractIntent intent,
@@ -38,10 +52,7 @@ internal static class NIntentCardListPatch
         if (intent is CardListIntent cardListIntent)
         {
             UpdateCardListIntentView(__instance, cardListIntent, targets, owner);
-            return;
         }
-
-        RestoreVanillaAndHideCustomView(__instance);
     }
 
     /// <summary>
@@ -71,10 +82,10 @@ internal static class NIntentCardListPatch
         {
             NCardListIntentView view = GetOrCreateUniqueView(intentNode);
             view.Bind(cardListIntent, owner, targets);
-            // 投影不完整由视图保留已知卡列并追加全局 Unknown，不属于整视图回退条件。
+            // 空卡列和不完整投影仍属于卡牌模式，不显示承载节点的整体 Unknown。
             bool showComposite = view.HasDisplayableCards && !cardListIntent.IsFaulted;
             view.Visible = showComposite;
-            holder.Visible = !showComposite;
+            holder.Visible = false;
         }
         catch (Exception exception)
         {
@@ -188,7 +199,7 @@ internal static class NIntentCardListPatch
             return;
         }
 
-        holder.Visible = !showComposite;
+        holder.Visible = false;
         view.Visible = showComposite;
     }
 

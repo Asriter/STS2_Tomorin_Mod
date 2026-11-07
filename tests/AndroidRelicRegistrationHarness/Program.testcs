@@ -1,0 +1,289 @@
+using System.Collections;
+using System.Reflection;
+using BaseLib.Patches.Content;
+using BaseLib.Utils;
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Events;
+using MegaCrit.Sts2.Core.Localization;
+using MegaCrit.Sts2.Core.Modding;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.RelicPools;
+using MegaCrit.Sts2.Core.Random;
+using MegaCrit.Sts2.Core.TestSupport;
+using STS2_Tomorin_Mod.Characters;
+using STS2_Tomorin_Mod.Events;
+using STS2_Tomorin_Mod.Relics;
+
+internal static class Program
+{
+    private static string _platform = "Windows";
+    private static readonly Assembly ModAssembly = typeof(Tomorin).Assembly;
+    private static readonly MethodInfo Register = ModAssembly
+        .GetType("STS2_Tomorin_Mod.Initialization.EarlyRelicRegistration", throwOnError: true)!
+        .GetMethod("RegisterForAndroid", BindingFlags.Static | BindingFlags.NonPublic)!;
+
+    private static int Main(string[] args)
+    {
+        try
+        {
+            TestMode.IsOn = true;
+            InstallHostBoundaryPatches();
+            string scenario = args.Single();
+            switch (scenario)
+            {
+                case "Windows":
+                case "Linux":
+                case "macOS":
+                    DesktopDoesNotRegister(scenario);
+                    break;
+                case "android-queue":
+                    AndroidQueuesTypesWithoutModels();
+                    break;
+                case "android-modeldb":
+                    AndroidModelsSurviveFrozenPool();
+                    break;
+                case "original-order":
+                    OriginalOrderReproducesFailure();
+                    break;
+                case "late-registration":
+                    LateRegistrationStopsWithContext();
+                    break;
+                default:
+                    throw new ArgumentException($"Unknown scenario: {scenario}");
+            }
+            Console.WriteLine($"PASS {scenario}");
+            return 0;
+        }
+        catch (Exception exception)
+        {
+            Console.Error.WriteLine(exception);
+            return 1;
+        }
+    }
+
+    private static void InstallHostBoundaryPatches()
+    {
+        var harmony = new Harmony("Tomorin.AndroidRelicRegistrationHarness");
+        Patch(harmony, typeof(Godot.OS), nameof(Godot.OS.GetName), nameof(Platform));
+        Patch(harmony, typeof(Godot.OS), nameof(Godot.OS.GetCmdlineArgs), nameof(EmptyArguments));
+        Patch(harmony, typeof(Godot.OS), nameof(Godot.OS.HasFeature), nameof(NoFeature));
+        Type consolePrinter = typeof(MegaCrit.Sts2.Core.Logging.Logger).Assembly
+            .GetType("MegaCrit.Sts2.Core.Logging.ConsoleLogPrinter", throwOnError: true)!;
+        Patch(harmony, consolePrinter, "Print", nameof(PrintLog));
+        Patch(harmony, typeof(LocString), nameof(LocString.GetFormattedText), nameof(Text));
+        Patch(harmony, typeof(LocString), nameof(LocString.GetRawText), nameof(Text));
+        foreach (MethodInfo method in typeof(LocString).GetMethods().Where(method => method.Name == nameof(LocString.Exists)))
+            harmony.Patch(method, prefix: new HarmonyMethod(typeof(Program), nameof(Exists)));
+        harmony.Patch(AccessTools.PropertyGetter(typeof(PowerModel), "Icon"),
+            prefix: new HarmonyMethod(typeof(Program), nameof(NullIcon)));
+        harmony.Patch(AccessTools.PropertyGetter(typeof(MegaCrit.Sts2.Core.Saves.SaveManager), "Instance"),
+            prefix: new HarmonyMethod(typeof(Program), nameof(NullSave)));
+    }
+
+    private static void Patch(Harmony harmony, Type type, string method, string prefix) =>
+        harmony.Patch(AccessTools.Method(type, method), prefix: new HarmonyMethod(typeof(Program), prefix));
+
+    private static bool Platform(ref string __result) { __result = _platform; return false; }
+    private static bool EmptyArguments(ref string[] __result) { __result = []; return false; }
+    private static bool NoFeature(ref bool __result) { __result = false; return false; }
+    private static bool PrintLog(string __1) { Console.WriteLine(__1); return false; }
+    private static bool Text(LocString __instance, ref string __result) { __result = __instance.LocEntryKey; return false; }
+    private static bool Exists(ref bool __result) { __result = true; return false; }
+    private static bool NullIcon(ref Godot.Texture2D? __result) { __result = null; return false; }
+    private static bool NullSave(ref MegaCrit.Sts2.Core.Saves.SaveManager? __result) { __result = null; return false; }
+
+    private static Type[] RelicTypes() => ModAssembly.GetTypes()
+        .Where(type => !type.IsAbstract && !type.ContainsGenericParameters &&
+            typeof(RelicModel).IsAssignableFrom(type) && type.GetCustomAttribute<PoolAttribute>() != null)
+        .OrderBy(type => type.FullName, StringComparer.Ordinal).ToArray();
+
+    private static IDictionary PoolQueue => (IDictionary)AccessTools.Field(typeof(ModHelper), "_moddedContentForPools").GetValue(null)!;
+    private static IDictionary ModelContent => (IDictionary)AccessTools.Field(typeof(ModelDb), "_contentById").GetValue(null)!;
+
+    private static IReadOnlyDictionary<Type, Type[]> QueueSnapshot()
+    {
+        var result = new Dictionary<Type, Type[]>();
+        foreach (DictionaryEntry entry in PoolQueue)
+        {
+            object content = entry.Value!;
+            var models = (IEnumerable<Type>?)AccessTools.Field(content.GetType(), "modelsToAdd").GetValue(content);
+            result.Add((Type)entry.Key, models?.ToArray() ?? []);
+        }
+        return result;
+    }
+
+    private static void InvokeRegistration() => Register.Invoke(null, null);
+
+    private static void DesktopDoesNotRegister(string platform)
+    {
+        _platform = platform;
+        int registeredBefore = CustomContentDictionary.RegisteredTypes.Count;
+        int modelsBefore = ModelContent.Count;
+        var queueBefore = QueueSnapshot();
+        InvokeRegistration();
+        InvokeRegistration();
+        Require(CustomContentDictionary.RegisteredTypes.Count == registeredBefore, "Desktop changed BaseLib registrations.");
+        Require(ModelContent.Count == modelsBefore, "Desktop created ModelDb models.");
+        AssertSameQueue(queueBefore, QueueSnapshot());
+        Console.WriteLine($"desktop={platform} registered_delta=0 queued_delta=0 model_delta=0");
+    }
+
+    private static void AndroidQueuesTypesWithoutModels()
+    {
+        _platform = "Android";
+        Type[] expected = RelicTypes();
+        Require(expected.Length > 0, "No mod relics discovered.");
+        Require(ModelContent.Count == 0, "The queue scenario must start with an empty ModelDb.");
+        InvokeRegistration();
+        var firstQueue = QueueSnapshot();
+        foreach (Type type in expected)
+        {
+            Type pool = type.GetCustomAttribute<PoolAttribute>()!.PoolType!;
+            Require(CustomContentDictionary.RegisteredTypes.Contains(type), $"BaseLib did not track {type}.");
+            Require(firstQueue.TryGetValue(pool, out Type[]? content) && content.Count(item => item == type) == 1,
+                $"Expected one queued registration for {type} in {pool}.");
+        }
+        InvokeRegistration();
+        AssertSameQueue(firstQueue, QueueSnapshot());
+        Require(ModelContent.Count == 0, "Type pre-registration constructed a ModelDb model.");
+        Console.WriteLine($"android_relic_types={expected.Length} model_count=0 duplicate_queue_entries=0");
+    }
+
+    private static void InitializeVanillaModels()
+    {
+        ModelDb.ResetForTest();
+        Type[] vanilla = typeof(ModelDb).Assembly.GetTypes().Where(type => !type.IsAbstract &&
+            typeof(AbstractModel).IsAssignableFrom(type) && type.GetConstructor(Type.EmptyTypes) != null).ToArray();
+        ModelDb.Init(vanilla);
+    }
+
+    private static void FreezeEventPool()
+    {
+        // Access the real getter so ModHelper freezes the queue; leave its lazy sequence unenumerated
+        // until the custom models are in ModelDb, as in a two-phase model initialization.
+        _ = ModelDb.RelicPool<EventRelicPool>().AllRelics;
+        object content = PoolQueue[typeof(EventRelicPool)]!;
+        Require((bool)AccessTools.Field(content.GetType(), "isFrozen").GetValue(content)!, "EventRelicPool was not frozen.");
+    }
+
+    private static void OriginalOrderReproducesFailure()
+    {
+        InitializeVanillaModels();
+        FreezeEventPool();
+        try
+        {
+            ModelDb.Inject(typeof(BurningStageDevice));
+        }
+        catch (Exception exception) when (Innermost(exception) is InvalidOperationException failure &&
+            failure.Message.Contains("too late", StringComparison.Ordinal))
+        {
+            Console.WriteLine("original_order_reproduced=EventRelicPool registration too late");
+            return;
+        }
+        throw new Exception("The original ordering did not reproduce the logged registration failure.");
+    }
+
+    private static void AndroidModelsSurviveFrozenPool()
+    {
+        InitializeVanillaModels();
+        _platform = "Android";
+        InvokeRegistration();
+        FreezeEventPool();
+        var queueBeforeConstructors = QueueSnapshot();
+        Type[] custom = ModAssembly.GetTypes().Where(type => !type.IsAbstract &&
+            typeof(AbstractModel).IsAssignableFrom(type) && type.GetConstructor(Type.EmptyTypes) != null).ToArray();
+        foreach (Type type in custom)
+            ModelDb.Inject(type);
+
+        // Every normal CustomRelicModel constructor still runs its default autoAdd path.
+        // It must use BaseLib's existing registration deduplication after the queue is frozen.
+        var queueAfterConstructors = QueueSnapshot();
+        Require(queueBeforeConstructors[typeof(EventRelicPool)].SequenceEqual(queueAfterConstructors[typeof(EventRelicPool)]),
+            "Relic constructors changed the frozen EventRelicPool queue.");
+        var eventPool = ModelDb.RelicPool<EventRelicPool>();
+        RelicModel[] eventRelics = eventPool.AllRelics.ToArray();
+        Type[] devices = RelicTypes().Where(type => typeof(GiraffeStageDeviceRelic).IsAssignableFrom(type)).ToArray();
+        Require(devices.Length == 11, $"Expected all 11 stage devices; found {devices.Length}.");
+        foreach (Type type in devices)
+        {
+            RelicModel relic = eventRelics.Single(item => item.GetType() == type);
+            Require(ReferenceEquals(relic.Pool, eventPool), $"Incorrect real Pool for {type}.");
+            Require(relic.DynamicEventDescription != null, $"No event description for {type}.");
+        }
+
+        VerifyRealRelicOptions(eventRelics, devices);
+        Console.WriteLine($"mod_models_constructed={custom.Length} stage_devices={devices.Length} pool_and_event_options=passed");
+    }
+
+    private static void LateRegistrationStopsWithContext()
+    {
+        InitializeVanillaModels();
+        FreezeEventPool();
+        _platform = "Android";
+        Type first = RelicTypes().First();
+        Type pool = first.GetCustomAttribute<PoolAttribute>()!.PoolType!;
+        try
+        {
+            InvokeRegistration();
+        }
+        catch (TargetInvocationException exception) when (exception.InnerException is InvalidOperationException failure &&
+            failure.Message.Contains(first.FullName!, StringComparison.Ordinal) &&
+            failure.Message.Contains(pool.FullName!, StringComparison.Ordinal) &&
+            Innermost(failure).Message.Contains("too late", StringComparison.Ordinal))
+        {
+            Require(CustomContentDictionary.RegisteredTypes.SetEquals([first]),
+                "Registration continued after the first frozen-pool failure.");
+            Console.WriteLine("late_registration=stopped relic_and_pool_context=preserved");
+            return;
+        }
+        throw new Exception("Late pre-registration did not stop with relic and pool context.");
+    }
+
+    private static void VerifyRealRelicOptions(RelicModel[] eventRelics, Type[] devices)
+    {
+        var ancient = (GiraffeAncient)ModelDb.AncientEvent<GiraffeAncient>().ToMutable();
+        ConstructorInfo constructor = typeof(Player).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single();
+        var player = (Player)constructor.Invoke([ModelDb.Character<Tomorin>(), (ulong)1, 75, 75, 3, 0, 0, 0,
+            new MegaCrit.Sts2.Core.Runs.RelicGrabBag(), MegaCrit.Sts2.Core.Unlocks.UnlockState.all,
+            null, null, null, null, null]);
+        AccessTools.Property(typeof(EventModel), "Owner").SetValue(ancient, player);
+        AccessTools.Property(typeof(EventModel), "Rng").SetValue(ancient, new Rng(1));
+        MethodInfo relicOption = typeof(AncientEventModel).GetMethods(BindingFlags.Instance | BindingFlags.NonPublic)
+            .Single(method => method.Name == "RelicOption" && !method.IsGenericMethod &&
+                method.GetParameters().Select(parameter => parameter.ParameterType).SequenceEqual([typeof(RelicModel), typeof(string), typeof(string)]));
+        foreach (Type type in devices)
+        {
+            RelicModel relic = eventRelics.Single(item => item.GetType() == type);
+            object? option = relicOption.Invoke(ancient, [relic.ToMutable(), "INITIAL", null]);
+            Require(option is EventOption, $"Actual AncientEventModel.RelicOption failed for {type}.");
+        }
+
+        MethodInfo generate = AccessTools.Method(typeof(GiraffeAncient), "GenerateInitialOptions");
+        for (int seed = 0; seed < 120; seed++)
+        {
+            AccessTools.Property(typeof(EventModel), "Rng").SetValue(ancient, new Rng((ulong)seed));
+            AccessTools.Property(typeof(Player), "PlayerRng").SetValue(player, new PlayerRngSet((ulong)seed));
+            var options = (IReadOnlyList<EventOption>)generate.Invoke(ancient, null)!;
+            Require(options.Count == 3, $"Giraffe initial options count is {options.Count} for seed {seed}.");
+        }
+        Console.WriteLine("giraffe_initial_options_seeds=120 options_per_seed=3");
+    }
+
+    private static Exception Innermost(Exception exception)
+    {
+        while (exception.InnerException != null) exception = exception.InnerException;
+        return exception;
+    }
+
+    private static void AssertSameQueue(IReadOnlyDictionary<Type, Type[]> first, IReadOnlyDictionary<Type, Type[]> second)
+    {
+        Require(first.Count == second.Count && first.All(entry => second.TryGetValue(entry.Key, out Type[]? types) &&
+            entry.Value.SequenceEqual(types)), "The registration queue changed unexpectedly.");
+    }
+
+    private static void Require(bool condition, string message)
+    {
+        if (!condition) throw new Exception(message);
+    }
+}

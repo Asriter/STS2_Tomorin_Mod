@@ -1,0 +1,24 @@
+Generation mode: built-in image_gen
+Style master: AnimationGenerate/CharacterCards/Designs/Tomori-turnaround-normal-v1.png
+Costume references: STS2_Tomorin_Mod/spine/enemies/Soyo/soyo-1.png
+Output: Soyo-turnaround-normal-v1.png
+Note: Unseen rear garment construction is inferred from the project outfit reference.
+
+Use case: stylized-concept
+Asset type: one character's anime game character-setting three-view turnaround, belonging to the SAME SERIES as reference image 1.
+Primary request: 保持参考图1高松灯三视图完全一致的画风、正常人体比例、线条、上色、背景和版式，为指定角色绘制同样的正面、严格侧面、背面三视图。
+REFERENCE PRIORITY:
+Image 1 is the APPROVED STYLE / PROPORTIONS / LAYOUT MASTER. Match its delicate anime linework, restrained soft cel shading, natural roughly 6.5–7-head-tall proportions, realistic hand/foot scale, off-white background, spacing, typography and full-body presentation. Do NOT copy Tomori's hair, face or costume.
+Image 2 is the PRIMARY CHARACTER IDENTITY AND COSTUME reference, an atlas showing repeated CHIBI animation frames of ONE character. Extract only that character's face traits, hair, accessories, exact outfit structure and color design. Do not reproduce the atlas, instruments, action poses or chibi proportions.
+Any further image is supplemental only, according to the character-specific instructions.
+COMPOSITION: one 1536 x 1024 landscape sheet, same as image 1. Exactly THREE full-length views in one row: left front-facing orthographic view; center strict 90-degree right-side profile facing the LEFT edge; right straight back view. Natural neutral standing with relaxed hands held a little away from body and evenly planted feet. Same person, outfit, proportions and scale across all 3. Heads and soles aligned; subtle pale horizontal guides at anatomical landmarks. All hair, fingers and shoes fully in frame, roomy margins. Simple consistent diffuse light. Same refined thin serif title at upper left and labels below.
+Normal slender, age-appropriate anime proportions, not chibi or adult glamour exaggeration. Only three characters on the sheet, no inset portraits or extra drawings.
+WARDROBE CONSISTENCY: Preserve anatomical left/right asymmetry when turning, do not mirror the outfit incorrectly. Fill unseen rear garment construction conservatively from visible panels and seams; no invented large emblems or new equipment. Keep garments readable, render tiny buckles and folds carefully. Empty hands and no instruments, cables or other large props, so the costume is visible as in the approved Tomori sheet.
+Text beneath views, verbatim: "正面 / FRONT", "侧面 / SIDE", "背面 / BACK".
+Avoid: action pose, perspective or 3/4 side view, oversized head or eyes, extreme long legs, inconsistent garments, merging characters, extra limbs, pinup styling, dramatic lighting, busy backgrounds, captions besides the specified title and view labels, watermarks.
+
+CHARACTER-SPECIFIC REQUIREMENTS:
+Character: 长崎素世 / Nagasaki Soyo. Long ash light-brown/beige brown hair, side part, gently waved ends, blue eyes, gentle restrained smile, small blue ribbon/drop earrings. Slender natural anime teenage proportions, composed elegant bearing.
+Use exactly the blue-and-white stage dress in image 2: white collared neckline and narrow dark blue necktie/ribbon, white/light icy-blue short ruffled shoulder sleeves with cutout/open-shoulder construction and slim blue bands, structured blue-and-white fitted bodice with dark navy piping, narrow waist belt with a small silver star-like ornament. A layered short blue pleated skirt, asymmetrical cascading white and very pale blue ruffle/train on the anatomical LEFT hip (image right in front; image left from back), descending toward calf, with blue underlayers. Keep the skirt layered volume and alternating blue/white panels visible; no transparent view through the opaque main skirt. Dark wrist cuffs. White calf socks with a small muted blue star motif on the outer face, black closed-toe strapped Mary Jane-style stage shoes with practical moderate chunky soles/heels. Preserve front-reference asymmetry; opposite leg sock may be partly covered by long ruffle. Back hair falls naturally, with dress construction continuing under it. No gold/yellow dress edging or substituted alternate costume. Remove the sunburst bass and its instrument strap completely.
+Title at top left, verbatim: "长崎素世 / NAGASAKI SOYO".
+

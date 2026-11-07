@@ -16,6 +16,10 @@ internal static class ModelDbBootstrap
         ModelDb.Init(
         [
             typeof(PrideManSaki),
+            typeof(TrueShadowFinaleCountdown), typeof(TrueShadowCannotSing), typeof(TrueShadowPastEchoes),
+            typeof(TrueShadowDespairCycle), typeof(TrueShadowDisturbedMemories),
+            typeof(TrueShadowRecollection1), typeof(TrueShadowRecollection2), typeof(TrueShadowRecollection3), typeof(TrueShadowRecollection4),
+            typeof(TrueShadowHaruhikage), typeof(TrueShadowNeverLetGo), typeof(TrueShadowMute), typeof(TrueShadowEcho),
             typeof(Haruhikage),
             typeof(SongOfBeHuman),
             typeof(NamelessPaper),
@@ -62,6 +66,7 @@ internal static class ModelDbBootstrap
         RuntimeHelpers.RunClassConstructor(typeof(ShadowTomorinCollectionCatalog).TypeHandle);
         RuntimeHelpers.RunClassConstructor(typeof(ShadowTomorinCardCatalog).TypeHandle);
         ShadowTomorinDeck.EnsureRegistered();
+        TrueShadowTomorinDeck.EnsureRegistered();
         foreach (EnemyCollectionDefinition definition in CardIntentTestCollectionCatalog.Catalog.Definitions)
         {
             _ = definition.ResolveCardModel();

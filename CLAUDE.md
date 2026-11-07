@@ -367,3 +367,23 @@ FPO 进度只接受 `wasRemovalPrevented == false` 的真实死亡。当前 Boss
 `CaptureReconnectState(...)`／`TryApplyReconnectState(...)` 使用 schema v2 `EnemyCardRuntimeSyncState` 捕获牌区、收藏品、`ReplayCount`、递归 Unit／Step DTO 和安全 `StepPath` 游标。恢复先在临时状态中完成版本、定义、身份、区域、引用、连续生成序号、递归预算和游标边界校验，全部通过后再原子替换；旧格式没有迁移分支。UI 以 `EnemyCardIntentPresentationBuilder` 保留公开卡列顺序，攻击节点交给原版 Intent 针对本地玩家实时计算，owner／本地玩家 Power 事件只合并刷新显示，不修改冻结行动。该层提供主机权威同步 API 和断线恢复逻辑，但当前没有接入实际网络传输补丁，单机视觉、多人伤害差异和交互式重连仍需实机验收。修改 Power 本地化或 Godot 资源后必须运行 `dotnet publish` 更新 `.pck`。
 
 本轮逐牌 Intent 修订的自动化基线为 `tests/CardIntent.Tests.ps1` 通过、`CardIntentHarness` 54/54 通过及 `dotnet build` 0 错误；测试不固定平衡配置数值。本次没有修改 Godot 资源，因此未重新导出 `.pck`。
+
+## 回合对话 Power
+
+具体剧情能力继承 `Scripts/Powers/Dialogue/BaseTurnDialoguePower.cs`，通过 `DialogueScript` 提供不可变 `DialogueTurnBlock`，调用方正常 `await DialoguePowerCmd.ApplyOnce<T>(...)`。初始队列在 `AfterApplied` 内播放；后续按获得后的独立 Side 切换计数调度，不使用全局 RoundNumber，同阵营额外回合不重播。
+
+每个 Power 只持有自己的进度、`TurnDialoguePlayback` 和 `TurnDialogueOverlay`。台词按配置时长 await，由表现帧、当前次点击或取消完成；不等待声音或动作自然结束。中间段只隐藏遮罩，全部块完成后原生 Remove。调用方负责本战斗仅施加一次；已持有同类时 ApplyOnce 跳过，但没有移除后的历史防重账本。
+
+演出复用原生气泡、`CustomAudioController.PlaySfx` 和原生动画触发；不创建独立语音或动画适配层。缺文本通过 `DialogueTextResolver` 记录定位日志并精确显示“文本缺失！！！！”。菜单和独立确认框高于剧情层，菜单操作不快进、计时继续；剧情结束不改变原版暂停状态。
+
+`TurnDialogueInputPatch` 在当前战斗真实持有的剧情能力播放期间阻止手牌、手动出牌、药水和结束回合动作入队。`TurnDialogueLifecyclePatch` 在原生保存退出及战斗房间退树前清理局部资源，覆盖没有创建或已经关闭遮罩的阶段；不新增全局会话或协调器。
+
+仅支持单人交互战斗；不自带 Boss 剧情、媒体资产、联机同步或逐句存档。所有新增类和方法保持 UTF-8 中文注释。行为测试入口为 `tests/TurnDialogue.Tests.ps1`，真实 Godot/Harmony 探针入口为 `tests/TurnDialogue.Godot.Tests.ps1`；测试不固定生产配置数值。接入及完整游戏验收边界见 `docs/TurnDialogue.md`。
+
+合并探针入口必须分别检查 net9 Harmony 实际补丁安装和真实 Godot UI 的退出码及通过标记。Godot 可能默认加载现有 Harmony 不支持的较新 CoreCLR，因此补丁检查在独立 net9 进程运行，不能在捕获安装失败后以跳过代替成功。全部自动化测试原入口及独立 Harness 已于 2026-10-26 经 `gpt-6-luna` 复验；完整游戏交互验收仍须单独记录。
+
+### 双方与跨回合对话演示
+
+单人战斗开发控制台输入 `tomorin_dialogue`，自动收起控制台并给第一个存活敌人施加 `DemoTurnDialoguePower`。获得时玩家两句（AllPlayers）、敌人一句（Self）；首次真实阵营交换后敌人再一句。段落之间关闭遮罩、恢复操作但保留 Power，后续结束后自动移除。每句默认等待 8 秒，点击只结束当前句。没有自动接入任何 Boss。
+
+脚本在 `Scripts/Powers/Dialogue/DemoTurnDialoguePower.cs`，文本在 `localization/{eng,zhs}/powers.json` 的 `STS2_TOMORIN_MOD-DEMO_TURN_DIALOGUE_POWER.line1`、`.line2`（敌人键为同前缀的 `.enemy_line1`、`.enemy_line2`）。`DialogueTextId` 的表名不含 `.json`，键需要完整填写。调用代码使用 `await DialoguePowerCmd.ApplyOnce<DemoTurnDialoguePower>(choiceContext, enemy)`：只等待初始块，后续块由回合钩子等待。使用 `DialogueTurnBlock(TurnIndex, Lines)`，无需配置初始阵营；每次真实交换回合权计数加 1，同阵营额外回合不加。旧三参数构造的可空 Side 仅作兼容过滤。修改文本后运行 `dotnet publish`；实际包资源可用 `tests/DialogueGodotHarness/VerifyDemoPack.gd` 对照工作区验证。

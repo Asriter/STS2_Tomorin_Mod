@@ -1,0 +1,17 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://d0b7mj64ybgjb"
+
+[deps]
+
+files=["res://docs/data/true-shadow-2026-10-26-samples.Seed.translation", "res://docs/data/true-shadow-2026-10-26-samples.Turn.translation", "res://docs/data/true-shadow-2026-10-26-samples.Damage.translation", "res://docs/data/true-shadow-2026-10-26-samples.HeartWall.translation", "res://docs/data/true-shadow-2026-10-26-samples.Block.translation", "res://docs/data/true-shadow-2026-10-26-samples.Score.translation", "res://docs/data/true-shadow-2026-10-26-samples.Forced.translation", "res://docs/data/true-shadow-2026-10-26-samples.Supplies.translation", "res://docs/data/true-shadow-2026-10-26-samples.Units.translation", "res://docs/data/true-shadow-2026-10-26-samples.Replay.translation", "res://docs/data/true-shadow-2026-10-26-samples.MuteCreated.translation", "res://docs/data/true-shadow-2026-10-26-samples.EchoCreated.translation"]
+
+source_file="res://docs/data/true-shadow-2026-10-26-samples.csv"
+dest_files=["res://docs/data/true-shadow-2026-10-26-samples.Seed.translation", "res://docs/data/true-shadow-2026-10-26-samples.Turn.translation", "res://docs/data/true-shadow-2026-10-26-samples.Damage.translation", "res://docs/data/true-shadow-2026-10-26-samples.HeartWall.translation", "res://docs/data/true-shadow-2026-10-26-samples.Block.translation", "res://docs/data/true-shadow-2026-10-26-samples.Score.translation", "res://docs/data/true-shadow-2026-10-26-samples.Forced.translation", "res://docs/data/true-shadow-2026-10-26-samples.Supplies.translation", "res://docs/data/true-shadow-2026-10-26-samples.Units.translation", "res://docs/data/true-shadow-2026-10-26-samples.Replay.translation", "res://docs/data/true-shadow-2026-10-26-samples.MuteCreated.translation", "res://docs/data/true-shadow-2026-10-26-samples.EchoCreated.translation"]
+
+[params]
+
+compress=true
+delimiter=0

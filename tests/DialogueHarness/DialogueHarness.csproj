@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" PrivateAssets="all" />
+    <Compile Include="*.testcs" />
+    <!-- 链接真实生产调度与等待代码，不引用游戏程序集或复制实现。 -->
+    <Compile Include="../../Scripts/Dialogue/DialogueDefinitions.cs" Link="Production/DialogueDefinitions.cs" />
+    <Compile Include="../../Scripts/Dialogue/TurnDialoguePlayback.cs" Link="Production/TurnDialoguePlayback.cs" />
+    <Compile Include="../../Scripts/Dialogue/DialogueTextResolver.cs" Link="Production/DialogueTextResolver.cs" />
+    <Compile Include="../../Scripts/Powers/Dialogue/BaseTurnDialoguePower.cs" Link="Production/BaseTurnDialoguePower.cs" />
+    <Compile Include="../../Scripts/Powers/Dialogue/DemoTurnDialoguePower.cs" Link="Production/DemoTurnDialoguePower.cs" />
+    <Compile Include="../../Scripts/Powers/Dialogue/ShadowTomoriDialoguePower.cs" Link="Production/ShadowTomoriDialoguePower.cs" />
+    <Compile Include="../../Scripts/Commands/DialoguePowerCmd.cs" Link="Production/DialoguePowerCmd.cs" />
+  </ItemGroup>
+</Project>

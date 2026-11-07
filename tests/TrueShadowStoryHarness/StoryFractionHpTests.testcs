@@ -1,0 +1,164 @@
+using System.Reflection;
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Commands.Builders;
+using MegaCrit.Sts2.Core.Context;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Models.Powers;
+using MegaCrit.Sts2.Core.ValueProps;
+using STS2_Tomorin_Mod.Enemy;
+using STS2_Tomorin_Mod.Powers;
+using STS2_Tomorin_Mod.Relics;
+using STS2_Tomorin_Mod.Vfx;
+using Xunit;
+
+namespace TrueShadowStoryHarness;
+
+public sealed class StoryFractionHpTests
+{
+    private static async Task<TrueShadowTomorin> PrepareSlashes(StoryFixture f)
+    {
+        // 使用明确的测试伤害，覆盖恰好一血与仍有余血的边界，不绑定正式平衡数值。
+        var config = new TrueShadowStoryConfig(MultiAttackDamage: 100m, MultiAttackHitCount: 9);
+        var boss = f.AddMonster<TrueShadowTomorin>(b => b.ConfigureStoryEntrance(config));
+        await boss.AfterAddedToRoom();
+        for (int index = 0; index < 3; index++)
+        {
+            f.Combat.CurrentSide = MegaCrit.Sts2.Core.Combat.CombatSide.Enemy;
+            await boss.PerformMove();
+            boss.RollMove(f.Combat.PlayerCreatures);
+        }
+        Assert.Equal(TrueShadowTomorin.StoryMultiAttackStateId, boss.NextMove.Id);
+        return boss;
+    }
+
+    /// <summary>运行生产剧情动作与真实伤害，不把高血量、格挡或缓冲挡住的前几刀算入小数。</summary>
+    [Theory]
+    [InlineData(37, 0, 0, 8, 1)]
+    [InlineData(1, 0, 0, 8, 1)]
+    [InlineData(237, 0, 0, 6, 1)]
+    [InlineData(901, 0, 0, 0, 1)]
+    [InlineData(1000, 0, 0, 0, 100)]
+    [InlineData(37, 200, 0, 6, 1)]
+    [InlineData(37, 2000, 0, 0, 37)]
+    [InlineData(37, 0, 2, 6, 1)]
+    [InlineData(37, 0, 12, 0, 37)]
+    public async Task NineRealHitsOnlyAddDecimalsAfterReachingOne(int hp, int block, int buffer, int digits, int finalHp)
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer(hp);
+        var boss = await PrepareSlashes(f);
+        var observer = f.ApplySeed<StoryObserverPower>(player.Creature);
+        player.Creature.GainBlockInternal(block);
+        if (buffer > 0) f.ApplySeed<BufferPower>(player.Creature, buffer);
+        StoryFixture.Animations.Clear();
+        await boss.PerformMove();
+        AttackCommand attack = Assert.Single(observer.Attacks);
+        Assert.Equal(9, attack.Results.Count());
+        Assert.Equal(9, observer.Hits.Count);
+        Assert.Equal(9, StoryFixture.Animations.Count(a => a.Owner == boss.Creature && a.Trigger == "Attack"));
+        Assert.False((bool)AccessTools.Field(typeof(AttackCommand), "_shouldPlayAnimation").GetValue(attack)!);
+        var power = player.Creature.GetPower<StoryLockHpPower>()!;
+        Assert.Equal(finalHp, player.Creature.CurrentHp);
+        Assert.Equal(digits, power.FractionDigits);
+        string? expected = digits == 0 ? null : "0." + new string('0', digits - 1) + "1/" + hp;
+        Assert.Equal(expected, StoryHpDisplay.GetText(player.Creature));
+        await f.BeginSide(MegaCrit.Sts2.Core.Combat.CombatSide.Player);
+        Assert.Same(power, player.Creature.GetPower<StoryLockHpPower>());
+        Assert.Equal(expected, StoryHpDisplay.GetText(player.Creature));
+        // 后续原生攻击不属于连斩，只维持保护与既有显示。
+        await DamageCmd.Attack(999m).FromMonster(boss).Execute(f.Context);
+        Assert.Equal(digits, power.FractionDigits);
+    }
+
+    /// <summary>双人生命各自推进，不能用共享刀数把还未达到一血的玩家提前变成小数。</summary>
+    [Fact]
+    public async Task MultiplayerProgressAndRelicRecoveryRemainOwnerSpecific()
+    {
+        using var f = new StoryFixture();
+        var first = f.AddPlayer(38);
+        var second = f.AddPlayer(238);
+        var boss = await PrepareSlashes(f);
+        await boss.PerformMove();
+        var firstPower = first.Creature.GetPower<StoryLockHpPower>()!;
+        var secondPower = second.Creature.GetPower<StoryLockHpPower>()!;
+        Assert.Equal(8, firstPower.FractionDigits);
+        Assert.Equal(6, secondPower.FractionDigits);
+        int secondHp = second.Creature.CurrentHp;
+        string? secondText = StoryHpDisplay.GetText(second.Creature);
+        LocalContext.NetId = 999; // 保留真实获取命令，跳过本地窗口与存档 I/O。
+        await RelicCmd.Obtain<GoodEndingAnonGuitar>(first);
+        Assert.Null(first.Creature.GetPower<StoryLockHpPower>());
+        Assert.Null(StoryHpDisplay.GetText(first.Creature));
+        Assert.Equal(1 + first.Creature.MaxHp / 2, first.Creature.CurrentHp);
+        Assert.Same(secondPower, second.Creature.GetPower<StoryLockHpPower>());
+        Assert.Equal(secondHp, second.Creature.CurrentHp);
+        Assert.Equal(secondText, StoryHpDisplay.GetText(second.Creature));
+        await CreatureCmd.Damage(f.Context, first.Creature, 1m, ValueProp.Unblockable | ValueProp.Unpowered,
+            boss.Creature, null, null);
+        Assert.Equal(first.Creature.MaxHp / 2, first.Creature.CurrentHp);
+    }
+
+    /// <summary>重定向给其他目标的攻击不会推进玩家的小数；同一刀的回调不会重复推进。</summary>
+    [Fact]
+    public async Task RedirectedHitsAndDuplicateCallbacksDoNotAdvanceDisplay()
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer();
+        var boss = await PrepareSlashes(f);
+        var redirect = f.AddMonster<TrueShadowTomorin>();
+        var observer = f.ApplySeed<StoryObserverPower>(player.Creature);
+        observer.RedirectTarget = redirect.Creature;
+        await boss.PerformMove();
+        var power = player.Creature.GetPower<StoryLockHpPower>()!;
+        Assert.Equal(player.Creature.MaxHp, player.Creature.CurrentHp);
+        Assert.Equal(0, power.FractionDigits);
+        observer.RedirectTarget = null;
+        power.PrepareStorySlash(boss.Creature, 0);
+        await DamageCmd.Attack(999m).FromMonster(boss).Execute(f.Context);
+        Assert.Equal(1, player.Creature.CurrentHp);
+        Assert.Null(power.GetDisplayedHp());
+        power.PrepareStorySlash(boss.Creature, 1);
+        var attack = await DamageCmd.Attack(999m).FromMonster(boss).Execute(f.Context);
+        DamageResult result = Assert.Single(Assert.Single(attack.Results));
+        Assert.Equal("0.1", power.GetDisplayedHp());
+        await power.AfterDamageReceived(f.Context, player.Creature, result, ValueProp.Move, boss.Creature, null);
+        Assert.Equal("0.1", power.GetDisplayedHp());
+        power.EndStorySlashes();
+    }
+
+    /// <summary>其他治疗恢复整数显示；移除 Power 后相同生命值也不能再显示旧小数。</summary>
+    [Fact]
+    public async Task HealingAndExplicitRemovalClearFractionDisplay()
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer();
+        var boss = await PrepareSlashes(f);
+        await boss.PerformMove();
+        var power = player.Creature.GetPower<StoryLockHpPower>()!;
+        Assert.NotNull(StoryHpDisplay.GetText(player.Creature));
+        await CreatureCmd.Heal(player.Creature, 5m);
+        Assert.Null(StoryHpDisplay.GetText(player.Creature));
+        Assert.Equal(0, power.FractionDigits);
+        await PowerCmd.Remove(power);
+        Assert.Null(StoryHpDisplay.GetText(player.Creature));
+    }
+
+    /// <summary>真实游戏 UI 方法能安装全部补丁，验证私有字段类型与入口仍匹配当前程序集。</summary>
+    [Fact]
+    public void NativeHpUiPatchesInstallAgainstGameTypes()
+    {
+        var harmony = new Harmony("Tomorin.Tests.StoryHpUi");
+        try
+        {
+            foreach (string name in new[] { "StoryHpHealthBarRegistrationPatch", "StoryHpHealthBarTextPatch",
+                         "StoryHpTopBarRegistrationPatch", "StoryHpTopBarTextPatch" })
+            {
+                Type patch = typeof(StoryLockHpPower).Assembly.GetType("STS2_Tomorin_Mod.Patch." + name, true)!;
+                var methods = harmony.CreateClassProcessor(patch).Patch();
+                Assert.NotEmpty(methods);
+            }
+        }
+        finally { harmony.UnpatchAll(harmony.Id); }
+    }
+}

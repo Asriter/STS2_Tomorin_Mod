@@ -1,0 +1,26 @@
+Generation mode: built-in image_gen
+Style master: AnimationGenerate/CharacterCards/Designs/Tomori-turnaround-normal-v1.png
+Costume references: STS2_Tomorin_Mod/spine/enemies/Taki/taki-1.png; STS2_Tomorin_Mod/spine/enemies/Taki/Taki.png
+Output: Taki-turnaround-normal-v1.png
+Note: Unseen rear garment construction is inferred from the project outfit reference.
+
+Use case: stylized-concept
+Asset type: one character's anime game character-setting three-view turnaround, belonging to the SAME SERIES as reference image 1.
+Primary request: 保持参考图1高松灯三视图完全一致的画风、正常人体比例、线条、上色、背景和版式，为指定角色绘制同样的正面、严格侧面、背面三视图。
+REFERENCE PRIORITY:
+Image 1 is the APPROVED STYLE / PROPORTIONS / LAYOUT MASTER. Match its delicate anime linework, restrained soft cel shading, natural roughly 6.5–7-head-tall proportions, realistic hand/foot scale, off-white background, spacing, typography and full-body presentation. Do NOT copy Tomori's hair, face or costume.
+Image 2 is the PRIMARY CHARACTER IDENTITY AND COSTUME reference, an atlas showing repeated CHIBI animation frames of ONE character. Extract only that character's face traits, hair, accessories, exact outfit structure and color design. Do not reproduce the atlas, instruments, action poses or chibi proportions.
+Any further image is supplemental only, according to the character-specific instructions.
+COMPOSITION: one 1536 x 1024 landscape sheet, same as image 1. Exactly THREE full-length views in one row: left front-facing orthographic view; center strict 90-degree right-side profile facing the LEFT edge; right straight back view. Natural neutral standing with relaxed hands held a little away from body and evenly planted feet. Same person, outfit, proportions and scale across all 3. Heads and soles aligned; subtle pale horizontal guides at anatomical landmarks. All hair, fingers and shoes fully in frame, roomy margins. Simple consistent diffuse light. Same refined thin serif title at upper left and labels below.
+Normal slender, age-appropriate anime proportions, not chibi or adult glamour exaggeration. Only three characters on the sheet, no inset portraits or extra drawings.
+WARDROBE CONSISTENCY: Preserve anatomical left/right asymmetry when turning, do not mirror the outfit incorrectly. Fill unseen rear garment construction conservatively from visible panels and seams; no invented large emblems or new equipment. Keep garments readable, render tiny buckles and folds carefully. Empty hands and no instruments, cables or other large props, so the costume is visible as in the approved Tomori sheet.
+Text beneath views, verbatim: "正面 / FRONT", "侧面 / SIDE", "背面 / BACK".
+Avoid: action pose, perspective or 3/4 side view, oversized head or eyes, extreme long legs, inconsistent garments, merging characters, extra limbs, pinup styling, dramatic lighting, busy backgrounds, captions besides the specified title and view labels, watermarks.
+
+CHARACTER-SPECIFIC REQUIREMENTS:
+Character: 椎名立希 / Shiina Taki. Long dark brown hair with a subtle plum cast, natural swept bangs, violet eyes, composed slightly stern expression, long silver rectangular-link earrings and small ear studs. Natural slender teenage anime anatomy.
+Image 3 is the same stage costume in a normal-proportioned illustration; use it to recover the outfit hidden by drums in image 2, with image 1 still controlling ALL final illustration style and sheet composition.
+Exact outfit: cropped muted teal/blue-gray buttoned fitted bodice with vertical seams and silver front buttons. Broad strap with rectangular silver buckle over her anatomical RIGHT shoulder; asymmetrical black upper-chest/shoulder panel continues to the anatomical LEFT sleeve. Black choker, fine silver chain necklace, slim black straps at neckline, narrow natural midriff gap as in source (do not exaggerate). Anatomical RIGHT arm (front image left) wears a detached loose cream/ivory sleeve with dark teal cuff and black upper-arm band. Anatomical LEFT arm (front image right) wears the dark black long sleeve with a blue-gray ruffled flared wrist cuff, navy ribbon tied at upper sleeve with long narrow hanging ribbon tails. This left/right asymmetry MUST stay consistent when viewed from back. High-waisted black shorts, broad black belt with silver rectangular buckle, double draped silver chains across anatomical right/front hip; anatomical LEFT hip has an asymmetric layered sheer charcoal mesh overskirt/tail with fine small dot texture, blue-gray ruffle layers, and pearl-chain decoration. Anatomical RIGHT thigh has a narrow black band with silver buckle, bare leg below; anatomical LEFT leg wears a black fishnet stocking. Finish both legs with practical black lace-up ankle combat boots, silver fittings, thick soles as visible beneath drums in image 2. Short opaque shorts stay fully opaque; source's sheer decorative tails are only outer garment accents.
+Empty hands. No drum set, drumsticks, stool, music equipment, or instrument straps. Standing straight instead of seated.
+Title at top left, verbatim: "椎名立希 / SHIINA TAKI".
+

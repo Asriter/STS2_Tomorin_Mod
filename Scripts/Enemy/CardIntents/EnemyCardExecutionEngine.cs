@@ -339,10 +339,7 @@ public sealed class EnemyCardExecutionEngine
         EnemyCardExecutionContext context)
     {
         IReadOnlyList<IEnemyCardEffectNode> effects = collectionProgram?.DirectEffects ?? executing.Definition.Effects;
-        if (!effects.Select(effect => effect.ProgramId).SequenceEqual(step.EffectProgramIds, StringComparer.Ordinal))
-        {
-            throw new InvalidOperationException("冻结直接效果程序与当前定义顺序不一致。 ");
-        }
+        effects = EnemyFrozenEffects.Resolve(effects, step.EffectProgramIds);
 
         foreach (IEnemyCardEffectNode effect in effects)
         {

@@ -55,9 +55,13 @@ public sealed class EnemyMaterialContext
 public sealed class EnemyCardMaterialResolver
 {
     private readonly bool _preferHandForCompose;
+    private readonly bool _requireCollectionPayment;
 
-    public EnemyCardMaterialResolver(bool preferHandForCompose = false) =>
+    public EnemyCardMaterialResolver(bool preferHandForCompose = false, bool requireCollectionPayment = false)
+    {
         _preferHandForCompose = preferHandForCompose;
+        _requireCollectionPayment = requireCollectionPayment;
+    }
 
     /// <summary>
     /// 尝试为当前一次支付完整绑定全部素材。
@@ -85,6 +89,8 @@ public sealed class EnemyCardMaterialResolver
                     .FirstOrDefault(item => selectedIds.Add(item.CandidateId));
                 if (candidate is null)
                 {
+                    if (_requireCollectionPayment)
+                        throw new EnemyMaterialSupplyRequiredException();
                     reservation = EnemyMaterialReservation.CreateIncomplete();
                     return false;
                 }
@@ -109,9 +115,19 @@ public sealed class EnemyCardMaterialResolver
         EnemyMaterialRequirement requirement,
         EnemyMaterialContext context)
     {
-        IEnumerable<EnemyMaterialCandidate> hand = context.Hand.Where(candidate =>
-            candidate.CardInstanceKey != context.SourceCardInstanceKey);
+        IEnumerable<EnemyMaterialCandidate> hand = _requireCollectionPayment
+            ? []
+            : context.Hand.Where(candidate => candidate.CardInstanceKey != context.SourceCardInstanceKey);
         IEnumerable<EnemyMaterialCandidate> collections = context.Collections;
+
+        if (_requireCollectionPayment && requirement.CardType == CardType.Status)
+        {
+            // 真·影灯先使用最近生成的普通收藏品；开场可直接支付曾经的归宿生成的碎音符。
+            // 这样随机供给的纸团/咖啡不会令固定无攻击开场额外抽出攻击牌。
+            return ConcatenateDistinct(
+                collections.Where(candidate => !candidate.IsEpiphany && MatchesOrdinaryType(candidate, requirement)).Reverse(),
+                collections.Where(candidate => candidate.IsEpiphany && MatchesOrdinaryType(candidate, requirement)));
+        }
 
         // 影灯的作词以压缩本体牌库为先；无匹配手牌时仍允许收藏品支付。
         if (_preferHandForCompose && request.PaymentKind == EnemyMaterialPaymentKind.Compose)

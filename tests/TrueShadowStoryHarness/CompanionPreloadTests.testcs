@@ -1,0 +1,70 @@
+using MegaCrit.Sts2.Core.Models;
+using STS2_Tomorin_Mod.Companions;
+using STS2_Tomorin_Mod.Encounters;
+using Xunit;
+
+namespace TrueShadowStoryHarness;
+
+public sealed class CompanionPreloadTests
+{
+    [Fact]
+    public void FullFutureEncounterDeclaresCompanionsBeforeItsFirstPhase()
+    {
+        var encounter = ModelDb.Encounter<TrueShadowTomorinBoss>();
+        Assert.Same(CompanionCatalog.GoodEnding, encounter.AllowedCompanions);
+        Assert.Equal(4, encounter.AllowedCompanions.Definitions.Count);
+        Assert.Equal(new[] { "good-ending:anon", "good-ending:soyo", "good-ending:taki", "good-ending:raana" },
+            encounter.AllowedCompanions.Definitions.Select(definition => definition.Id));
+        foreach (var definition in encounter.AllowedCompanions.Definitions)
+        {
+            Assert.Contains(definition.ScenePath, encounter.ExtraAssetPaths);
+            Assert.Contains(definition.VoicePath!, encounter.ExtraAssetPaths);
+        }
+        Assert.Contains("res://scenes/vfx/vfx_speech_bubble.tscn", encounter.ExtraAssetPaths);
+        Assert.Equal(encounter.ExtraAssetPaths.Count(), encounter.ExtraAssetPaths.Distinct().Count());
+    }
+
+    [Fact]
+    public void MutableEncounterReusesConfigurationWithoutConstructingAnotherCanonicalModel()
+    {
+        var canonical = ModelDb.Encounter<TrueShadowTomorinBoss>();
+        var mutable = (TrueShadowTomorinBoss)canonical.ToMutable();
+        Assert.Same(canonical.AllowedCompanions, mutable.AllowedCompanions);
+        Assert.Equal(canonical.ExtraAssetPaths, mutable.ExtraAssetPaths);
+        Assert.Same(canonical, ModelDb.Encounter<TrueShadowTomorinBoss>());
+    }
+
+    [Fact]
+    public void OrdinaryShadowRoomDoesNotInheritFutureRoomAuthorization()
+    {
+        var ordinary = ModelDb.Encounter<ShadowTomorinBoss>();
+        Assert.False((object)ordinary is ICompanionEncounter);
+        Assert.DoesNotContain(ordinary.ExtraAssetPaths, path => path.Contains("scenes/companions/"));
+    }
+
+    [Fact]
+    public void RostersAreSnapshotsAndDoNotCollectOtherRoomsAssets()
+    {
+        var first = CompanionCatalog.GoodEnding.Definitions[0];
+        var second = CompanionCatalog.GoodEnding.Definitions[1];
+        var source = new List<CompanionDefinition> { first };
+        var roster = new CompanionRoster(source);
+        source.Add(second);
+        Assert.Single(roster.Definitions);
+        Assert.Same(first, roster.FindScene(first.ScenePath));
+        Assert.Null(roster.FindScene(second.ScenePath));
+        Assert.DoesNotContain(second.ScenePath, roster.AssetPaths);
+        Assert.Empty(new CompanionRoster([]).AssetPaths);
+    }
+
+    [Fact]
+    public void DuplicateIdsOrScenePathsCannotCreateAmbiguousAuthorization()
+    {
+        var original = new CompanionDefinition("one", "res://one.tscn");
+        Assert.Throws<ArgumentException>(() => new CompanionRoster(
+            [original, new CompanionDefinition("one", "res://two.tscn")]));
+        Assert.Throws<ArgumentException>(() => new CompanionRoster(
+            [original, new CompanionDefinition("two", "res://one.tscn")]));
+        Assert.Throws<ArgumentException>(() => new CompanionDefinition("one", "one.tscn"));
+    }
+}

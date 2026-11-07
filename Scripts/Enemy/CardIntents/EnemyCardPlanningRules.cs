@@ -51,7 +51,8 @@ public class EnemyCardPlanningRules
         bool preferHandForCompose = false,
         bool excludeRetainedFromLimits = false,
         EnemyActionDamageRange? damageRange = null,
-        IEnumerable<EnemyActionMetric>? openingMetrics = null)
+        IEnumerable<EnemyActionMetric>? openingMetrics = null,
+        EnemyCollectionDefinition? materialSupply = null)
     {
         StaticLocks = staticLocks ?? throw new ArgumentNullException(nameof(staticLocks));
         FullLocks = fullLocks ?? throw new ArgumentNullException(nameof(fullLocks));
@@ -60,6 +61,7 @@ public class EnemyCardPlanningRules
             throw new ArgumentOutOfRangeException(nameof(damageRange));
         }
         PreferHandForCompose = preferHandForCompose;
+        MaterialSupply = materialSupply;
         ExcludeRetainedFromLimits = excludeRetainedFromLimits;
         DamageRange = damageRange;
         MaxCandidateAttempts = maxCandidateAttempts > 0
@@ -101,6 +103,8 @@ public class EnemyCardPlanningRules
     public int StepLimit { get; }
     public IReadOnlyList<EnemyWeightedActionRecipe> WeightedRecipes { get; }
     public bool PreferHandForCompose { get; }
+    /// <summary>可选的收藏品素材补足策略；为空时完全保留原规划行为。</summary>
+    public EnemyCollectionDefinition? MaterialSupply { get; }
     public bool ExcludeRetainedFromLimits { get; }
     public EnemyActionDamageRange? DamageRange { get; }
     public IReadOnlyList<EnemyActionMetric> OpeningMetrics { get; }

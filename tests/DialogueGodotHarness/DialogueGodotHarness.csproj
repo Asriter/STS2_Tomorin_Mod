@@ -1,0 +1,16 @@
+<Project Sdk="Godot.NET.Sdk/4.5.1">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <GodotProjectDir>$(MSBuildProjectDirectory)</GodotProjectDir>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <Compile Include="../../Scripts/Dialogue/DialogueDefinitions.cs" Link="Production/DialogueDefinitions.cs" />
+    <Compile Include="../../Scripts/Dialogue/DialogueTextResolver.cs" Link="Production/DialogueTextResolver.cs" />
+    <Compile Include="../../Scripts/Dialogue/TurnDialoguePlayback.cs" Link="Production/TurnDialoguePlayback.cs" />
+    <Compile Include="../../Scripts/Dialogue/TurnDialogueOverlay.cs" Link="Production/TurnDialogueOverlay.cs" />
+  </ItemGroup>
+</Project>

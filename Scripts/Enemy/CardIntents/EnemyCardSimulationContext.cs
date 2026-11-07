@@ -109,6 +109,7 @@ public sealed class EnemyCardSimulationContext
     /// <summary>读取投影终态中的敌人 Power 层数。</summary>
     public decimal GetEnemyPowerAmount<TPower>() where TPower : PowerModel =>
         _endEnemyPowers.GetValueOrDefault(typeof(TPower).FullName ?? typeof(TPower).Name);
+    public decimal GetEnemyPowerAmount(string powerId) => _endEnemyPowers.GetValueOrDefault(powerId);
 
     /// <summary>激活只在当前完整行动内存在的模拟能力层数。</summary>
     public void AddTransientAbility<TPower>(decimal amount) where TPower : PowerModel
@@ -334,7 +335,7 @@ public sealed class EnemyCardSimulationContext
     /// </summary>
     /// <param name="powerId">Power 稳定标识。</param>
     /// <param name="amount">未应用目标修正前的层数变化。</param>
-    public void AddTargetPowerToAll(string powerId, decimal amount)
+    public void AddTargetPowerToAll(string powerId, decimal amount, bool single = false, bool bypassArtifact = false)
     {
         if (!TryCommitStep())
         {
@@ -343,16 +344,18 @@ public sealed class EnemyCardSimulationContext
 
         foreach (TargetAccumulator target in RequireCurrentUnit().Targets.Values)
         {
-            AddDelta(target.PowerDeltas, powerId, amount * target.Input.DebuffMultiplier);
+            AddDelta(target.PowerDeltas, powerId, Delta(target.Input));
         }
         foreach (TargetAccumulator target in RequireCurrentEffect().Targets.Values)
         {
-            AddDelta(target.PowerDeltas, powerId, amount * target.Input.DebuffMultiplier);
+            AddDelta(target.PowerDeltas, powerId, Delta(target.Input));
         }
         foreach (EnemySimulationTarget target in _targets)
         {
-            AddDelta(_endTargetPowers[target.TargetId], powerId, amount * target.DebuffMultiplier);
+            AddDelta(_endTargetPowers[target.TargetId], powerId, Delta(target));
         }
+        decimal Delta(EnemySimulationTarget target) => single && _endTargetPowers[target.TargetId].GetValueOrDefault(powerId) > 0
+            ? 0 : amount * (bypassArtifact ? 1 : target.DebuffMultiplier);
     }
 
     /// <summary>

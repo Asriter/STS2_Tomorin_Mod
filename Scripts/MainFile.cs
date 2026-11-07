@@ -19,6 +19,8 @@ public partial class MainFile : Godot.Node
 
     public static void Initialize()
     {
+        Initialization.EarlyRelicRegistration.RegisterForAndroid();
+
         Harmony harmony = new(ModId);
 
         harmony.PatchAll();

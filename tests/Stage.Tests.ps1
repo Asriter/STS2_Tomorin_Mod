@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $PSScriptRoot
 
@@ -143,10 +143,10 @@ if ($bossDiscoveryStart -lt 0 -or $encounterEnumerationStart -le $bossDiscoveryS
 $bossDiscovery = $stage.Substring($bossDiscoveryStart, $encounterEnumerationStart - $bossDiscoveryStart)
 Assert-Contains $bossDiscovery "ModelDb\.Encounter<ShadowTomorinBoss>" "Stage must use ShadowTomorinBoss as its default primary boss."
 Assert-NotContains $bossDiscovery "ModelDb\.Encounter<CrychicPhatomBoss>" "Stage must replace the temporary Crychic primary-boss route."
-Assert-NotContains $bossDiscovery "ModelDb\.Encounter<(?:OblivionisBoss|TakiBoss)>" "Alternative FateGuidance bosses must not enter the default discovery order."
+Assert-NotContains $bossDiscovery "ModelDb\.Encounter<(?:TrueShadowTomorinBoss|OblivionisBoss|TakiBoss)>" "Alternative FateGuidance bosses must not enter the default discovery order."
 
 $encounterEnumeration = $stage.Substring($encounterEnumerationStart)
-foreach ($encounter in @("BandMemberEncounter", "ShadowTomorinBoss", "OblivionisBoss", "TakiBoss")) {
+foreach ($encounter in @("BandMemberEncounter", "ShadowTomorinBoss", "TrueShadowTomorinBoss", "OblivionisBoss", "TakiBoss")) {
     Assert-Contains $encounterEnumeration ("ModelDb\.Encounter<{0}>" -f $encounter) "Stage legal encounters must include $encounter."
 }
 Assert-NotContains $encounterEnumeration "ModelDb\.Encounter<CrychicPhatomBoss>" "Stage legal encounters must not retain its Crychic placeholder route."

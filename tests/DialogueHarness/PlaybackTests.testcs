@@ -1,0 +1,327 @@
+using MegaCrit.Sts2.Core.Combat;
+using STS2_Tomorin_Mod.Dialogue;
+using Xunit;
+
+namespace DialogueHarness;
+
+/// <summary>执行真实逐句等待代码，以受控帧和事件证明播放时序及资源清理。</summary>
+public sealed class PlaybackTests
+{
+    /// <summary>媒体早结束或仍在播放都不能替代输入配置时长。</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PauseSecondsAloneControlsNormalCompletion(bool mediaEndsEarly)
+    {
+        var line = ScriptData.Line("duration", seconds: 13);
+        using var fixture = new PlaybackFixture([line]);
+        Assert.Same(line, fixture.View.Next().Line);
+        if (mediaEndsEarly)
+            fixture.View.FinishMedia();
+        fixture.Loop.Drain();
+        Assert.False(fixture.Queue.IsCompleted);
+
+        double elapsed = line.PauseSeconds / 4;
+        fixture.View.Frame(elapsed);
+        fixture.Loop.Drain();
+        Assert.False(fixture.Queue.IsCompleted);
+        Assert.Same(line, fixture.View.ActiveLine);
+        if (!mediaEndsEarly)
+        {
+            Assert.True(fixture.View.VoiceActive);
+            Assert.True(fixture.View.AnimationActive);
+        }
+
+        var cleanupAtSignal = new List<bool>();
+        fixture.Loop.OnResumePosted = () => cleanupAtSignal.Add(
+            fixture.View.ActiveLine is null && !fixture.View.VoiceActive && !fixture.View.AnimationActive);
+        fixture.View.Frame(line.PauseSeconds - elapsed);
+        Assert.True(fixture.Loop.Complete(fixture.Queue));
+        fixture.Loop.OnResumePosted = null;
+        Assert.NotEmpty(cleanupAtSignal);
+        Assert.All(cleanupAtSignal, clean => Assert.True(clean));
+        Assert.False(fixture.Playback.IsPlaying);
+        fixture.View.AssertClean(destroyed: false);
+    }
+
+    /// <summary>缺少可选媒体不会阻塞计时或改变传入台词身份。</summary>
+    [Fact]
+    public void OptionalMediaDoesNotCreateAnotherWait()
+    {
+        var line = ScriptData.Line("no-media", seconds: 5, media: false);
+        using var fixture = new PlaybackFixture([line]);
+        Assert.Same(line, fixture.View.Next().Line);
+        Assert.False(fixture.View.VoiceActive);
+        Assert.False(fixture.View.AnimationActive);
+        fixture.View.Frame(line.PauseSeconds);
+        Assert.True(fixture.Loop.Complete(fixture.Queue));
+        fixture.View.AssertClean(destroyed: false);
+    }
+
+    /// <summary>无效帧和零帧不能意外完成正在等待的句子。</summary>
+    [Fact]
+    public void InvalidFramesDoNotConsumeDuration()
+    {
+        var line = ScriptData.Line("invalid-delta");
+        using var fixture = new PlaybackFixture([line]);
+        fixture.View.Next();
+        foreach (double delta in new[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity, -1d, 0d })
+        {
+            fixture.View.Frame(delta);
+            fixture.Loop.Drain();
+            Assert.False(fixture.Queue.IsCompleted);
+            Assert.Same(line, fixture.View.ActiveLine);
+        }
+        fixture.View.Frame(line.PauseSeconds);
+        Assert.True(fixture.Loop.Complete(fixture.Queue));
+    }
+
+    /// <summary>同帧计时与快进无论先后都只完成本句，后继句仍需自己的完整时长。</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SkipAndTimerCompetitionCannotSkipNextLine(bool skipFirst)
+    {
+        var lines = new[] { ScriptData.Line("first"), ScriptData.Line("second", seconds: 11) };
+        using var fixture = new PlaybackFixture(lines);
+        Assert.Same(lines.First(), fixture.View.Next().Line);
+        if (skipFirst)
+        {
+            fixture.View.Skip();
+            fixture.View.Frame(lines.First().PauseSeconds);
+        }
+        else
+        {
+            fixture.View.Frame(lines.First().PauseSeconds);
+            fixture.View.Skip();
+        }
+        fixture.View.Skip();
+        fixture.Loop.Drain();
+        Assert.Same(lines.Last(), fixture.View.Next().Line);
+        Assert.False(fixture.Queue.IsCompleted);
+        fixture.View.AssertNoPresentation();
+
+        double elapsed = lines.Last().PauseSeconds / 2;
+        fixture.View.Frame(elapsed);
+        fixture.Loop.Drain();
+        Assert.False(fixture.Queue.IsCompleted);
+        fixture.View.Frame(lines.Last().PauseSeconds - elapsed);
+        Assert.True(fixture.Loop.Complete(fixture.Queue));
+        Assert.Equal(lines, fixture.View.History.Select(item => item.Line));
+    }
+
+    /// <summary>清理本句时重入到达的旧完成通知也不能跨句传播。</summary>
+    [Fact]
+    public void ReentrantCompletionDuringClearDoesNotCarryIntoNextLine()
+    {
+        var lines = new[] { ScriptData.Line("reentrant-old"), ScriptData.Line("reentrant-new") };
+        using var fixture = new PlaybackFixture(lines);
+        fixture.View.Next();
+        fixture.View.OnClear = () =>
+        {
+            fixture.View.Skip();
+            fixture.View.Frame(lines.First().PauseSeconds);
+        };
+        fixture.View.Skip();
+        fixture.Loop.Drain();
+        fixture.View.OnClear = null;
+        Assert.Same(lines.Last(), fixture.View.Next().Line);
+        Assert.False(fixture.Queue.IsCompleted);
+        fixture.View.Skip();
+        Assert.True(fixture.Loop.Complete(fixture.Queue));
+    }
+
+    /// <summary>取消、令牌取消和宿主退出都先释放资源，再唤醒外层等待者。</summary>
+    [Theory]
+    [InlineData("cancel")]
+    [InlineData("token")]
+    [InlineData("exit")]
+    public void CancellationCleansBeforeAwaiterResumes(string reason)
+    {
+        using var fixture = new PlaybackFixture([ScriptData.Line("cancelled"), ScriptData.Line("never")]);
+        fixture.View.Next();
+        var observed = ObserveCleanup(fixture);
+        var cleanupAtSignal = new List<bool>();
+        fixture.Loop.OnResumePosted = () => cleanupAtSignal.Add(
+            fixture.View.ActiveLine is null && !fixture.View.VoiceActive && !fixture.View.AnimationActive &&
+            !fixture.View.IsOpen && fixture.View.IsDestroyed);
+        fixture.View.OnClear = () => Assert.False(observed.IsCompleted);
+        switch (reason)
+        {
+            case "cancel": fixture.Playback.Cancel(); break;
+            case "token": fixture.Token.Cancel(); break;
+            case "exit": fixture.View.Exit(); break;
+        }
+        fixture.View.OnClear = null;
+        fixture.Loop.Complete(observed);
+        fixture.Loop.OnResumePosted = null;
+        Assert.NotEmpty(cleanupAtSignal);
+        Assert.All(cleanupAtSignal, clean => Assert.True(clean));
+        Assert.False(fixture.Loop.Complete(fixture.Queue));
+        Assert.False(fixture.Playback.IsPlaying);
+        fixture.View.AssertClean(destroyed: true);
+        fixture.View.AssertNoPresentation();
+        Assert.True(fixture.View.Operations.IndexOf("destroy") < fixture.View.Operations.IndexOf("resumed"));
+
+        string[] before = fixture.View.Operations.ToArray();
+        fixture.Playback.Cancel();
+        fixture.View.Skip();
+        fixture.View.Frame(double.MaxValue);
+        fixture.View.Exit();
+        Assert.Equal(before, fixture.View.Operations);
+    }
+
+    /// <summary>空队列和预先取消不打开视图，也不登记临时事件。</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EmptyOrPrecancelledQueueNeverOpensView(bool cancelled)
+    {
+        using var loop = new DialogueLoop();
+        using var token = new CancellationTokenSource();
+        var view = new RecordingView();
+        var playback = new TurnDialoguePlayback(view);
+        if (cancelled)
+            token.Cancel();
+        var lines = cancelled ? new[] { ScriptData.Line("unstarted") } : [];
+        bool completed = loop.Complete(playback.PlayQueueAsync(lines,
+            new DialoguePlaybackContext("unstarted-power", 0, CombatSide.Player), token.Token));
+        Assert.Equal(!cancelled, completed);
+        Assert.Empty(view.Operations);
+        Assert.Empty(view.Subscriptions);
+        Assert.False(playback.IsPlaying);
+    }
+
+    /// <summary>入口检查后、注册令牌前发生取消时，不打开已销毁的表现端。</summary>
+    [Fact]
+    public void CancellationBetweenInitialCheckAndRegistrationNeverOpensDestroyedView()
+    {
+        using var loop = new DialogueLoop();
+        using var token = new CancellationTokenSource();
+        var view = new RecordingView { OnExitSubscribed = token.Cancel };
+        var playback = new TurnDialoguePlayback(view);
+        var queue = playback.PlayQueueAsync([ScriptData.Line("cancel-before-open")],
+            new DialoguePlaybackContext("registration-race", 0, CombatSide.Player), token.Token);
+        Assert.False(loop.Complete(queue));
+        Assert.Empty(view.History);
+        Assert.DoesNotContain("open", view.Operations);
+        Assert.False(playback.IsPlaying);
+        view.AssertClean(destroyed: true);
+    }
+
+    /// <summary>零时长句正常依序清理，非零后继句仍阻塞。</summary>
+    [Fact]
+    public void ZeroDurationIsConsumedWithoutSkippingFollowingSentence()
+    {
+        var lines = new[] { ScriptData.Line("instant", seconds: 0), ScriptData.Line("waiting") };
+        using var fixture = new PlaybackFixture(lines);
+        fixture.Loop.Drain();
+        Assert.Same(lines.First(), fixture.View.Next().Line);
+        Assert.Same(lines.Last(), fixture.View.Next().Line);
+        Assert.False(fixture.Queue.IsCompleted);
+        fixture.View.Skip();
+        Assert.True(fixture.Loop.Complete(fixture.Queue));
+        fixture.View.AssertClean(destroyed: false);
+    }
+
+    /// <summary>不同队列复用同一局部播放实例，不累计事件订阅。</summary>
+    [Fact]
+    public void RepeatedQueuesReleaseOnlyTheirOwnSubscriptions()
+    {
+        using var loop = new DialogueLoop();
+        var view = new RecordingView();
+        var playback = new TurnDialoguePlayback(view);
+        var sentinelCalls = new List<double>();
+        Action<double> sentinel = sentinelCalls.Add;
+        view.FrameAdvanced += sentinel;
+        Delegate[] baseline = view.Subscriptions.ToArray();
+        foreach (var line in new[] { ScriptData.Line("queue-a"), ScriptData.Line("queue-b") })
+        {
+            var task = playback.PlayQueueAsync([line],
+                new DialoguePlaybackContext("reuse", 0, CombatSide.Enemy), CancellationToken.None);
+            Assert.Same(line, view.Next().Line);
+            Assert.Contains(view.Subscriptions, callback => !baseline.Contains(callback));
+            view.Frame(line.PauseSeconds);
+            Assert.True(loop.Complete(task));
+            Assert.Equal(baseline, view.Subscriptions);
+        }
+        Assert.Equal(view.History.Select(item => item.Line.PauseSeconds), sentinelCalls);
+        view.FrameAdvanced -= sentinel;
+        playback.Cancel();
+        view.AssertClean(destroyed: true);
+    }
+
+    /// <summary>正常队列完成后撤销令牌回调，旧令牌取消不能销毁已空闲的视图。</summary>
+    [Fact]
+    public void CompletedQueueUnregistersItsCancellationCallback()
+    {
+        var line = ScriptData.Line("completed-token");
+        using var fixture = new PlaybackFixture([line]);
+        fixture.View.Next();
+        fixture.View.Skip();
+        Assert.True(fixture.Loop.Complete(fixture.Queue));
+        string[] operations = fixture.View.Operations.ToArray();
+        fixture.Token.Cancel();
+        fixture.Loop.Drain();
+        Assert.Equal(operations, fixture.View.Operations);
+        fixture.View.AssertClean(destroyed: false);
+    }
+
+    /// <summary>同一局部播放器拒绝重入，但原队列仍能正常完成。</summary>
+    [Fact]
+    public void ReentrantQueueIsRejectedWithoutBreakingOriginalWait()
+    {
+        var line = ScriptData.Line("original");
+        using var fixture = new PlaybackFixture([line]);
+        fixture.View.Next();
+        var rejected = fixture.Playback.PlayQueueAsync([ScriptData.Line("rejected")],
+            fixture.Context, CancellationToken.None);
+        Assert.Throws<InvalidOperationException>(() => fixture.Loop.Complete(rejected));
+        Assert.False(fixture.Queue.IsCompleted);
+        Assert.Same(line, fixture.View.ActiveLine);
+        fixture.View.Skip();
+        Assert.True(fixture.Loop.Complete(fixture.Queue));
+    }
+
+    /// <summary>等待真实队列完成后立即检查所有资源与临时订阅。</summary>
+    private static async Task ObserveCleanup(PlaybackFixture fixture)
+    {
+        await fixture.Queue;
+        fixture.View.AssertClean(destroyed: true);
+        fixture.View.Operations.Add("resumed");
+    }
+}
+
+/// <summary>管理纯播放测试的令牌及未完成等待，失败时也会执行真实取消。</summary>
+internal sealed class PlaybackFixture : IDisposable
+{
+    public DialogueLoop Loop { get; } = new();
+    public RecordingView View { get; } = new();
+    public CancellationTokenSource Token { get; } = new();
+    public DialoguePlaybackContext Context { get; } = new("playback-test", 0, CombatSide.Player);
+    public TurnDialoguePlayback Playback { get; }
+    public Task<bool> Queue { get; }
+
+    /// <summary>直接执行链接的生产播放入口并保留其真实完成任务。</summary>
+    public PlaybackFixture(IReadOnlyList<DialogueLineDefinition> lines)
+    {
+        Playback = new TurnDialoguePlayback(View);
+        Queue = Playback.PlayQueueAsync(lines, Context, Token.Token);
+    }
+
+    /// <summary>保证每个测试离开时没有未完成的播放任务。</summary>
+    public void Dispose()
+    {
+        try
+        {
+            View.OnClear = null;
+            Playback.Cancel();
+            Loop.Complete(Queue);
+            Token.Dispose();
+        }
+        finally
+        {
+            Loop.Dispose();
+        }
+    }
+}

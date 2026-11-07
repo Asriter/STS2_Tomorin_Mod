@@ -117,7 +117,7 @@ internal static class CharacterPlaylistSession
             _specialMusic = false;
             StopOwnedMusic(BgmOwner.Encounter);
         }
-        if (_run.CurrentRoom is EventRoom { CanonicalEvent: TheArchitect })
+        if (_run.CurrentRoom?.IsVictoryRoom == true)
         {
             bool restore = Owner == BgmOwner.CharacterPlaylist;
             EndRun();

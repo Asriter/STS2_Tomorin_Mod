@@ -1,0 +1,24 @@
+Generation mode: built-in image_gen
+Style master: AnimationGenerate/CharacterCards/Designs/Tomori-turnaround-normal-v1.png
+Costume references: STS2_Tomorin_Mod/spine/enemies/Anon/anon-1.png
+Output: Anon-turnaround-normal-v1.png
+Note: Unseen rear garment construction is inferred from the project outfit reference.
+
+Use case: stylized-concept
+Asset type: one character's anime game character-setting three-view turnaround, belonging to the SAME SERIES as reference image 1.
+Primary request: 保持参考图1高松灯三视图完全一致的画风、正常人体比例、线条、上色、背景和版式，为指定角色绘制同样的正面、严格侧面、背面三视图。
+REFERENCE PRIORITY:
+Image 1 is the APPROVED STYLE / PROPORTIONS / LAYOUT MASTER. Match its delicate anime linework, restrained soft cel shading, natural roughly 6.5–7-head-tall proportions, realistic hand/foot scale, off-white background, spacing, typography and full-body presentation. Do NOT copy Tomori's hair, face or costume.
+Image 2 is the PRIMARY CHARACTER IDENTITY AND COSTUME reference, an atlas showing repeated CHIBI animation frames of ONE character. Extract only that character's face traits, hair, accessories, exact outfit structure and color design. Do not reproduce the atlas, instruments, action poses or chibi proportions.
+Any further image is supplemental only, according to the character-specific instructions.
+COMPOSITION: one 1536 x 1024 landscape sheet, same as image 1. Exactly THREE full-length views in one row: left front-facing orthographic view; center strict 90-degree right-side profile facing the LEFT edge; right straight back view. Natural neutral standing with relaxed hands held a little away from body and evenly planted feet. Same person, outfit, proportions and scale across all 3. Heads and soles aligned; subtle pale horizontal guides at anatomical landmarks. All hair, fingers and shoes fully in frame, roomy margins. Simple consistent diffuse light. Same refined thin serif title at upper left and labels below.
+Normal slender, age-appropriate anime proportions, not chibi or adult glamour exaggeration. Only three characters on the sheet, no inset portraits or extra drawings.
+WARDROBE CONSISTENCY: Preserve anatomical left/right asymmetry when turning, do not mirror the outfit incorrectly. Fill unseen rear garment construction conservatively from visible panels and seams; no invented large emblems or new equipment. Keep garments readable, render tiny buckles and folds carefully. Empty hands and no instruments, cables or other large props, so the costume is visible as in the approved Tomori sheet.
+Text beneath views, verbatim: "正面 / FRONT", "侧面 / SIDE", "背面 / BACK".
+Avoid: action pose, perspective or 3/4 side view, oversized head or eyes, extreme long legs, inconsistent garments, merging characters, extra limbs, pinup styling, dramatic lighting, busy backgrounds, captions besides the specified title and view labels, watermarks.
+
+CHARACTER-SPECIFIC REQUIREMENTS:
+Character: 千早爱音 / Chihaya Anon. Long flowing pastel pink hair, side-swept bangs, blue-gray eyes, small friendly confident smile. Black fabric headband with a medium upright tied bow at the top, small black angular dangling earrings, black choker with a little silver fitting. Keep normal anime teenage girl proportions, long hair falling to waist/hips.
+Use exactly the stage outfit in image 2: dusty dark teal/denim-blue fitted stage top, black/navy trim and strap details; black and charcoal plaid panels with small coral-red accent blocks, one at the shoulder/torso and matching on the asymmetric lower skirt. Shoulder/cap-sleeve structure with light white fine-mesh portions and broad dark teal/navy cuff pieces near elbows/forearms, preserve the reference's mix of patterned fabric and solid denim. A short layered pleated skirt mixing denim blue, black/gray tartan, small red tartan accents and a thin pale white/lavender frilled underskirt. Black belt/hardware, blue hanging straps at one hip. Black below-knee socks and black practical ankle boots with several buckle straps and chunky soles. The outfit under the guitar should be completed as a coherent modest fitted denim stage bodice and belted layered skirt; no new logos, no Tomori coat, no school uniform. Do not replace this specific stage costume with a white skirt and yellow armband outfit. Remove the mint guitar and its instrument strap entirely.
+Title at top left, verbatim: "千早爱音 / CHIHAYA ANON".
+

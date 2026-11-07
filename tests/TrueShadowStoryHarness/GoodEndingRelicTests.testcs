@@ -1,0 +1,290 @@
+using System.Reflection;
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Multiplayer.Serialization;
+using STS2_Tomorin_Mod.Cards;
+using STS2_Tomorin_Mod.CardPools;
+using STS2_Tomorin_Mod.GameActions;
+using STS2_Tomorin_Mod.Enemy;
+using STS2_Tomorin_Mod.Powers;
+using STS2_Tomorin_Mod.Relics;
+using Xunit;
+
+namespace TrueShadowStoryHarness;
+
+/// <summary>使用真实模型、战斗副本和命令验证好结局遗物，视觉节点由独立 Godot 探针验收。</summary>
+public sealed class GoodEndingRelicTests
+{
+    /// <summary>用注册模型创建持有者遗物，不调用构造器重复注册。</summary>
+    private static T Give<T>(Player player) where T : RelicModel
+    {
+        var relic = (T)ModelDb.Relic<T>().ToMutable();
+        player.AddRelicInternal(relic, silent: true);
+        return relic;
+    }
+
+    /// <summary>构造原生出牌事件；显式标记首段或重放。</summary>
+    private static CardPlay Play(CardModel card, int index = 0, bool auto = false) =>
+        new() { Card = card, Player = card.Owner, Target = null, ResultPile = PileType.Discard,
+            Resources = new ResourceInfo { EnergySpent = 0, EnergyValue = 0, StarsSpent = 0, StarValue = 0 },
+            PlayIndex = index, PlayCount = index + 1, IsAutoPlay = auto };
+
+    /// <summary>个人回合重置、重放不计数、预览无副作用和玩家隔离均使用同一生产钩子。</summary>
+    [Fact]
+    public async Task DrumCountsCardsRatherThanReplaysAndResetsOnlyForOwner()
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer(); var other = f.AddPlayer();
+        var drum = Give<GoodEndingTakiDrum>(player);
+        var card = f.Combat.CreateCard<DefendTomorin>(player);
+        var foreign = f.Combat.CreateCard<DefendTomorin>(other);
+        await drum.BeforeCombatStart();
+        while (drum.DisplayAmount < 4)
+        {
+            Assert.Equal(1, drum.ModifyCardPlayCount(card, null, 1));
+            await drum.BeforeCardPlayed(Play(card));
+        }
+        int before = drum.DisplayAmount;
+        Assert.Equal(3, drum.ModifyCardPlayCount(card, null, 2));
+        Assert.Equal(3, drum.ModifyCardPlayCount(card, null, 2));
+        Assert.Equal(before, drum.DisplayAmount);
+        await drum.BeforeCardPlayed(Play(foreign));
+        await drum.BeforeHandDraw(other, f.Context, f.Combat);
+        Assert.Equal(before, drum.DisplayAmount);
+        await drum.BeforeCardPlayed(Play(card, auto: true));
+        await drum.BeforeCardPlayed(Play(card, index: 1));
+        Assert.Equal(before + 1, drum.DisplayAmount);
+        Assert.Equal(1, drum.ModifyCardPlayCount(card, null, 1));
+        await drum.BeforeHandDraw(player, f.Context, f.Combat);
+        Assert.Equal(0, drum.DisplayAmount);
+    }
+
+    /// <summary>每类召唤牌只清除自己的追忆，另一个玩家和其他追忆保持不变。</summary>
+    [Theory]
+    [InlineData(typeof(ShiningLightAhead), typeof(TrueShadowDrawPower))]
+    [InlineData(typeof(AnswerAhead), typeof(TrueShadowEnergyPower))]
+    [InlineData(typeof(AsYouWish), typeof(TrueShadowDamagePower))]
+    [InlineData(typeof(RainKeepsFalling), typeof(TrueShadowSevenCardsPower))]
+    public async Task CompanionCardsRemoveOnlyTheirMappedPower(Type cardType, Type clearedType)
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer(); var other = f.AddPlayer();
+        f.ApplySeed<TrueShadowDrawPower>(player.Creature);
+        f.ApplySeed<TrueShadowEnergyPower>(player.Creature);
+        f.ApplySeed<TrueShadowDamagePower>(player.Creature);
+        f.ApplySeed<TrueShadowSevenCardsPower>(player.Creature);
+        var foreign = f.ApplySeed<TrueShadowDrawPower>(other.Creature);
+        var card = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(cardType)), player);
+        int before = player.Creature.Powers.Count;
+        await (Task)typeof(GoodEndingCompanionCard).GetMethod("OnPlay", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(card, [f.Context, Play(card)])!;
+        Assert.DoesNotContain(player.Creature.Powers, power => power.GetType() == clearedType);
+        Assert.Equal(before - 1, player.Creature.Powers.Count);
+        Assert.Contains(foreign, other.Creature.Powers);
+        Assert.Equal(CardRarity.Ancient, card.Rarity);
+    }
+
+    /// <summary>战斗中获得每件遗物均只发对应战斗副本；开战不重复发牌。</summary>
+    [Fact]
+    public async Task AcquisitionCreatesMappedCombatCopiesWithoutChangingDeck()
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer();
+        f.AddMonster<ShadowTomorin>();
+        GoodEndingRelic[] relics = [Give<GoodEndingAnonGuitar>(player), Give<GoodEndingTakiDrum>(player),
+            Give<GoodEndingRaanaGuitar>(player), Give<GoodEndingSoyoBass>(player)];
+        int deckBefore = player.Deck.Cards.Count;
+        foreach (var relic in relics)
+        {
+            await relic.AfterObtained();
+            var card = player.PlayerCombatState!.Hand.Cards.Last();
+            Assert.Equal(relic.CompanionCard.GetType(), card.GetType());
+            Assert.NotSame(relic.CompanionCard, card);
+            Assert.Same(player, card.Owner);
+            Assert.Equal(MegaCrit.Sts2.Core.Entities.Relics.RelicRarity.Ancient, relic.Rarity);
+        }
+        Assert.Equal(relics.Length, player.PlayerCombatState!.Hand.Cards.Count);
+        foreach (var relic in relics) await relic.BeforeCombatStart();
+        Assert.Equal(relics.Length, player.PlayerCombatState.Hand.Cards.Count);
+        Assert.Equal(deckBefore, player.Deck.Cards.Count);
+    }
+
+    /// <summary>乐奈响应非收藏品及虚无消耗，治疗量服从 DynamicVar 且隔离玩家。</summary>
+    [Fact]
+    public async Task GuitarHealsForAnyOwnedExhaustIncludingEthereal()
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer(); var other = f.AddPlayer();
+        player.Creature.SetCurrentHpInternal(player.Creature.MaxHp / 2);
+        var relic = Give<GoodEndingRaanaGuitar>(player);
+        var card = f.Combat.CreateCard<DefendTomorin>(player);
+        var foreign = f.Combat.CreateCard<DefendTomorin>(other);
+        int hp = player.Creature.CurrentHp;
+        await relic.AfterCardExhausted(f.Context, foreign, false);
+        Assert.Equal(hp, player.Creature.CurrentHp);
+        await relic.AfterCardExhausted(f.Context, card, true);
+        Assert.Equal(hp + relic.DynamicVars["HealAmount"].BaseValue, player.Creature.CurrentHp);
+    }
+
+    /// <summary>素世每次实际出牌提供格挡，心之壁累计跨回合且包括重放和自动打出。</summary>
+    [Fact]
+    public async Task BassGrantsBlockAndCarriesProgressAcrossTurns()
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer(); var other = f.AddPlayer();
+        f.AddMonster<ShadowTomorin>();
+        var relic = Give<GoodEndingSoyoBass>(player);
+        var card = f.Combat.CreateCard<DefendTomorin>(player);
+        var foreign = f.Combat.CreateCard<DefendTomorin>(other);
+        await relic.BeforeCombatStart();
+        await relic.AfterCardPlayed(f.Context, Play(foreign));
+        Assert.Equal(0, relic.DisplayAmount);
+        await relic.AfterCardPlayed(f.Context, Play(card));
+        await relic.BeforeHandDraw(player, f.Context, f.Combat);
+        await relic.AfterCardPlayed(f.Context, Play(card, auto: true));
+        Assert.False(player.Creature.HasPower<AtFieldPower>());
+        await relic.AfterCardPlayed(f.Context, Play(card, index: 1));
+        Assert.Equal(relic.DynamicVars.Block.BaseValue * 3, player.Creature.Block);
+        Assert.Equal(relic.DynamicVars[AtFieldPower.DefaultName].BaseValue, player.Creature.GetPower<AtFieldPower>()!.Amount);
+        Assert.Equal(0, relic.DisplayAmount);
+    }
+
+    /// <summary>主动遗物动作通过原生包往返，连点只生成一次，额外回合恢复次数。</summary>
+    [Fact]
+    public async Task AnonActionRoundTripRejectsDuplicateAndStaleRequests()
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer();
+        f.AddMonster<ShadowTomorin>();
+        player.PlayerCombatState!.Phase = PlayerTurnPhase.Play;
+        f.Combat.CurrentSide = CombatSide.Player;
+        var relic = Give<GoodEndingAnonGuitar>(player);
+        var pool = ModelDb.CardPool<CollectionsCardPool>();
+        var field = AccessTools.Field(typeof(CardPoolModel), "_allCards");
+        var previous = field.GetValue(pool);
+        // 测试不启动 ModLoader；仅填入已注册的真实收藏品作为可控生成目录。
+        CardModel[] choices = [ModelDb.Card<STS2_Tomorin_Mod.Cards.Collections.StarStone>(),
+            ModelDb.Card<STS2_Tomorin_Mod.Cards.Collections.BrokenNote>()];
+        field.SetValue(pool, choices);
+        try
+        {
+            int turn = player.PlayerCombatState.TurnNumber;
+            var action = new ActivateGoodEndingGuitarAction(player, player.Relics.ToList().IndexOf(relic), turn);
+            var writer = new PacketWriter();
+            action.ToNetAction().Serialize(writer);
+            var reader = new PacketReader(); reader.Reset(writer.Buffer);
+            var message = reader.Read<NetActivateGoodEndingGuitarAction>();
+            Assert.Equal(writer.BitPosition, reader.BitPosition);
+            Assert.Equal(turn, message.TurnNumber);
+            var restored = message.ToGameAction(player);
+            Assert.Equal(player.NetId, restored.OwnerId);
+            var execute = AccessTools.Method(restored.GetType(), "ExecuteAction");
+            await (Task)execute.Invoke(restored, null)!;
+            var card = Assert.Single(player.PlayerCombatState.Hand.Cards);
+            Assert.Contains(choices, candidate => candidate.GetType() == card.GetType());
+            Assert.DoesNotContain(choices, candidate => ReferenceEquals(candidate, card));
+            await (Task)execute.Invoke(restored, null)!;
+            Assert.Single(player.PlayerCombatState.Hand.Cards);
+            player.PlayerCombatState.IncrementTurnNumber();
+            Assert.True(relic.CanActivate);
+            await (Task)execute.Invoke(restored, null)!;
+            Assert.Single(player.PlayerCombatState.Hand.Cards);
+            Assert.True(await relic.Activate(f.Context, player.PlayerCombatState.TurnNumber));
+            Assert.Equal(2, player.PlayerCombatState.Hand.Cards.Count);
+        }
+        finally { field.SetValue(pool, previous); }
+    }
+
+    /// <summary>敌方回合、结束阶段、失去遗物与无效索引均不能生成卡牌。</summary>
+    [Theory]
+    [InlineData("enemy")]
+    [InlineData("phase")]
+    [InlineData("removed")]
+    [InlineData("invalid-index")]
+    public async Task AnonActionRechecksOwnershipAndTurnState(string change)
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer();
+        f.AddMonster<ShadowTomorin>();
+        player.PlayerCombatState!.Phase = PlayerTurnPhase.Play;
+        f.Combat.CurrentSide = CombatSide.Player;
+        var relic = Give<GoodEndingAnonGuitar>(player);
+        var action = new ActivateGoodEndingGuitarAction(player, change == "invalid-index" ? -1 : 0,
+            player.PlayerCombatState.TurnNumber);
+        switch (change)
+        {
+            case "enemy": f.Combat.CurrentSide = CombatSide.Enemy; break;
+            case "phase": player.PlayerCombatState.Phase = PlayerTurnPhase.End; break;
+            case "removed": player.RemoveRelicInternal(relic, silent: true); break;
+        }
+        await (Task)AccessTools.Method(action.GetType(), "ExecuteAction").Invoke(action, null)!;
+        Assert.Empty(player.PlayerCombatState.Hand.Cards);
+    }
+
+    /// <summary>确认右键适配能安装到当前本体输入方法，防止游戏 API 变更导致静默失效。</summary>
+    [Fact]
+    public void RightClickPatchInstallsOnNativeClickableInput()
+    {
+        using var f = new StoryFixture();
+        var harmony = new Harmony("Tomorin.Tests.GoodEndingInput");
+        try
+        {
+            Type patch = typeof(GoodEndingAnonGuitar).Assembly.GetType("STS2_Tomorin_Mod.Patch.GoodEndingGuitarInputPatch", true)!;
+            harmony.CreateClassProcessor(patch).Patch();
+            var original = AccessTools.Method(typeof(MegaCrit.Sts2.Core.Nodes.GodotExtensions.NClickableControl), "_GuiInput");
+            Assert.Contains(Harmony.GetPatchInfo(original)!.Prefixes, p => p.owner == harmony.Id);
+        }
+        finally { harmony.UnpatchAll(harmony.Id); }
+    }
+
+    /// <summary>无进行中战斗时拾取仍可安全完成，不创建牌组卡或战斗手牌。</summary>
+    [Fact]
+    public async Task AcquisitionOutsideCombatDoesNotGrantCombatCard()
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer();
+        var relic = Give<GoodEndingAnonGuitar>(player);
+        player.Creature.CombatState = null;
+        await relic.AfterObtained();
+        Assert.Empty(player.PlayerCombatState!.Hand.Cards);
+        Assert.Empty(player.Deck.Cards);
+    }
+
+    /// <summary>四张召唤牌的正常结算目标始终为移除，包括被额外赋予消耗时；移除不触发回血。</summary>
+    [Theory]
+    [InlineData(typeof(ShiningLightAhead))]
+    [InlineData(typeof(AnswerAhead))]
+    [InlineData(typeof(AsYouWish))]
+    [InlineData(typeof(RainKeepsFalling))]
+    public async Task CompanionCardsLeaveCombatWithoutDiscardOrExhaust(Type cardType)
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer();
+        f.AddMonster<ShadowTomorin>();
+        Give<GoodEndingRaanaGuitar>(player);
+        player.Creature.SetCurrentHpInternal(player.Creature.MaxHp / 2);
+        int hp = player.Creature.CurrentHp;
+        var card = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(cardType)), player);
+        player.PlayerCombatState!.PlayPile.AddInternal(card, silent: true);
+        var resultMethod = AccessTools.Method(typeof(GoodEndingCompanionCard), "GetResultLocationForCardPlay");
+        var normalResult = (CardLocation)resultMethod.Invoke(card, null)!;
+        Assert.Equal(PileType.None, normalResult.pileType);
+        card.AddKeyword(CardKeyword.Exhaust);
+        card.ExhaustOnNextPlay = true;
+        var result = (CardLocation)resultMethod.Invoke(card, null)!;
+        Assert.Equal(PileType.None, result.pileType);
+        Assert.Same(player, result.player);
+        // 调用本体在 PileType.None 分支实际使用的移除命令，保留真实移除钩子。
+        await CardPileCmd.RemoveFromCombat(card, skipVisuals: true);
+        Assert.Null(card.Pile);
+        Assert.DoesNotContain(player.PlayerCombatState.AllCards, c => ReferenceEquals(c, card));
+        Assert.Empty(player.PlayerCombatState.DiscardPile.Cards);
+        Assert.Empty(player.PlayerCombatState.ExhaustPile.Cards);
+        Assert.Equal(hp, player.Creature.CurrentHp);
+        Assert.Empty(player.Deck.Cards);
+    }
+}

@@ -334,8 +334,11 @@ public sealed class EnemyActionProjectionService
         PreparedEnemyCardUnitPlan unit,
         EnemyCardSimulationContext simulation)
     {
-        string[] resolvedIds = effects.Select(effect => effect.ProgramId).ToArray();
-        if (!step.EffectProgramIds.SequenceEqual(resolvedIds, StringComparer.Ordinal))
+        try
+        {
+            effects = EnemyFrozenEffects.Resolve(effects, step.EffectProgramIds);
+        }
+        catch (InvalidOperationException)
         {
             simulation.MarkIncomplete(
                 $"执行牌 {unit.ExecutingCardKey} 的直接效果程序与当前定义不一致。");

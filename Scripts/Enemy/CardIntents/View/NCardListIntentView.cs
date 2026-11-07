@@ -2,7 +2,6 @@ using Godot;
 using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.MonsterMoves.Intents;
 using MegaCrit.Sts2.Core.Nodes.Combat;
 using STS2_Tomorin_Mod.Enemy.CardIntents.Intents;
 using STS2_Tomorin_Mod.Enemy.CardIntents.Presentation;
@@ -18,15 +17,12 @@ public partial class NCardListIntentView : Control
     private static float CardWidth => NEnemyIntentCardSlot.ThumbnailSize.X;
     private static float CardColumnHeight => NEnemyIntentCardSlot.ColumnHeight;
     private const float HeadClearance = 24f;
-    private const float GlobalStatusHeight = 72f;
 
     private readonly Dictionary<EnemyIntentDisplayKey, NEnemyIntentCardSlot> _slotsByKey = [];
     private readonly List<NEnemyIntentCardSlot> _orderedSlots = [];
     private readonly HashSet<string> _reportedProjectionFingerprints = new(StringComparer.Ordinal);
     private Control? _centerAnchor;
     private Control? _cardRow;
-    private Control? _projectionStatusHost;
-    private NIntent? _globalUnknownNode;
     private Control? _hoverLayer;
     private NEnemyCardHoverPreview? _hoverPreview;
     private CardListIntent? _boundIntent;
@@ -97,7 +93,6 @@ public partial class NCardListIntentView : Control
         if (!HasDisplayableCards)
         {
             ClearSlots();
-            SetGlobalUnknownVisible(false);
             _hoverPreview!.HideAndRelease();
             Visible = false;
             return;
@@ -145,22 +140,20 @@ public partial class NCardListIntentView : Control
             _hoverPreview!.HideAndRelease();
         }
 
-        SetGlobalUnknownVisible(false);
         Visible = false;
     }
 
     /// <summary>
-    /// 离开场景树时解除所有领域事件并释放全局 Unknown 及共享预览节点。
+    /// 离开场景树时解除所有领域事件并释放共享预览节点。
     /// </summary>
     public override void _ExitTree()
     {
         Unbind();
-        ReleaseGlobalUnknownNode();
         base._ExitTree();
     }
 
     /// <summary>
-    /// 首次需要时构造居中卡列、全局 Unknown Host 和独立 Hover 前景层。
+    /// 首次需要时构造居中卡列和独立 Hover 前景层。
     /// </summary>
     private void EnsureStructure()
     {
@@ -187,16 +180,6 @@ public partial class NCardListIntentView : Control
         };
         _centerAnchor.AddChild(_cardRow);
 
-        _projectionStatusHost = new Control
-        {
-            Name = "ProjectionStatusHost",
-            MouseFilter = MouseFilterEnum.Ignore,
-            FocusMode = FocusModeEnum.None,
-            Position = new Vector2(0f, CardColumnHeight),
-            CustomMinimumSize = new Vector2(0f, GlobalStatusHeight)
-        };
-        _centerAnchor.AddChild(_projectionStatusHost);
-
         _hoverLayer = new Control
         {
             Name = "HoverLayer",
@@ -212,7 +195,7 @@ public partial class NCardListIntentView : Control
     }
 
     /// <summary>
-    /// 从冻结计划生成最新纯展示模型，并按实例键协调槽位、全局 Unknown 与投影诊断。
+    /// 从冻结计划生成最新纯展示模型，并按实例键协调槽位与投影诊断。
     /// </summary>
     private void RefreshPresentation()
     {
@@ -234,7 +217,7 @@ public partial class NCardListIntentView : Control
         }
 
         ReconcileSlots(presentation, owner);
-        SetGlobalUnknownVisible(presentation.RequiresGlobalUnknown);
+        // 卡牌模式只展示逐牌效果；不完整投影继续记录诊断，不追加整体问号意图。
         if (presentation.RequiresGlobalUnknown)
         {
             string sourceKeys = string.Join(',', presentation.Cards.Select(card => card.DisplayKey));
@@ -247,7 +230,7 @@ public partial class NCardListIntentView : Control
     }
 
     /// <summary>
-    /// 投影构建异常时仍为所有公开牌保留缩略牌、单卡 Unknown 和全局 Unknown。
+    /// 投影构建异常时仍为所有公开牌保留缩略牌和单卡 Unknown。
     /// </summary>
     private static EnemyCardListPresentation CreateUnknownFallbackPresentation(
         EnemyIntentTimeline timeline,
@@ -320,13 +303,6 @@ public partial class NCardListIntentView : Control
                 _orderedSlots[index].Position = new Vector2(index * CardWidth, 0f);
             }
         }
-
-        if (_projectionStatusHost is not null)
-        {
-            _projectionStatusHost.Size = new Vector2(width, GlobalStatusHeight);
-            _projectionStatusHost.Position = new Vector2(
-                horizontalOffsets.X, -CardColumnHeight - HeadClearance - GlobalStatusHeight);
-        }
     }
 
     /// <summary>
@@ -337,41 +313,6 @@ public partial class NCardListIntentView : Control
         float width = cardCount * cardWidth;
         float halfWidth = width / 2f;
         return new Vector2(-halfWidth, halfWidth);
-    }
-
-    /// <summary>
-    /// 懒创建并切换卡列级原版 Unknown 节点，不隐藏已经成功映射的逐牌图标。
-    /// </summary>
-    private void SetGlobalUnknownVisible(bool visible)
-    {
-        if (!visible)
-        {
-            if (GodotObject.IsInstanceValid(_globalUnknownNode))
-            {
-                _globalUnknownNode!.Visible = false;
-            }
-
-            return;
-        }
-
-        if (_projectionStatusHost is null || _owner is null)
-        {
-            throw new InvalidOperationException("显示全局 Unknown 前缺少节点或怪物上下文。");
-        }
-
-        if (!GodotObject.IsInstanceValid(_globalUnknownNode))
-        {
-            _globalUnknownNode = NIntent.Create(0f);
-            _globalUnknownNode.Name = "GlobalUnknownIntent";
-            _globalUnknownNode.MouseFilter = MouseFilterEnum.Ignore;
-            _globalUnknownNode.FocusMode = FocusModeEnum.None;
-            _projectionStatusHost.AddChild(_globalUnknownNode);
-            _globalUnknownNode.SetAnchorsAndOffsetsPreset(LayoutPreset.Center, LayoutPresetMode.KeepSize);
-            NEnemyIntentCardSlot.DisableInteractionRecursive(_globalUnknownNode);
-        }
-
-        _globalUnknownNode.UpdateIntent(new UnknownIntent(), _targets, _owner);
-        _globalUnknownNode.Visible = true;
     }
 
     /// <summary>
@@ -418,7 +359,6 @@ public partial class NCardListIntentView : Control
             if (!HasDisplayableCards)
             {
                 ClearSlots();
-                SetGlobalUnknownVisible(false);
                 _hoverPreview?.HideAndRelease();
                 Visible = false;
                 NotifyRootDisplayabilityChanged(showComposite: false);
@@ -670,21 +610,5 @@ public partial class NCardListIntentView : Control
             string detail = exception is null ? string.Empty : $" {exception}";
             monster.ReportCardIntentError($"[CardListIntentUI] {message}{detail}");
         }
-    }
-
-    /// <summary>
-    /// 释放卡列级非池化 NIntent 节点；重复调用和无效节点均安全忽略。
-    /// </summary>
-    private void ReleaseGlobalUnknownNode()
-    {
-        if (!GodotObject.IsInstanceValid(_globalUnknownNode))
-        {
-            _globalUnknownNode = null;
-            return;
-        }
-
-        _globalUnknownNode!.GetParent()?.RemoveChild(_globalUnknownNode);
-        _globalUnknownNode.QueueFree();
-        _globalUnknownNode = null;
     }
 }

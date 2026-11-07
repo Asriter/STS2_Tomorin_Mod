@@ -1,0 +1,128 @@
+using System.Diagnostics;
+using Godot;
+using HarmonyLib;
+using MegaCrit.sts2.Core.Nodes.TopBar;
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Nodes.Combat;
+using MegaCrit.Sts2.Core.TestSupport;
+using MegaCrit.Sts2.Core.ValueProps;
+using STS2_Tomorin_Mod.Commands;
+using STS2_Tomorin_Mod.Enemy;
+using STS2_Tomorin_Mod.Powers;
+using STS2_Tomorin_Mod.Vfx;
+using TrueShadowStoryHarness;
+
+/// <summary>真实 SceneTree 计时与本体两个生命文本；仅隔离房间装配和语言主题初始化。</summary>
+public partial class StoryHpProbe : Control
+{
+    private readonly Harmony _harmony = new("Tomorin.Tests.StoryHpGodot");
+    private int _checks;
+
+    public override async void _Ready()
+    {
+        try
+        {
+            await VerifyTiming();
+            await VerifyNativeLabels();
+            GD.Print($"STORY_HP_GODOT_PASS checks={_checks}; actual=SceneTreeTimer/native-MegaLabel/HP-UI-patches");
+            GetTree().Quit(0);
+        }
+        catch (Exception error) { GD.PushError(error.ToString()); GetTree().Quit(1); }
+        finally { _harmony.UnpatchAll(_harmony.Id); }
+    }
+
+    private async Task VerifyTiming()
+    {
+        // 排除 Godot 首帧装配/着色器初始化造成的长帧，实际启动后的间隔才用于上界检查。
+        for (int frame = 0; frame < 15; frame++)
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        var pacer = new StorySlashPacer();
+        long previous = 0;
+        for (int hit = 0; hit < 9; hit++)
+        {
+            // 模拟不同快速模式下原生结算已经花费的时间；补时必须从上次命中扣除。
+            if (hit > 0 && hit % 2 == 0)
+                await ToSignal(GetTree().CreateTimer(0.1), SceneTreeTimer.SignalName.Timeout);
+            await pacer.BeforeHit();
+            long now = Stopwatch.GetTimestamp();
+            if (hit > 0)
+            {
+                double gap = Stopwatch.GetElapsedTime(previous, now).TotalSeconds;
+                Check(gap >= 0.185 && gap < 0.31, $"hit {hit + 1} gap={gap:F3}s includes native delay");
+            }
+            previous = now;
+        }
+    }
+
+    private async Task VerifyNativeLabels()
+    {
+        using var fixture = new StoryFixture();
+        var player = fixture.AddPlayer(38);
+        var other = fixture.AddPlayer(38);
+        var boss = fixture.AddMonster<TrueShadowTomorin>();
+        Type labelType = typeof(NTopBarHp).Assembly.GetType("MegaCrit.Sts2.addons.mega_text.MegaLabel", true)!;
+        foreach (Type nodeType in new[] { typeof(NTopBarHp), typeof(NHealthBar), labelType })
+            _harmony.Patch(AccessTools.Method(nodeType, "_Ready"), prefix: new HarmonyMethod(typeof(StoryHpProbe), nameof(SkipReady)));
+        // 血条原生布局依赖完整房间；此探针保留其真实文本刷新，布局由单独的控件尺寸承载。
+        _harmony.Patch(AccessTools.Method(typeof(NHealthBar), nameof(NHealthBar.RefreshValues)),
+            prefix: new HarmonyMethod(typeof(StoryHpProbe), nameof(RefreshTextOnly)));
+        foreach (string name in new[] { "StoryHpHealthBarTextPatch", "StoryHpTopBarRegistrationPatch", "StoryHpTopBarTextPatch" })
+            _harmony.CreateClassProcessor(typeof(StoryLockHpPower).Assembly.GetType("STS2_Tomorin_Mod.Patch." + name, true)!).Patch();
+
+        Label NewLabel(string name, Vector2 position)
+        {
+            var label = (Label)Activator.CreateInstance(labelType)!;
+            label.Name = name; label.Position = position; label.Size = new Vector2(260, 40);
+            label.AddThemeFontOverride("font", ThemeDB.FallbackFont);
+            label.AddThemeFontSizeOverride("font_size", 26);
+            return label;
+        }
+        var top = new NTopBarHp(); var topLabel = NewLabel("TopLabel", new Vector2(40, 70));
+        top.AddChild(topLabel);
+        AccessTools.Field(typeof(NTopBarHp), "_hpLabel").SetValue(top, topLabel);
+        AddChild(top); top.Initialize(player);
+        var bar = new NHealthBar(); var barLabel = NewLabel("BattleLabel", new Vector2(40, 160));
+        bar.AddChild(barLabel);
+        AccessTools.Field(typeof(NHealthBar), "_creature").SetValue(bar, player.Creature);
+        AccessTools.Field(typeof(NHealthBar), "_hpLabel").SetValue(bar, barLabel);
+        var doom = new Control(); bar.AddChild(doom);
+        var infinity = new TextureRect(); bar.AddChild(infinity);
+        AccessTools.Field(typeof(NHealthBar), "_doomForeground").SetValue(bar, doom);
+        AccessTools.Field(typeof(NHealthBar), "_infinityTex").SetValue(bar, infinity);
+        AddChild(bar); StoryHpDisplay.Register(player.Creature, bar);
+        var power = fixture.ApplySeed<StoryLockHpPower>(player.Creature);
+        var foreign = fixture.ApplySeed<StoryLockHpPower>(other.Creature);
+        for (int hit = 0; hit < 9; hit++)
+        {
+            power.PrepareStorySlash(boss.Creature, hit);
+            await DamageCmd.Attack(100m).FromMonster(boss).Execute(fixture.Context);
+            TestMode.IsOn = false;
+            try { StoryHpDisplay.Refresh(player.Creature); }
+            finally { TestMode.IsOn = true; }
+            string hp = hit == 0 ? "1" : "0." + new string('0', hit - 1) + "1";
+            Check(topLabel.Text == hp + "/38" && barLabel.Text == topLabel.Text, $"both native labels show {hp}/38 at real HP=1");
+            Check(foreign.FractionDigits == 0, "other player's display state unchanged");
+        }
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        GetViewport().GetTexture().GetImage().SavePng("res://results/fraction-hp.png");
+        await PowerCmd.Remove(power);
+        TestMode.IsOn = false;
+        try { StoryHpDisplay.Refresh(player.Creature); }
+        finally { TestMode.IsOn = true; }
+        Check(topLabel.Text == "1/38" && barLabel.Text == "1/38", "removal refreshes both labels without HP change");
+        top.QueueFree(); bar.QueueFree();
+    }
+
+    private static bool SkipReady() => false;
+    private static bool RefreshTextOnly(NHealthBar __instance)
+    {
+        AccessTools.Method(typeof(NHealthBar), "RefreshText").Invoke(__instance, null);
+        return false;
+    }
+    private void Check(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException(message);
+        _checks++; GD.Print("PASS " + message);
+    }
+}

@@ -1,0 +1,130 @@
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Commands;
+using STS2_Tomorin_Mod.Dialogue;
+using Xunit;
+
+namespace DialogueHarness;
+
+/// <summary>通过真实 Power 调度及播放核心验证独立切歌指令的执行时序。</summary>
+public sealed class BgmInstructionTests
+{
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BgmBetweenLinesWaitsForPreviousLineAndDoesNotSkipNext(bool useTimer)
+    {
+        var first = ScriptData.Line("before-bgm");
+        var next = ScriptData.Line("after-bgm");
+        using var fixture = new PowerFixture([new DialogueTurnBlock(0,
+            [first, new DialogueBgmInstruction("phase-two"), next])]);
+        var applying = fixture.Apply();
+        Assert.Same(first, fixture.View.Next().Line);
+        Assert.Empty(fixture.View.BgmChanges);
+
+        if (useTimer)
+            fixture.View.Frame(first.PauseSeconds);
+        else
+            fixture.View.Skip();
+        fixture.Loop.Drain();
+
+        Assert.Equal("phase-two", Assert.Single(fixture.View.BgmChanges).BgmId);
+        Assert.Same(next, fixture.View.Next().Line);
+        Assert.Equal(new[] { "present:before-bgm", "bgm:phase-two", "present:after-bgm" },
+            fixture.View.Operations.Where(op => op.StartsWith("present:") || op.StartsWith("bgm:")));
+        Assert.False(applying.IsCompleted);
+        fixture.View.Frame(next.PauseSeconds - 1);
+        fixture.Loop.Drain();
+        Assert.False(applying.IsCompleted);
+        fixture.FinishLine();
+        fixture.Loop.Complete(applying);
+        fixture.AssertUnsubscribed();
+    }
+
+    [Fact]
+    public void BgmUsesTurnBoundaryAndDeclarationOrderIncludingCommandOnlyBlocks()
+    {
+        var line = ScriptData.Line("middle");
+        using var fixture = new PowerFixture([
+            new DialogueTurnBlock(1, [new DialogueBgmInstruction("opening")]),
+            new DialogueTurnBlock(1, [line]),
+            new DialogueTurnBlock(1, [new DialogueBgmInstruction("ending")])]);
+        fixture.Loop.Complete(fixture.Apply());
+        Assert.Empty(fixture.Power.CreatedViews);
+        Assert.Empty(fixture.View.BgmChanges);
+
+        var boundary = fixture.Boundary(CombatSide.Enemy);
+        Assert.Equal("opening", Assert.Single(fixture.View.BgmChanges).BgmId);
+        Assert.Same(line, fixture.View.Next().Line);
+        Assert.False(boundary.IsCompleted);
+        fixture.Loop.Complete(fixture.Boundary(CombatSide.Enemy));
+        Assert.Single(fixture.View.BgmChanges);
+        fixture.FinishLine();
+        fixture.Loop.Complete(boundary);
+
+        Assert.Equal(new[] { "opening", "ending" }, fixture.View.BgmChanges.Select(change => change.BgmId));
+        Assert.All(fixture.View.BgmChanges, change => {
+            Assert.Equal(1, change.Context.TurnIndex);
+            Assert.Equal(CombatSide.Enemy, change.Context.Side);
+        });
+        Assert.DoesNotContain(fixture.Power, fixture.Owner.Powers);
+        fixture.View.AssertClean(destroyed: true);
+        fixture.AssertUnsubscribed();
+    }
+
+    [Fact]
+    public void BgmOnlyScriptExecutesWithoutTextOrWaiting()
+    {
+        using var fixture = new PowerFixture([new DialogueTurnBlock(0,
+            [new DialogueBgmInstruction("first"), new DialogueBgmInstruction("second")])]);
+        var applying = fixture.Apply();
+        Assert.True(applying.IsCompletedSuccessfully);
+        fixture.Loop.Complete(applying);
+        Assert.Equal(new[] { "first", "second" }, fixture.View.BgmChanges.Select(change => change.BgmId));
+        Assert.Empty(fixture.View.History);
+        Assert.DoesNotContain(fixture.Power, fixture.Owner.Powers);
+        fixture.AssertUnsubscribed();
+    }
+
+    [Theory]
+    [InlineData("remove", false)]
+    [InlineData("death", false)]
+    [InlineData("combat-exit", false)]
+    [InlineData("remove", true)]
+    [InlineData("death", true)]
+    [InlineData("combat-exit", true)]
+    public void CancellationPreventsPendingBgmEvenAfterPreviousLineFinishes(string reason, bool lineFinished)
+    {
+        using var fixture = new PowerFixture([new DialogueTurnBlock(0,
+            [new DialogueBgmInstruction("started"), ScriptData.Line("waiting"),
+                new DialogueBgmInstruction("must-not-play")]),
+            new DialogueTurnBlock(1, [new DialogueBgmInstruction("future")])]);
+        var applying = fixture.Apply();
+        fixture.View.Next();
+        if (lineFinished) fixture.View.Skip(); // 不派发 continuation：在切歌前取消。
+        switch (reason)
+        {
+            case "remove": fixture.Loop.Complete(PowerCmd.Remove(fixture.Power)); break;
+            case "death": fixture.Owner.Die(); break;
+            case "combat-exit": fixture.Power.CancelForCombatExit(); break;
+        }
+        fixture.Loop.Complete(applying);
+        fixture.Loop.Complete(fixture.Boundary(CombatSide.Enemy));
+        Assert.Equal("started", Assert.Single(fixture.View.BgmChanges).BgmId);
+        fixture.View.AssertClean(destroyed: true);
+        fixture.AssertUnsubscribed();
+    }
+
+    [Fact]
+    public void PrecancelledQueueDoesNotSwitchBgm()
+    {
+        using var loop = new DialogueLoop();
+        var view = new RecordingView();
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        var playback = new TurnDialoguePlayback(view);
+        Assert.False(loop.Complete(playback.PlayQueueAsync([new DialogueBgmInstruction("never")],
+            new DialoguePlaybackContext("cancelled", 0, CombatSide.Player), cancellation.Token)));
+        Assert.Empty(view.Operations);
+        Assert.Empty(view.BgmChanges);
+    }
+}

@@ -1,0 +1,16 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="SpineSkeletonDataResource" path="res://STS2_Tomorin_Mod/spine/enemies/Raana/raana.tres" id="1"]
+
+[node name="RaanaCompanion" type="Node2D"]
+position = Vector2(360, 0)
+
+[node name="Visuals" type="SpineSprite" parent="."]
+position = Vector2(0, -4)
+scale = Vector2(0.620549, 0.620549)
+skeleton_data_res = ExtResource("1")
+preview_skin = "default"
+preview_animation = "idle_loop"
+
+[node name="TalkPos" type="Marker2D" parent="."]
+position = Vector2(30, -235)

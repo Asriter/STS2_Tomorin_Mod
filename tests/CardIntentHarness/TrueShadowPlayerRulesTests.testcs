@@ -1,0 +1,137 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Powers;
+using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.ValueProps;
+using STS2_Tomorin_Mod.Cards;
+using STS2_Tomorin_Mod.Patch;
+using STS2_Tomorin_Mod.Powers;
+using Xunit;
+
+namespace CardIntentHarness;
+
+public sealed class TrueShadowPlayerRulesTests
+{
+    [Fact]
+    public async Task LockSurvivesPileMovesUnlocksForWholeTurnAndCanSelectSameCardAgain()
+    {
+        Player player = PlayerFixture();
+        var power = Apply<TrueShadowLockedHandPower>(player);
+        CardModel card = MutableCard(new TrueShadowMute());
+        card.Owner = player;
+        player.PlayerCombatState!.Hand.AddInternal(card, silent: true);
+        var ctx = new ThrowingPlayerChoiceContext();
+        await power.AfterPlayerTurnStart(ctx, player);
+        Assert.Same(card, power.LockedCard);
+        Assert.False(power.ShouldPlay(card, default));
+        // 强制弃牌不改变实例身份和锁；普通 Retain 关键字亦不受移除锁影响。
+        Move(card, player.PlayerCombatState.DiscardPile);
+        Assert.False(power.ShouldPlay(card, default));
+        await power.BeforeHandDraw(player, ctx, null!);
+        Assert.True(power.ShouldPlay(card, default));
+        Assert.Equal(0, card.EnergyCost.GetWithModifiers(CostModifiers.Local));
+        card.EnergyCost.AfterCardPlayedCleanup();
+        Assert.Equal(0, card.EnergyCost.GetWithModifiers(CostModifiers.Local));
+        Move(card, player.PlayerCombatState.Hand);
+        await power.AfterPlayerTurnStart(ctx, player);
+        Assert.Same(card, power.LockedCard);
+        Assert.False(power.ShouldPlay(card, default));
+        await power.AfterSideTurnEnd(ctx, CombatSide.Player, [player.Creature]);
+        card.EnergyCost.EndOfTurnCleanup();
+        Assert.Null(power.FreeCard);
+        Assert.Equal(1, card.EnergyCost.GetWithModifiers(CostModifiers.Local));
+        Assert.Contains(CardKeyword.Retain, card.Keywords);
+    }
+
+    [Fact]
+    public async Task CapacityDrawEnergyDamageAndCardCountArePlayerScoped()
+    {
+        Player first = PlayerFixture();
+        Player second = PlayerFixture();
+        Apply<TrueShadowHandLimitPower>(first, 5);
+        Assert.Equal(5, TrueShadowNativeHandCapacityPatch.ApplyReduction(10, first));
+        Assert.Equal(10, TrueShadowNativeHandCapacityPatch.ApplyReduction(10, second));
+        Assert.Equal(8, TrueShadowNativeHandCapacityPatch.ApplyReduction(13, first));
+        var draw = Apply<TrueShadowDrawPower>(first, 2);
+        Assert.Equal(3, draw.ModifyHandDraw(first, 5));
+        Assert.Equal(5, draw.ModifyHandDraw(second, 5));
+        var energy = Apply<TrueShadowEnergyPower>(first, 2);
+        first.PlayerCombatState!.GainEnergy(3);
+        second.PlayerCombatState!.GainEnergy(3);
+        await energy.AfterEnergyReset(first);
+        await energy.AfterEnergyReset(second);
+        Assert.Equal(1, first.PlayerCombatState.Energy);
+        Assert.Equal(3, second.PlayerCombatState.Energy);
+        var damage = Apply<TrueShadowDamagePower>(first, 2);
+        var ctx = new ThrowingPlayerChoiceContext();
+        Assert.Equal(.25m, damage.ModifyDamageMultiplicative(null, 100, ValueProp.Move, first.Creature, null, null));
+        Assert.Equal(1, damage.ModifyDamageMultiplicative(null, 100, ValueProp.Move, second.Creature, null, null));
+        var limit = Apply<TrueShadowSevenCardsPower>(first);
+        for (int i = 1; i <= 7; i++) Assert.Equal(i == 7, limit.RegisterHandPlay());
+        await limit.BeforeHandDraw(second, ctx, null!);
+        Assert.Equal(7, limit.CardsPlayed);
+        await limit.BeforeHandDraw(first, ctx, null!);
+        Assert.Equal(0, limit.CardsPlayed);
+        var form = (TrueShadowFormPower)new TrueShadowFormPower().ToMutable();
+        Assert.True(form.TryStartCountdown());
+        Assert.False(form.TryStartCountdown());
+    }
+
+    [Fact]
+    public void ArtifactStillBlocksHandCapacityButNeverRecollection()
+    {
+        Player player = PlayerFixture();
+        var artifact = Apply<ArtifactPower>(player, 3);
+        var harmony = new Harmony("test.true-shadow.player-rules");
+        try
+        {
+            harmony.CreateClassProcessor(typeof(TrueShadowArtifactPatch)).Patch();
+            Assert.True(artifact.TryModifyPowerAmountReceived(new TrueShadowHandLimitPower(), player.Creature, 1, null, out var blocked));
+            Assert.Equal(0, blocked);
+            Assert.False(artifact.TryModifyPowerAmountReceived(new TrueShadowDrawPower(), player.Creature, 1, null, out var received));
+            Assert.Equal(1, received);
+            Assert.Equal(3, artifact.Amount);
+        }
+        finally { harmony.UnpatchAll(harmony.Id); }
+    }
+
+    private static Player PlayerFixture()
+    {
+        var player = (Player)RuntimeHelpers.GetUninitializedObject(typeof(Player));
+        Set(player, "<Creature>k__BackingField", new Creature(player, 100, 100));
+        Set(player, "<Deck>k__BackingField", new CardPile(PileType.Deck));
+        Set(player, "_runState", NullRunState.Instance);
+        var combat = (PlayerCombatState)RuntimeHelpers.GetUninitializedObject(typeof(PlayerCombatState));
+        Set(combat, "_player", player);
+        foreach (var (property, type) in new[] { ("Hand", PileType.Hand), ("DrawPile", PileType.Draw), ("DiscardPile", PileType.Discard), ("ExhaustPile", PileType.Exhaust), ("PlayPile", PileType.Play) })
+            Set(combat, "<" + property + ">k__BackingField", new CardPile(type));
+        Set(player, "<PlayerCombatState>k__BackingField", combat);
+        return player;
+    }
+    private static CardModel MutableCard(CardModel card)
+    {
+        // 领域 harness 的 ModelDb 已重置；这里只为 hook 测试启用实例可变性，不触碰规范目录模型。
+        AccessTools.Property(typeof(AbstractModel), nameof(AbstractModel.IsMutable)).SetValue(card, true);
+        return card;
+    }
+    private static T Apply<T>(Player player, int amount = 1) where T : PowerModel, new()
+    {
+        var power = (T)new T().ToMutable();
+        power.ApplyInternal(player.Creature, amount, silent: true);
+        return power;
+    }
+    private static void Move(CardModel card, CardPile destination)
+    {
+        card.Pile!.RemoveInternal(card, silent: true);
+        destination.AddInternal(card, silent: true);
+    }
+    private static void Set(object instance, string field, object value) => instance.GetType()
+        .GetField(field, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.SetValue(instance, value);
+}

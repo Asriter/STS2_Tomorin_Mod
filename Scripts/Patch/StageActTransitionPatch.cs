@@ -15,18 +15,18 @@ namespace STS2_Tomorin_Mod.Patch;
 internal static class StageActTransitionPatch
 {
     /// <summary>
-    /// 仅拦截带有相邻 Stage 候选的 Glory：符合完整资格时继续原版转层，否则复用原版 Architect 终局步骤。
+    /// Stage 通关进入电影结局；带有候选 Stage 的 Glory 在资格不足时复用原版 Architect 终局。
     /// </summary>
     /// <param name="__instance">已经通过多人统一准备状态的 Run 管理器。</param>
-    /// <param name="__result">不进入 Stage 时返回的原版终局异步任务。</param>
-    /// <returns>允许原始转层时返回 <see langword="true"/>；进入原版终局事件时返回 <see langword="false"/>。</returns>
+    /// <param name="__result">被拦截时返回的结局房间转场任务。</param>
+    /// <returns>允许原始转层时返回 <see langword="true"/>；进入结局事件时返回 <see langword="false"/>。</returns>
     [HarmonyPrefix]
     private static bool Prefix(RunManager __instance, ref Task __result)
     {
         var runState = __instance.DebugOnlyGetState();
         if (runState?.Act is STS2_Tomorin_Mod.Acts.Stage)
         {
-            __result = EnterArchitectEnding(__instance);
+            __result = EnterEnding(__instance, ModelDb.Event<Events.StageEnding>());
             return false;
         }
 
@@ -62,9 +62,14 @@ internal static class StageActTransitionPatch
     /// <returns>覆盖淡出、清屏、进入 Architect 事件和淡入的异步任务。</returns>
     private static async Task EnterArchitectEnding(RunManager runManager)
     {
+        await EnterEnding(runManager, ModelDb.Event<TheArchitect>());
+    }
+
+    private static async Task EnterEnding(RunManager runManager, EventModel ending)
+    {
         await runManager.FadeOut();
         AccessTools.Method(typeof(RunManager), "ClearScreens").Invoke(runManager, null);
-        await runManager.EnterRoom(new EventRoom(ModelDb.Event<TheArchitect>()));
+        await runManager.EnterRoom(new EventRoom(ending));
         await runManager.FadeIn();
     }
 }

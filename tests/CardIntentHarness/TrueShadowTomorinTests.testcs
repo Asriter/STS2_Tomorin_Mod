@@ -1,0 +1,200 @@
+using System.Text.Json;
+using HarmonyLib;
+using STS2_Tomorin_Mod.Cards;
+using STS2_Tomorin_Mod.Enemy.CardIntents;
+using STS2_Tomorin_Mod.Patch;
+using STS2_Tomorin_Mod.Powers;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace CardIntentHarness;
+
+public sealed class TrueShadowTomorinTests(ITestOutputHelper output)
+{
+    private const string Target = "PLAYER";
+    private static readonly string Wall = typeof(AtFieldPower).FullName!;
+
+    [Fact]
+    public void DeckUsesExactlyTwentyFourApprovedCardsAndFreshDomainInstances()
+    {
+        var state = EnemyCardDeckRegistry.CreateCombatState(TrueShadowTomorinDeck.DeckId);
+        Assert.Equal(24, state.DrawPile.Count);
+        Assert.Single(state.DrawPile.Where(c => c.CardId == TrueShadowTomorinCatalog.Old("ONCE_HOME")));
+        Assert.DoesNotContain(TrueShadowTomorinCatalog.AllDefinitions.Values, d => d.CardModel is Mayoiuta or MayoiutaToken);
+        foreach (var id in TrueShadowTomorinCatalog.AllDefinitions.Keys)
+        {
+            var one = TrueShadowTomorinCatalog.Create(id);
+            var two = TrueShadowTomorinCatalog.Create(id);
+            Assert.NotSame(one, two);
+            Assert.Same(one.CardModel, two.CardModel);
+        }
+    }
+
+    [Fact]
+    public void SixGatesUseExistingIdleScheduleAndExactScaledTotal()
+    {
+        foreach (int hp in new[] { 3200, 4800, 6401 })
+        {
+            var schedule = new ShadowTomorinDamageSchedule();
+            schedule.Begin(hp, 7);
+            Assert.Equal(hp, schedule.TurnAllowances.Sum());
+            Assert.InRange(schedule.TurnAllowances.Max() - schedule.TurnAllowances.Min(), 0, 1);
+            if (hp == 3200) Assert.Equal(new decimal[] { 458, 457, 457, 457, 457, 457, 457 }, schedule.TurnAllowances);
+            for (int index = 0; index < 7; index++)
+            {
+                Assert.Equal(ShadowTomorinDamageScheduleResult.None, schedule.SettleEnemyAction());
+                schedule.MarkDepleted();
+                Assert.Equal(index, schedule.CurrentTurnIndex);
+                Assert.Equal(index == 6 ? ShadowTomorinDamageScheduleResult.PhaseComplete : ShadowTomorinDamageScheduleResult.NextTurn,
+                    schedule.SettleEnemyAction());
+            }
+        }
+    }
+
+    [Fact]
+    public void NativeCapacityAndArtifactAndWholeCardPatchesInstallAgainstCurrentGame()
+    {
+        var harmony = new Harmony("test.true-shadow.native-adapters");
+        try
+        {
+            Assert.Equal(3, TrueShadowNativeHandCapacityPatch.TargetMethods().Count());
+            foreach (var type in new[] { typeof(TrueShadowNativeHandCapacityPatch), typeof(TrueShadowArtifactPatch),
+                typeof(TrueShadowSevenCardsPatch), typeof(TrueShadowUnlockedCostPatch) })
+                Assert.NotEmpty(harmony.CreateClassProcessor(type).Patch());
+            Assert.Equal(10, TrueShadowNativeHandCapacityPatch.ApplyReduction(10, null));
+            decimal amount = -9;
+            bool modified = true;
+            Assert.False(TrueShadowArtifactPatch.Prefix(new TrueShadowDrawPower(), 1, ref amount, ref modified));
+            Assert.Equal(1, amount);
+            Assert.False(modified);
+            Assert.True(TrueShadowArtifactPatch.Prefix(new TrueShadowHandLimitPower(), 1, ref amount, ref modified));
+        }
+        finally { harmony.UnpatchAll(harmony.Id); }
+    }
+
+    [Fact]
+    public void HundredSeedsSevenTurnsAndTwentyTurnReplayStress()
+    {
+        List<Sample> samples = [];
+        foreach (bool pressure in new[] { true, false })
+            for (int seed = 0; seed < 100; seed++) samples.AddRange(Simulate(seed, pressure, 20));
+        var groups = samples.GroupBy(s => (s.Scenario, s.Turn)).Select(g => new
+        {
+            g.Key.Scenario, g.Key.Turn, Count = g.Count(),
+            DamageMean = g.Average(x => x.Damage), DamageMin = g.Min(x => x.Damage), DamageMax = g.Max(x => x.Damage),
+            DamageP50 = Quantile(g.Select(x => x.Damage), .5), DamageP90 = Quantile(g.Select(x => x.Damage), .9),
+            HeartWallMean = g.Average(x => x.HeartWall), BlockMean = g.Average(x => x.Block),
+            ScoreMean = g.Average(x => x.Score), ForcedOverLock = g.Count(x => x.Forced),
+            SuppliesMean = g.Average(x => x.Supplies), UnitsMean = g.Average(x => x.Units),
+            NeverLetGoReplayMean = g.Average(x => x.Replay), MuteCreatedMean = g.Average(x => x.MuteCreated), EchoCreatedMean = g.Average(x => x.EchoCreated)
+        }).ToArray();
+        foreach (var row in groups.Where(x => x.Turn <= 7 || x.Turn == 20)) output.WriteLine(JsonSerializer.Serialize(row));
+        string? path = Environment.GetEnvironmentVariable("TRUE_SHADOW_REPORT_PATH");
+        if (!string.IsNullOrWhiteSpace(path)) File.WriteAllText(path, JsonSerializer.Serialize(new { Summary = groups, Samples = samples }, new JsonSerializerOptions { WriteIndented = true }));
+        Assert.All(samples.Where(s => s.Turn == 1), s => Assert.Equal(0, s.Damage));
+        Assert.Contains(samples, s => s.Replay >= 3);
+        Assert.Contains(samples, s => s.Supplies > 5);
+    }
+
+    private static decimal Quantile(IEnumerable<decimal> values, double probability)
+    {
+        var sorted = values.Order().ToArray();
+        return sorted[(int)Math.Ceiling(probability * sorted.Length) - 1];
+    }
+
+    private static List<Sample> Simulate(int seed, bool pressure, int turns)
+    {
+        var state = EnemyCardDeckRegistry.CreateCombatState(TrueShadowTomorinDeck.DeckId);
+        var directory = EnemyCardDeckRegistry.GetContentDirectory(TrueShadowTomorinDeck.DeckId);
+        var random = new Random(seed);
+        var rng = new EnemyCardRandomSource(random.Next);
+        var carried = EnemyProjectionEndState.Empty;
+        List<Sample> samples = [];
+        for (int turn = 1; turn <= turns; turn++)
+        {
+            int gates = pressure ? Math.Min(6, turn - 1) : 0;
+            var rules = TrueShadowTomorinRules.ForState(gates, state.CompletedActionCount, state.RetainedCards.Count);
+            Dictionary<string, decimal> powers = new(carried.EnemyPowers);
+            string countdown = typeof(TrueShadowCountdownPower).FullName!;
+            if (powers.GetValueOrDefault(countdown) > 0) powers[countdown]--;
+            // 压力样本每个玩家窗口打穿额度，因此旧心之壁和格挡已耗尽；成长样本不模拟玩家攻击。
+            if (pressure) powers[Wall] = 0;
+            Dictionary<string, decimal> targetPowers = new(carried.TargetPowers.GetValueOrDefault(Target) ?? new Dictionary<string, decimal>());
+            foreach (var id in new[] { TrueShadowEffects.ExhaustReturn, TrueShadowEffects.HandShuffle }) targetPowers.Remove(id);
+            targetPowers[typeof(TrueShadowHandLimitPower).FullName!] = Math.Min(5, turn - 1);
+            if (gates >= 2) targetPowers[typeof(TrueShadowLockedHandPower).FullName!] = 1;
+            decimal startBlock = pressure ? 0 : Math.Min(carried.EnemyBlock, powers.GetValueOrDefault(Wall));
+            // 该样本玩家只保留被锁定的一张；状态牌生成量独立记录，不伪造玩家清理策略。
+            if (gates >= 4) startBlock += 10;
+            EnemyPlanningContext context = new(rng, createPreparationCycle: TrueShadowFormPower.CreatePreparationCycle,
+                createProjectionInput: (_, action, structural, limit) => new EnemyActionProjectionInput(
+                    [new EnemySimulationTarget(Target, 1, 1)], limit,
+                    initialState: new EnemyProjectionInitialState(structural.ActivePhase, startBlock, powers,
+                        new Dictionary<string, IReadOnlyDictionary<string, decimal>> { [Target] = targetPowers },
+                        structural.Cards, structural.AvailableCollections, structural.ConsumedCollections),
+                    contentDirectory: directory, riskContext: new EnemyActionRiskContext(action.Phase, 24, directory)));
+            PreparedEnemyCardAction action;
+            try { action = new EnemyActionMetricPlanner(rules, new EnemyCardScoreCalculator()).Prepare(state, context); }
+            catch (EnemyCandidatePlanningException exception)
+            {
+                Assert.Fail($"seed={seed}, pressure={pressure}, turn={turn}: " + string.Join(" | ", exception.Rejections.Select(x => x.Diagnostic)));
+                throw;
+            }
+            var projection = Assert.IsType<LiveActionProjection>(context.AcceptedProjection);
+            Assert.True(projection.IsComplete, string.Join(";", projection.Diagnostics));
+            Assert.All(action.Sources, source => Assert.Null(source.TruncationAttemptIndex));
+            if (turn <= 6)
+            {
+                var expected = TrueShadowTomorinCatalog.Id(turn switch { 1 => "RECOLLECTION_1", 2 => "RECOLLECTION_2", 3 => "RECOLLECTION_3", 4 => "RECOLLECTION_4", 5 => "HARUHIKAGE", _ => "NEVER_LET_GO" });
+                Assert.Contains(projection.Units, unit => unit.ExecutingCardId == expected);
+                if (turn > 1) Assert.Contains(action.RetainedPrefix, card => card.CardId == expected);
+            }
+            if (turn == 1)
+                Assert.Equal(new[] { TrueShadowTomorinCatalog.Id("FINALE_COUNTDOWN"), TrueShadowTomorinCatalog.Old("ONCE_HOME"),
+                    TrueShadowTomorinCatalog.Old("CANNOT_BEING_HUMAN"), TrueShadowTomorinCatalog.Id("RECOLLECTION_1") }, action.MetricCards.Select(x => x.CardId));
+            Assert.All(projection.Units, unit => Assert.DoesNotContain("MAYOIUTA", unit.ExecutingCardId.Value));
+            var end = projection.EndState;
+            var never = end.Cards.Where(c => c.CardId == TrueShadowTomorinCatalog.Id("NEVER_LET_GO")).ToArray();
+            Assert.True(never.Length <= 1);
+            // 每次春日影结算只生成一个新副本，旧本体进入消耗。收藏品回收旧本体或追忆4重放可合法增加循环副本。
+            var springUnits = projection.Units.Where(x => x.ExecutingCardId == TrueShadowTomorinCatalog.Id("HARUHIKAGE")).ToArray();
+            foreach (var unit in springUnits)
+                Assert.Equal(EnemyCardZone.Exhaust, end.Cards.Single(c => c.InstanceKey == unit.ExecutingCardKey).Zone);
+            var previousKeys = carried.Cards.Select(x => x.InstanceKey).ToHashSet();
+            int newSpringCopies = end.Cards.Count(c => c.CardId == TrueShadowTomorinCatalog.Id("HARUHIKAGE") && !previousKeys.Contains(c.InstanceKey));
+            Assert.InRange(newSpringCopies, springUnits.Length,
+                springUnits.Length + projection.Units.Count(x => x.ExecutingCardId == TrueShadowTomorinCatalog.Id("RECOLLECTION_4")));
+            decimal mute = projection.Units.SelectMany(x => x.Targets).Sum(x => x.PowerDeltas.GetValueOrDefault(TrueShadowEffects.MuteCards));
+            decimal echo = projection.Units.SelectMany(x => x.Targets).Sum(x => x.PowerDeltas.GetValueOrDefault(TrueShadowEffects.EchoCards));
+            samples.Add(new(pressure ? "gate-pressure" : "uncontested-growth", seed, turn,
+                projection.Units.SelectMany(x => x.Targets).Sum(x => x.TotalDamage), end.GetEnemyPower(Wall), end.EnemyBlock,
+                projection.RiskScore!.TotalRisk, action.SoftLockDiagnostic.CommitMode == EnemyCandidateCommitMode.ForcedOverLock,
+                action.PreActionInventoryDelta.AddedAvailable.Count, projection.Units.Count, never.SingleOrDefault()?.ReplayCount ?? 0, mute, echo));
+            ApplyEnd(state, directory, end);
+            state.BeginExecution();
+            state.CompleteExecution();
+            carried = end;
+        }
+        return samples;
+    }
+
+    private static void ApplyEnd(EnemyCardCombatState state, EnemyCardContentDirectory directory, EnemyProjectionEndState end)
+    {
+        var owned = state.DrawPile.Concat(state.CurrentCards).Concat(state.RetainedCards).Concat(state.DiscardPile).Concat(state.ExhaustPile).ToDictionary(x => x.InstanceKey);
+        foreach (var projected in end.Cards)
+        {
+            if (!owned.TryGetValue(projected.InstanceKey, out var card))
+            {
+                card = directory.CreateDefinition(projected.CardId);
+                state.AddGeneratedCard(card, projected.Zone);
+                Assert.Equal(projected.InstanceKey, card.InstanceKey);
+            }
+            else state.MoveCard(card.InstanceKey, projected.Zone);
+            while (card.ReplayCount < projected.ReplayCount) card.IncreaseReplayCount();
+        }
+        long sequence = end.AvailableCollections.Concat(end.ConsumedCollections).Select(x => x.Sequence).DefaultIfEmpty(-1).Max() + 1;
+        Assert.True(state.CollectionInventory.TryApplySnapshot(new(end.AvailableCollections, end.ConsumedCollections, sequence), out var reason), reason);
+    }
+    private sealed record Sample(string Scenario, int Seed, int Turn, decimal Damage, decimal HeartWall, decimal Block,
+        decimal Score, bool Forced, int Supplies, int Units, int Replay, decimal MuteCreated, decimal EchoCreated);
+}

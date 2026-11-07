@@ -1,0 +1,151 @@
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Context;
+using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Models;
+using STS2_Tomorin_Mod.Cards;
+using STS2_Tomorin_Mod.Enemy;
+using STS2_Tomorin_Mod.Powers;
+using STS2_Tomorin_Mod.Relics;
+using Xunit;
+
+namespace TrueShadowStoryHarness;
+
+public sealed class ShadowTomorinRelicSequenceTests
+{
+    private static T Give<T>(Player player) where T : RelicModel
+    {
+        var relic = (T)ModelDb.Relic<T>().ToMutable();
+        player.AddRelicInternal(relic, silent: true);
+        return relic;
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(19)]
+    public async Task FirstThreeStoryActionsRemoveMappedOrdinaryRelicsRegardlessOfGlobalRound(int globalRound)
+    {
+        using var f = new StoryFixture();
+        var players = new[] { f.AddPlayer(), f.AddPlayer() };
+        var boss = f.AddMonster<TrueShadowTomorin>(boss => boss.ConfigureStoryEntrance());
+        await boss.AfterAddedToRoom();
+        f.Combat.RoundNumber = globalRound;
+        foreach (var player in players)
+        {
+            Give<AnonGuitar>(player); Give<TakiDrum>(player);
+            Give<RaanaGuitar>(player); Give<SoyoBase>(player); Give<NormalPencil>(player);
+        }
+        await f.BeginSide(CombatSide.Player);
+        Assert.All(players, player => Assert.Equal(5, player.Relics.Count));
+        for (int action = 1; action <= 3; action++)
+        {
+            await f.BeginSide(CombatSide.Enemy);
+            // 阵营边界本身不移除，实际演出动作才结算。
+            Assert.All(players, player => Assert.Equal(action == 1 ? 5 : 5 - action, player.Relics.Count));
+            await boss.PerformMove();
+            Type[] remaining = action switch
+            {
+                1 => [typeof(RaanaGuitar), typeof(SoyoBase), typeof(NormalPencil)],
+                2 => [typeof(SoyoBase), typeof(NormalPencil)],
+                _ => [typeof(NormalPencil)]
+            };
+            Assert.All(players, player => Assert.Equal(remaining, player.Relics.Select(relic => relic.GetType())));
+            await f.BeginSide(CombatSide.Player);
+            boss.RollMove(f.Combat.PlayerCreatures);
+        }
+    }
+
+    [Theory]
+    [InlineData(6)]
+    [InlineData(31)]
+    public async Task SixthStoryPlayerTurnGrantsInOrderOnceIndependentOfGlobalRound(int globalRound)
+    {
+        using var f = new StoryFixture();
+        var players = new[] { f.AddPlayer(), f.AddPlayer() };
+        LocalContext.NetId = 999;
+        f.Combat.RoundNumber = globalRound;
+        var boss = f.AddMonster<TrueShadowTomorin>(boss => boss.ConfigureStoryEntrance());
+        await boss.AfterAddedToRoom();
+        List<(ulong Player, Type Relic)> obtained = [];
+        List<(ulong Player, Type Relic, int CardsBeforeFlash)> flashed = [];
+        foreach (var player in players)
+            player.RelicObtained += relic =>
+            {
+                obtained.Add((player.NetId, relic.GetType()));
+                Assert.True(GoodEndingCompanionTurnLockPower.BlocksEndTurn(player));
+                relic.Flashed += (source, _) => flashed.Add((player.NetId, source.GetType(),
+                    player.PlayerCombatState!.Hand.Cards.Count));
+            };
+
+        for (int action = 0; action < 5; action++)
+        {
+            await f.BeginSide(CombatSide.Player);
+            Assert.Empty(obtained);
+            Assert.All(players, player => Assert.False(GoodEndingCompanionTurnLockPower.BlocksEndTurn(player)));
+            await f.BeginSide(CombatSide.Enemy);
+            await boss.PerformMove();
+            boss.RollMove(f.Combat.PlayerCreatures);
+        }
+        Assert.Equal(5, boss.StoryCompletedActionCount);
+        Assert.Equal(TrueShadowTomorin.StoryAttackAnimationStateId, boss.NextMove.Id);
+        Assert.Empty(obtained);
+        await f.BeginSide(CombatSide.Player);
+
+        Type[] relicTypes = [typeof(GoodEndingAnonGuitar), typeof(GoodEndingTakiDrum),
+            typeof(GoodEndingRaanaGuitar), typeof(GoodEndingSoyoBass)];
+        Type[] cardTypes = [typeof(ShiningLightAhead), typeof(AnswerAhead), typeof(AsYouWish), typeof(RainKeepsFalling)];
+        Assert.Equal(relicTypes.SelectMany(type => players.Select(player => (player.NetId, type))), obtained);
+        Assert.Equal(obtained.SelectMany(entry => new[] { entry, entry }),
+            flashed.Select(entry => (entry.Player, entry.Relic)));
+        Assert.Equal(new[] { 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3 },
+            flashed.Select(entry => entry.CardsBeforeFlash));
+        Assert.False(boss.IsNormalCombatStarted);
+        foreach (var player in players)
+        {
+            Assert.Equal(cardTypes, player.PlayerCombatState!.Hand.Cards.Select(card => card.GetType()));
+            Assert.All(player.PlayerCombatState.Hand.Cards, card => Assert.Same(player, card.Owner));
+            Assert.Empty(player.Deck.Cards);
+        }
+        await f.BeginSide(CombatSide.Player);
+        f.Combat.RoundNumber++;
+        await f.BeginSide(CombatSide.Player);
+        Assert.Equal(8, obtained.Count);
+        Assert.Equal(16, flashed.Count);
+
+        // 第六次敌方演出逐张发放支援牌，每张只触发所属玩家的对应遗物。
+        flashed.Clear();
+        List<(ulong Player, Type Relic, int CardsBeforeFlash)> supportFlashes = [];
+        foreach (var player in players)
+        foreach (var relic in player.Relics.OfType<GoodEndingRelic>())
+            relic.Flashed += (source, _) => supportFlashes.Add((player.NetId, source.GetType(),
+                player.PlayerCombatState!.DrawPile.Cards.Count));
+        await f.BeginSide(CombatSide.Enemy);
+        await boss.PerformMove();
+        Assert.Equal(players.SelectMany(player => relicTypes.Select(type => (player.NetId, type))),
+            supportFlashes.Select(entry => (entry.Player, entry.Relic)));
+        Assert.Equal(new[] { 0, 1, 2, 3, 0, 1, 2, 3 }, supportFlashes.Select(entry => entry.CardsBeforeFlash));
+        Type[] supportTypes = [typeof(ShiningLightAheadSupport), typeof(AnswerAheadSupport),
+            typeof(AsYouWishSupport), typeof(RainKeepsFallingSupport)];
+        foreach (var player in players)
+        {
+            Assert.Equal(supportTypes.OrderBy(type => type.Name),
+                player.PlayerCombatState!.DrawPile.Cards.Select(card => card.GetType()).OrderBy(type => type.Name));
+            Assert.Equal(cardTypes, player.PlayerCombatState.Hand.Cards.Select(card => card.GetType()));
+            Assert.Empty(player.Deck.Cards);
+        }
+    }
+
+    [Fact]
+    public async Task MissingOrdinaryRelicsAndExistingAncientRelicRemainSafeInStorySequence()
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer();
+        LocalContext.NetId = 999;
+        var existing = Give<GoodEndingAnonGuitar>(player);
+        await f.PrepareSixthStoryPlayerTurn();
+        Assert.Same(existing, Assert.Single(player.Relics));
+        await f.BeginSide(CombatSide.Player);
+        Assert.Same(existing, player.Relics[0]);
+        Assert.Equal(4, player.Relics.Count);
+        Assert.Equal(3, player.PlayerCombatState!.Hand.Cards.Count);
+    }
+}

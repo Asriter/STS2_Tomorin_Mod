@@ -168,6 +168,7 @@ public sealed record PreparedEnemyCardUnitPlan
             .Select(operation => operation.Kind)
             .ToArray();
         List<EnemyCardProgramOperationKind> actual = [];
+        List<EnemyCardId> extraDiscardCopies = [];
         int consumedStepCount = 0;
         foreach (PreparedEnemyResolutionStep step in OrderedSteps)
         {
@@ -182,10 +183,19 @@ public sealed record PreparedEnemyCardUnitPlan
                     }
 
                     break;
+                case PreparedComposeResultStep compose when compose.Timing == EnemyCardTokenTiming.GeneratedToDiscard &&
+                    definition.Effects.OfType<EnemyGenerateDiscardCardEffect>().Any(effect => effect.CardId == compose.ResultCardId):
+                    if (actual.Count == 0 || actual[^1] != EnemyCardProgramOperationKind.DirectEffects)
+                        throw new InvalidOperationException("附加生成牌必须跟随直接效果。");
+                    if (compose.IncreasesExistingReplay)
+                        throw new InvalidOperationException("附加弃牌堆副本必须是新实例。");
+                    extraDiscardCopies.Add(compose.ResultCardId);
+                    break;
                 case PreparedComposeResultStep:
                     actual.Add(EnemyCardProgramOperationKind.ComposeResult);
                     break;
-                case PreparedDirectEffectsStep:
+                case PreparedDirectEffectsStep direct:
+                    _ = EnemyFrozenEffects.Resolve(definition.Effects, direct.EffectProgramIds);
                     actual.Add(EnemyCardProgramOperationKind.DirectEffects);
                     break;
                 case PreparedGeneratedCollectionStep:
@@ -203,7 +213,8 @@ public sealed record PreparedEnemyCardUnitPlan
         }
 
         int reservedBindingCount = MaterialReservations.Sum(reservation => reservation.Bindings.Count);
-        if (!actual.SequenceEqual(expected) || consumedStepCount != reservedBindingCount)
+        if (!actual.SequenceEqual(expected) || consumedStepCount != reservedBindingCount ||
+            !extraDiscardCopies.SequenceEqual(definition.Effects.OfType<EnemyGenerateDiscardCardEffect>().Select(effect => effect.CardId)))
         {
             throw new InvalidOperationException("冻结顶层步骤顺序与显式结算程序不一致。");
         }
@@ -240,7 +251,8 @@ public sealed record PreparedEnemyCardUnitPlan
     /// <param name="step">待检查步骤。</param>
     /// <returns>步骤会触发素材或作词递归时为真。</returns>
     private static bool IsRecursivePaymentOrComposeStep(PreparedEnemyResolutionStep step) =>
-        step is PreparedConsumedCardStep or PreparedConsumedCollectionStep or PreparedComposeResultStep;
+        step is PreparedConsumedCardStep or PreparedConsumedCollectionStep or
+            PreparedComposeResultStep { Timing: not EnemyCardTokenTiming.GeneratedToDiscard };
 }
 
 /// <summary>

@@ -382,8 +382,15 @@ public sealed class EnemyPreparedResolutionPlanner
 
                         session.Step();
                         steps.Add(new PreparedDirectEffectsStep(
-                            source.Definition.Effects.Select(effect => effect.ProgramId)));
+                            EnemyFrozenEffects.Freeze(source.Definition.Effects, random)));
                         steps.AddRange(BuildGeneratedCollectionSteps(source, state, random, session));
+                        foreach (EnemyGenerateDiscardCardEffect generatedEffect in source.Definition.Effects.OfType<EnemyGenerateDiscardCardEffect>())
+                        {
+                            session.Step();
+                            BaseEnemyCard generated = state.AddGeneratedCard(generatedEffect.CardId, EnemyCardZone.Discard);
+                            steps.Add(new PreparedComposeResultStep(generatedEffect.CardId, generated.InstanceKey,
+                                EnemyCardTokenTiming.GeneratedToDiscard, false, null));
+                        }
                         break;
 
                     default:

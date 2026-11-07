@@ -1,0 +1,72 @@
+using System.Globalization;
+using MegaCrit.Sts2.Core.Combat;
+using STS2_Tomorin_Mod.Dialogue;
+using Xunit;
+
+namespace DialogueHarness;
+
+/// <summary>直接执行生产文本解析器，检查错误回退及定位信息。</summary>
+public sealed class TextResolverTests
+{
+    /// <summary>缺表、缺键、缺失返回值及格式化异常均返回公开缺失文本，并记录完整上下文。</summary>
+    [Theory]
+    [InlineData("missing-table")]
+    [InlineData("missing-key")]
+    [InlineData("null-result")]
+    [InlineData("format-error")]
+    public void LookupFailuresReturnMissingTextAndContextualDiagnostic(string failure)
+    {
+        var id = new DialogueTextId("test-localization-table", "test-localization-key");
+        var context = new DialoguePlaybackContext("harness-power-id", 23, CombatSide.Enemy);
+        var logs = new List<string>();
+        var lookups = new List<DialogueTextId>();
+        // 模拟本地化查询及格式化的真实失败边界，不复制解析器回退逻辑。
+        string? Lookup(DialogueTextId requested)
+        {
+            lookups.Add(requested);
+            return failure switch
+            {
+                "missing-table" => new Dictionary<string, string>()[requested.Table],
+                "missing-key" => new Dictionary<string, Dictionary<string, string>>
+                {
+                    [requested.Table] = []
+                }[requested.Table][requested.Key],
+                "null-result" => null,
+                "format-error" => string.Format(CultureInfo.InvariantCulture, "{missing}"),
+                _ => throw new ArgumentOutOfRangeException(nameof(failure))
+            };
+        }
+
+        string result = DialogueTextResolver.Resolve(id, context, Lookup, logs.Add);
+        Assert.Equal("文本缺失！！！！", result);
+        Assert.Equal(DialogueTextResolver.MissingText, result);
+        Assert.Same(id, Assert.Single(lookups));
+        string message = Assert.Single(logs);
+        Assert.Contains(context.PowerId, message, StringComparison.Ordinal);
+        Assert.Contains(context.TurnIndex.ToString(CultureInfo.InvariantCulture), message, StringComparison.Ordinal);
+        Assert.Contains(context.Side.ToString(), message, StringComparison.Ordinal);
+        Assert.Contains(id.Table, message, StringComparison.Ordinal);
+        Assert.Contains(id.Key, message, StringComparison.Ordinal);
+    }
+
+    /// <summary>正常文本保持原对象并且不报告错误，格式化工作仍由实际查询函数提供。</summary>
+    [Theory]
+    [InlineData("plain text")]
+    [InlineData("")]
+    [InlineData("测试台词")]
+    public void ValidLookupReturnsTextWithoutDiagnostic(string text)
+    {
+        var id = new DialogueTextId("valid-table", "valid-key");
+        var context = new DialoguePlaybackContext("valid-power", 19, CombatSide.Player);
+        var logs = new List<string>();
+        var requested = new List<DialogueTextId>();
+        string resolved = DialogueTextResolver.Resolve(id, context, value =>
+        {
+            requested.Add(value);
+            return text;
+        }, logs.Add);
+        Assert.Same(text, resolved);
+        Assert.Same(id, Assert.Single(requested));
+        Assert.Empty(logs);
+    }
+}

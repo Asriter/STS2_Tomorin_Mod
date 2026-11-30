@@ -18,7 +18,7 @@ pwsh -NoProfile -File tests/TrueShadowResources.Godot.Tests.ps1 -PackPath <实�
 pwsh -NoProfile -File tests/TrueShadowEnding.All.Tests.ps1 -PackPath <实际发布包> -OutputPath <日志目录>
 ```
 
-`TrueShadowTransition.Godot.Tests.ps1` 在 `local-tests/true-shadow-transition-runtime` 生成隔离 Godot 项目，使用真实 OpenGL 渲染器、生产 ScreenBreakFx、真实 SceneTree/TreeExiting 与生产转场编排命令。它控制视觉挂载、入场完成和对话输出边界，测试外部特效等待、Blackout 换敌、换敌前取消重试、已换敌取消补完、真正退出不提交完成与防重复。它不代表完整游戏场景的视觉验收。`TrueShadowEntrance.Verify.gd` 另外加载实际生产 PackedScene 和原生 Spine 资源，监听非循环 entrance 的自然完成信号，并验证接回循环 idle-1；支持挂载实际 PCK。资源包装器原样复制真实源到独立项目导入；包验证另用空项目，仅有探针与本体脚本路径，禁止从源资源或其导入缓存回退。源验证保留源JSON逐帧名称匹配；包验证使用SpinePackResources.Verify.gd，直接枚举包内原生动画及附件关键帧，不将导入二进制误作JSON读取，也不回读源JSON。两者均避免根工程autoload及外部扩展影响；只读取实际PackedScene状态，不实例化C#游戏根节点。所有原生进程显式等待并核对退出码及stdout/stderr/引擎日志。
+`TrueShadowTransition.Godot.Tests.ps1` 在 `tests/.artifacts/true-shadow-transition-runtime` 生成隔离 Godot 项目，使用真实 OpenGL 渲染器、生产 ScreenBreakFx、真实 SceneTree/TreeExiting 与生产转场编排命令。它控制视觉挂载、入场完成和对话输出边界，测试外部特效等待、Blackout 换敌、换敌前取消重试、已换敌取消补完、真正退出不提交完成与防重复。它不代表完整游戏场景的视觉验收。`TrueShadowEntrance.Verify.gd` 另外加载实际生产 PackedScene 和原生 Spine 资源，监听非循环 entrance 的自然完成信号，并验证接回循环 idle-1；支持挂载实际 PCK。资源包装器原样复制真实源到独立项目导入；包验证另用空项目，仅有探针与本体脚本路径，禁止从源资源或其导入缓存回退。源验证保留源JSON逐帧名称匹配；包验证使用SpinePackResources.Verify.gd，直接枚举包内原生动画及附件关键帧，不将导入二进制误作JSON读取，也不回读源JSON。两者均避免根工程autoload及外部扩展影响；只读取实际PackedScene状态，不实例化C#游戏根节点。所有原生进程显式等待并核对退出码及stdout/stderr/引擎日志。
 
 为兼容游戏附带 Harmony，Godot 编排探针仅对子进程选择已安装 .NET 9。包装器在隔离项目中生成运行时目录联接，不修改系统运行时或 Godot 安装配置。
 

@@ -4,8 +4,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
-$stage = Join-Path $repo 'local-tests/screenbreak-runtime'
-$output = Join-Path $repo 'output/screenbreak'
+$stage = Join-Path $PSScriptRoot '.artifacts/screenbreak-runtime'
+$output = Join-Path $stage 'results'
 function Write-Utf8File([string]$Path, [string]$Content) {
     [System.IO.File]::WriteAllText($Path, $Content, [System.Text.UTF8Encoding]::new($false))
 }

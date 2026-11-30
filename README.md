@@ -18,6 +18,7 @@
   - C# 脚本位于 `Scripts/`（卡牌、角色、命令、动态变量、遗物与各类池）。
   - Godot 资源位于 `STS2_Tomorin_Mod/`（图片、场景、动画、材质、本地化等）。
   - Harmony 补丁位于 `STS2_Tomorin_Mod/Scripts/Patch/`，用于注册角色与替换视觉节点。
+  - 自动化测试、测试用例和资源包校验位于 [`tests/`](tests/README.md)。
 
 ## 2. 安装流程
 

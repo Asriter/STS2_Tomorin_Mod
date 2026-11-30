@@ -5,8 +5,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
-$stageName = if ($PackPath) { 'local-tests/true-shadow-resource-pack-runtime' } else { 'local-tests/true-shadow-resource-runtime' }
-$stage = Join-Path $repo $stageName
+$stageName = if ($PackPath) { 'true-shadow-resource-pack-runtime' } else { 'true-shadow-resource-runtime' }
+$stage = Join-Path $PSScriptRoot (Join-Path '.artifacts' $stageName)
 New-Item -ItemType Directory -Force -Path $stage, $OutputPath | Out-Null
 if ($PackPath) {
     if (Test-Path -LiteralPath (Join-Path $stage 'STS2_Tomorin_Mod')) {

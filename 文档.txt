@@ -643,7 +643,7 @@ StoryLockHpPower.ConfigureMinimumHp(int minimumHp) 配置下限。在 ModifyHpLo
 
 资源与发布
 独立场景：STS2_Tomorin_Mod/scenes/creature_visuals/enemies/TrueShadowTomorin.tscn，引用 spine/enemies/ShadowTomorin/shadowtomorin.tres。Start/Idle 分别绑定 entrance/idle-1，局内名为高松灯。普通影灯共享场景不替换骨骼。
-改C#运行 dotnet build；新增/修改场景、本地化等资源运行 dotnet publish。Windows 的 GodotPublish 通过 tools/Export-ModAssets.ps1 复制完整 STS2_Tomorin_Mod 与 scenes 资产树到独立导出工程；tools/RawAudioExport.gd 只使用标准 EditorExportPlugin.add_file 保留原始音频；tools/Verify-ModAssetPack.gd 在空工程独立挂载前后包，验证既有生产路径不丢失、文本/音频同源及原生入口。失败不得覆盖现有包，也不再将失败降为成功警告。生成目录由现有 build/ 忽略规则覆盖。非Windows维持标准Godot导出并传播失败。
+改C#运行 dotnet build；新增/修改场景、本地化等资源运行 dotnet publish。Windows 的 GodotPublish 通过 tools/Export-ModAssets.ps1 复制完整 STS2_Tomorin_Mod 与 scenes 资产树到独立导出工程；tools/RawAudioExport.gd 只使用标准 EditorExportPlugin.add_file 保留原始音频；tests/Verify-ModAssetPack.gd 在空工程独立挂载前后包，验证既有生产路径不丢失、文本/音频同源及原生入口。失败不得覆盖现有包，也不再将失败降为成功警告。生成目录由现有 build/ 忽略规则覆盖。非Windows维持标准Godot导出并传播失败。
 部署包：D:/SteamLibrary/steamapps/common/Slay the Spire 2/mods/STS2_Tomorin_Mod/STS2_Tomorin_Mod.pck。
 
 验证与边界

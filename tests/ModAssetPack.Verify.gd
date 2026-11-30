@@ -14,7 +14,7 @@ func _initialize() -> void:
 	var orphan := FileAccess.open(source_root.path_join("deleted.wav.import"), FileAccess.WRITE)
 	orphan.store_string("orphaned import fixture")
 	orphan.close()
-	var validator = load("res://Verify-ModAssetPack.gd")
+	var validator = preload("./Verify-ModAssetPack.gd")
 	var empty: Array[String] = []
 	var present: Array[String] = ["res://kept.wav", "res://kept.wav.import", "res://kept.wav.remap"]
 	var removed: Array[String] = ["res://deleted.wav", "res://deleted.wav.import", "res://deleted.wav.remap"]

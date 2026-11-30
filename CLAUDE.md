@@ -347,7 +347,7 @@ The `.csproj` auto-detects platform and sets `SteamLibraryPath`, `Sts2Path`, and
 
 FPO 进度只接受 `wasRemovalPrevented == false` 的真实死亡。当前 Boss 战合格时仍完整使用原版 `RewardsSet` 管线，不手工创建奖励；不合格时使用原版空终端奖励集。多人全部准备后由 `RunManager.EnterNextAct` 接入点统一决定进入 Stage，或执行与原版末章相同的淡出、清屏、Architect 事件与淡入流程。
 
-验证包括 `local-tests/Stage.Tests/` 中不纳入 Git 的纯策略 xUnit 测试，以及 `tests/Stage.Tests.ps1`、更新后的 `tests/GiraffeAncient.Tests.ps1` 静态检查。游戏内多人、奖励界面重入和存档窗口仍需随当前部署版本进行集成验收。
+验证包括 `tests/StageHarness/` 的 xUnit 测试，以及 `tests/Stage.Tests.ps1` 和 `tests/GiraffeAncient.Tests.ps1` 的静态检查。游戏内多人、奖励界面重入和存档窗口仍需随当前部署版本进行集成验收。
 
 ## Card List Intent（敌人卡牌列表意图）
 

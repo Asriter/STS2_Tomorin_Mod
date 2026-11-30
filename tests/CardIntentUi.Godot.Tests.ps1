@@ -2,7 +2,7 @@ param([string]$GodotPath, [string]$TemariDll)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $main = Join-Path $repo 'STS2_Tomorin_Mod.csproj'
-$stage = Join-Path $repo 'local-tests/card-intent-ui-compat'
+$stage = Join-Path $PSScriptRoot '.artifacts/card-intent-ui-compat'
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 
 function Get-ProjectProperty([string]$name) {

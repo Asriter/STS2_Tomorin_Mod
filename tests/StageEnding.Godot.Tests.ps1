@@ -2,8 +2,8 @@ param([string]$GodotPath, [string]$PackPath, [int]$TimeoutMilliseconds = 60000)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $main = Join-Path $repo 'STS2_Tomorin_Mod.csproj'
-$stage = Join-Path $repo 'local-tests/stage-ending-runtime'
-if ($PackPath) { $stage = Join-Path $repo 'local-tests/stage-ending-pack-runtime' }
+$stage = Join-Path $PSScriptRoot '.artifacts/stage-ending-runtime'
+if ($PackPath) { $stage = Join-Path $PSScriptRoot '.artifacts/stage-ending-pack-runtime' }
 $results = Join-Path $stage 'results'
 New-Item -ItemType Directory -Force -Path $stage, $results | Out-Null
 function Property([string]$name) {

@@ -15,6 +15,7 @@ This *Slay the Spire 2* mod adds Tomori Takamatsu (Tomorin) as a playable charac
 
 - `Scripts/` contains the C# gameplay code, including cards, characters, commands, dynamic variables, relics, and content pools. Most gameplay Harmony patches are under `Scripts/Patch/`.
 - `STS2_Tomorin_Mod/` contains Godot assets, including images, scenes, animations, materials, and localization. Some of the character and visual integration patches are under `STS2_Tomorin_Mod/Scripts/Patch/`.
+- Automated tests, fixtures, and pack verification are under [`tests/`](tests/README.md).
 
 ## 2. Installation
 

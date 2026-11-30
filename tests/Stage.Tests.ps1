@@ -164,6 +164,6 @@ if ($engActs.'STS2_TOMORIN_MOD-STAGE.title' -ne "Stage" -or
 }
 
 $gitignore = Get-RepositoryContent ".gitignore"
-Assert-Contains $gitignore "(?m)^/local-tests/Stage\.Tests/$" "The local xUnit project must be ignored by Git."
+Assert-Contains $gitignore "(?m)^/tests/\.artifacts/$" "Generated test projects and results must be ignored by Git."
 
 Write-Host "Stage route, registration, progress and transition checks passed."

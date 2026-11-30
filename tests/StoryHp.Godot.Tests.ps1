@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $main = Join-Path $repo 'STS2_Tomorin_Mod.csproj'
-$stage = Join-Path $repo 'local-tests/story-hp-runtime'
+$stage = Join-Path $PSScriptRoot '.artifacts/story-hp-runtime'
 if (-not $OutputPath) { $OutputPath = Join-Path $stage 'results' }
 New-Item -ItemType Directory -Force -Path $stage, $OutputPath | Out-Null
 

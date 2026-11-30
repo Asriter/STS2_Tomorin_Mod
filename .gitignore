@@ -13,9 +13,6 @@ build/
 *.user
 global.json
 build/STS2_Tomorin_Mod.pck
-/local-tests/Stage.Tests/
-/tests/CardIntentHarness/bin/
-/tests/CardIntentHarness/obj/
 TestResults/
 *.TMP
 poetry-publish.log
@@ -24,6 +21,11 @@ poetry-publish.log
 obj/
 *.log
 /local-tests/
+/tests/.artifacts/
+.codex-task*-harness/
+/.codex-test-*/
+/.codex_spine_probe.gd*
+/%SystemDrive%/
 /output/
 local.props
 ~*.dll

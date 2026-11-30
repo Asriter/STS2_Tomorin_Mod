@@ -6,7 +6,7 @@
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $main = Join-Path $repo 'STS2_Tomorin_Mod.csproj'
-$stage = Join-Path $repo 'local-tests/true-shadow-transition-runtime'
+$stage = Join-Path $PSScriptRoot '.artifacts/true-shadow-transition-runtime'
 if (-not $OutputPath) { $OutputPath = Join-Path $stage 'results' }
 New-Item -ItemType Directory -Force -Path $stage, $OutputPath | Out-Null
 

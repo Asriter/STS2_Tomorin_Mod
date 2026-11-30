@@ -84,11 +84,11 @@ Darv.GenerateInitialOptions
 
 ## 验证证据与边界
 
-隔离程序：`local-tests/darv-inspection/Program.testcs`。
-结果：`local-tests/darv-inspection/results.log`。
+隔离程序：`tests/.artifacts/darv-inspection/Program.testcs`。
+结果：`tests/.artifacts/darv-inspection/results.log`。
 
 ```powershell
-dotnet run --project local-tests/darv-inspection/DarvInspection.csproj
+dotnet run --project tests/.artifacts/darv-inspection/DarvInspection.csproj
 ```
 
 程序直接加载仓库 Debug 输出的真实游戏、BaseLib、Mod 程序集，注册模型和实际 PoolAttribute；仅隔离本地化文本读取、能力图标加载及 SaveManager 访问，以便无需 Godot 原生进程和用户存档即可运行。没有替换达弗选项生成、魔典抽选/预览、升级或升级上限逻辑。
@@ -139,7 +139,7 @@ dotnet run --project local-tests/darv-inspection/DarvInspection.csproj
 - 覆写 `VisualCardPool => ModelDb.CardPool<TomorinCardPool>()`。原版 `CardModel.FrameMaterial` 和能量图标均读取视觉池，保留灯的牌框与能量图标。
 - 原有隐藏图鉴、禁止普通奖励/商店获取、禁止随机战斗生成及禁止升级配置全部保留。
 - `dotnet build` 成功，并已部署修复 DLL；没有资源修改，无需 publish。
-- 使用实际修复产物运行原版达弗选项生成：种子 0–119 全部通过，实际魔典候选仅有 `Mayoiuta`、`OnceHome`。本次没有在内存中模拟迁池。结果见 `local-tests/darv-inspection/fixed-results.log`。
+- 使用实际修复产物运行原版达弗选项生成：种子 0–119 全部通过，实际魔典候选仅有 `Mayoiuta`、`OnceHome`。本次没有在内存中模拟迁池。结果见 `tests/.artifacts/darv-inspection/fixed-results.log`。
 - 新增 `tests/TrueShadowStoryHarness/UtakotobaAncientAvailabilityTests.testcs`，覆盖单人/多人角色池排除、灯的视觉池及获取限制。精简宿主使用自定义卡池不读取的空 epoch 解锁状态，不加载全游戏解锁信息；完整解锁状态由上面的完整 ModelDb 诊断覆盖。
 - 两项新增用例和现有终结牌出牌锁用例通过。
 - 完整剧情套件还有 6 项失败：3 项旧终结用例要求 Retain 关键词、2 项死亡演出与 1 项影灯遗物序列用例遇到未初始化的台词本地化。恢复改动前的卡牌定义重复运行后，同样 6 项失败、78 项通过，已确认并非迁池/视觉池修改引入。未扩大本次范围修复这些既有问题。
@@ -147,7 +147,7 @@ dotnet run --project local-tests/darv-inspection/DarvInspection.csproj
 验证命令：
 
 ```powershell
-dotnet run --project local-tests/darv-inspection/DarvInspection.csproj -- --verify-fixed
+dotnet run --project tests/.artifacts/darv-inspection/DarvInspection.csproj -- --verify-fixed
 dotnet test tests/TrueShadowStoryHarness/TrueShadowStoryHarness.csproj -p:Sts2DataDir="D:/SteamLibrary/steamapps/common/Slay the Spire 2/data_sts2_windows_x86_64" -p:BuildProjectReferences=false --filter "FullyQualifiedName~UtakotobaAncientAvailabilityTests|FullyQualifiedName~FinaleMoveActuallyAttacksFor999999AndAncientBypassesHandPlayLock"
 ```
 
@@ -156,4 +156,4 @@ dotnet test tests/TrueShadowStoryHarness/TrueShadowStoryHarness.csproj -p:Sts2Da
 
 ## 过时测试清理（2026-11-07）
 
-用户确认上述 6 个失败用例对应其手动调整后的过时预期，并明确要求删除。已删除对应的 3 个测试方法（2 + 1 + 3 个参数化用例），保留同文件其他测试及达弗修复回归。重跑完整 TrueShadowStoryHarness：80 项通过，0 失败，0 跳过。日志：`local-tests/darv-inspection/tests-after-removal.log`。
+用户确认上述 6 个失败用例对应其手动调整后的过时预期，并明确要求删除。已删除对应的 3 个测试方法（2 + 1 + 3 个参数化用例），保留同文件其他测试及达弗修复回归。重跑完整 TrueShadowStoryHarness：80 项通过，0 失败，0 跳过。日志：`tests/.artifacts/darv-inspection/tests-after-removal.log`。

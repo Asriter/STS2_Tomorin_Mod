@@ -121,7 +121,8 @@ if (-not (Test-Path -LiteralPath $temporaryPack)) { throw 'Godot 未生成临时
 $verifyRoot = Join-Path $exportRoot 'verification'
 [IO.Directory]::CreateDirectory($verifyRoot) | Out-Null
 Copy-Item -LiteralPath (Join-Path $exportRoot 'project.godot') -Destination (Join-Path $verifyRoot 'project.godot')
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Verify-ModAssetPack.gd') -Destination (Join-Path $verifyRoot 'Verify-ModAssetPack.gd')
+$testRoot = Join-Path (Split-Path -Parent $PSScriptRoot) 'tests'
+Copy-Item -LiteralPath (Join-Path $testRoot 'Verify-ModAssetPack.gd') -Destination (Join-Path $verifyRoot 'Verify-ModAssetPack.gd')
 $referenceManifest = Join-Path $exportRoot 'reference-production-paths.json'
 if ([string]::IsNullOrWhiteSpace($ReferencePack)) { $ReferencePack = $OutputPath }
 if (Test-Path -LiteralPath $ReferencePack) {

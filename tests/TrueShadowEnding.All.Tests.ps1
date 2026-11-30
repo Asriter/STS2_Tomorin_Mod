@@ -85,7 +85,7 @@ try {
     }
     Invoke-Verification 'ps-TurnDialogue-Release' 'pwsh' @('-NoProfile','-File',(Join-Path $PSScriptRoot 'TurnDialogue.Tests.ps1'),'-Configuration','Release') '测试运行成功|Test Run Successful|通过!|Passed!'
     # 包装器已覆盖 BandMember、CardIntent、CardIntentModelDb、Dialogue，避免重复运行相同项目。
-    foreach ($name in @('AnonDeathHarness','DolorisPassiveHarness','EnemyMaxDamageReceivedHarness','FeedTheCatHarness',
+    foreach ($name in @('AllKillRhythmHarness','AnonDeathHarness','DolorisPassiveHarness','EnemyMaxDamageReceivedHarness','FeedTheCatHarness',
         'OblivionisDeathHarness','StageHarness','TrueShadowStoryHarness')) {
         Invoke-Verification ('xunit-' + $name) 'dotnet' @('test',(Join-Path $PSScriptRoot "$name/$name.csproj"),
             "-p:Sts2DataDir=$gameData",'--logger','console;verbosity=normal') '测试运行成功|Test Run Successful|通过!|Passed!'

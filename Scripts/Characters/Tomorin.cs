@@ -13,6 +13,7 @@ using MegaCrit.Sts2.Core.Rooms;
 using STS2_Tomorin_Mod.CardPools;
 using STS2_Tomorin_Mod.Cards;
 using STS2_Tomorin_Mod.Commands;
+using STS2_Tomorin_Mod.Encounters;
 using STS2_Tomorin_Mod.PotionPools;
 using STS2_Tomorin_Mod.RelicPools;
 using STS2_Tomorin_Mod.Relics;
@@ -68,10 +69,10 @@ public sealed class Tomorin : CustomCharacterModel
     // 角色播放施法动作后，到效果实际触发前的延迟时间
     public override float CastAnimDelay => 0.25f;
 
-    // 生成资源只含五个动作；低血量和战后休息仍使用标准待机。
+    // 两套骨骼共用玩家动画触发，低血量和战后休息都回到对应骨骼的待机。
     public override CreatureAnimator GenerateAnimator(MegaSprite controller, Creature creature)
     {
-        AnimState idle = new("idle_loop", true);
+        AnimState idle = new(BandAllKillBoss.UsesShadowPlayerVisuals(creature) ? "idle-1" : "idle_loop", true);
         AnimState cast = new("cast") { NextState = idle };
         AnimState attack = new("attack") { NextState = idle };
         AnimState hit = new("hurt") { NextState = idle };

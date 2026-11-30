@@ -1,7 +1,9 @@
 ﻿using BaseLib.Abstracts;
 using MegaCrit.Sts2.Core.Bindings.MegaSpine;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Dread;
 using MegaCrit.Sts2.Core.Rooms;
+using STS2_Tomorin_Mod.Dread;
 using STS2_Tomorin_Mod.Enemy;
 using STS2_Tomorin_Mod.Enemy.Ememies;
 
@@ -33,6 +35,8 @@ public class TakiBoss : CustomEncounterModel
     [
         (ModelDb.Monster<Taki>().ToMutable(), null)
     ];
+
+    public override DominionModel GetDominion() => ModelDb.Dominion<TakiDominion>();
 
     public override IEnumerable<MonsterModel> AllPossibleMonsters =>
     [

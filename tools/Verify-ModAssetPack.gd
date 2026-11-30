@@ -59,12 +59,116 @@ func _initialize() -> void:
 			if ending.get_node("Aspect/Video").stream is not VideoStreamTheora:
 				failures.append("Stage ending movie is not a native Theora stream")
 			ending.free()
+	var all_kill_movie_path := "res://STS2_Tomorin_Mod/videos/stage_ending_all_kill.ogv"
+	if not paths.has(all_kill_movie_path):
+		failures.append("Stage All Kill ending movie missing")
+	elif load(all_kill_movie_path) is not VideoStreamTheora:
+		failures.append("Stage All Kill ending movie is not a native Theora stream")
+	failures.append_array(validate_all_kill())
+	failures.append_array(validate_affliction_overlays())
 	for failure in failures:
 		push_error(failure)
 	print("MOD_ASSET_PACK_VERIFY_", "PASS" if failures.is_empty() else "FAIL",
 		" files=", paths.size(), " compared_source_texts=", compared,
 		" compared_original_audio=", compared_audio, " failures=", failures.size())
 	quit(0 if failures.is_empty() else 1)
+
+## 验证皆杀入口、四人场景和图标确实从发布包加载。
+static func validate_all_kill() -> Array[String]:
+	var failures: Array[String] = []
+	var prefix := "res://STS2_Tomorin_Mod/"
+	var slot_scene = load(prefix + "scenes/encounters/band_all_kill_boss.tscn")
+	if slot_scene is not PackedScene:
+		failures.append("All Kill encounter scene did not load")
+	else:
+		var slots = slot_scene.instantiate()
+		if slots.get_child_count() != 1 or slots.get_node_or_null("Boss") is not Marker2D:
+			failures.append("All Kill needs one stable Boss marker")
+		slots.free()
+
+	for member: String in ["anon", "taki", "soyo", "raana"]:
+		var visual := prefix + "scenes/creature_visuals/enemies/" + member + "_boss.tscn"
+		if not ResourceLoader.exists(visual, "PackedScene"):
+			failures.append("All Kill member scene missing: " + visual)
+	if not ResourceLoader.exists("res://scenes/backgrounds/sts2_tomorin_mod-taki_boss/sts2_tomorin_mod-taki_boss_background.tscn", "PackedScene"):
+		failures.append("All Kill encounter background is missing")
+
+	var icons: Array[String] = [
+		"boss_icon/Band_All_Kill_Boss_Icon.png", "boss_icon/Band_All_Kill_Boss_Icon_outline.png",
+		"enemy_headIcon/taki_headIcon.png",
+		"card_portraits/big/TrueShadowCannotSing.png", "card_portraits/big/TrueShadowPastEchoes.png",
+	]
+	for name: String in ["AnonEscapePower", "AnonEscapeCountPower", "TakiAddDamagePower", "SoyoTruthVisualPower", "RaanaInterestPower", "RaanaRisingMoodPower", "TomoriFormPower"]:
+		icons.append("powers/" + name + ".png")
+		icons.append("powers/big/" + name + ".png")
+	for name: String in ["SoyoBase", "AnonGuitar", "TakiDrum", "RaanaGuitar",
+		"BrokenSoyoBass", "BrokenAnonGuitar", "BrokenTakiDrum", "BrokenRaanaGuitar"]:
+		icons.append("relics/" + name + ".png")
+		icons.append("relics/big/" + name + ".png")
+	for icon in icons:
+		if load(prefix + "images/" + icon) is not Texture2D:
+			failures.append("All Kill icon did not load: " + icon)
+
+	var shipped_keys := {
+		"events": ["FATE_GUIDANCE.pages.INITIAL.options.ChooseTaki.title", "FATE_GUIDANCE.pages.INITIAL.options.ChooseTakiLocked.description"],
+		"encounters": ["BAND_ALL_KILL_BOSS.title", "BAND_ALL_KILL_BOSS.loss"],
+		"monsters": ["ALL_KILL_SOYO.name", "ALL_KILL_ANON.name", "ALL_KILL_TAKI.name", "ALL_KILL_RAANA.name"],
+		"powers": ["ALL_KILL_SOYO_POWER.title", "ALL_KILL_ANON_POWER.title", "ALL_KILL_ANON_SHUFFLE_POWER.title", "ALL_KILL_TAKI_POWER.title", "ALL_KILL_RAANA_POWER.title",
+			"ALL_KILL_RAANA_TURN_END_POWER.title", "ALL_KILL_RAANA_TURN_END_POWER.description", "ALL_KILL_RAANA_TURN_END_POWER.smartDescription"],
+		"relics": ["BROKEN_SOYO_BASS.description", "BROKEN_ANON_GUITAR.description", "BROKEN_TAKI_DRUM.description", "BROKEN_RAANA_GUITAR.description"],
+		"afflictions": ["FOCUS_AFFLICTION.title", "FOCUS_AFFLICTION.extraCardText", "FOCUS_AFFLICTION.description"],
+		"cards": ["ISOLATED.description", "BORED.title"],
+	}
+	for language: String in ["eng", "zhs"]:
+		for table_name: String in shipped_keys:
+			var locale_path := prefix + "localization/" + language + "/" + table_name + ".json"
+			var table = JSON.parse_string(FileAccess.get_file_as_string(locale_path))
+			for key: String in shipped_keys[table_name]:
+				if table is not Dictionary or String(table.get("STS2_TOMORIN_MOD-" + key, "")).strip_edges().is_empty():
+					failures.append("All Kill locale key is missing: " + language + "/" + key)
+	return failures
+
+static func validate_affliction_overlays() -> Array[String]:
+	var failures: Array[String] = []
+	var entry_prefix := "res://scenes/cards/overlays/afflictions/sts2_tomorin_mod-"
+	var shared_prefix := "res://STS2_Tomorin_Mod/scenes/cards/afflictions/"
+	var layer_script_path := shared_prefix + "card_affliction_layer.gd"
+	var designs := {
+		"memory_vortex": ["crychic_discard_curse", "crychic_draw_less_curse", "crychic_energy_curse",
+			"crychic_exhaust_curse", "crychic_damage_curse"],
+		"focus": ["focus_affliction"],
+	}
+	for design: String in designs:
+		var shared_path := shared_prefix + design + ".tscn"
+		for entry: String in designs[design]:
+			var entry_path := entry_prefix + entry + ".tscn"
+			var scene := load(entry_path) as PackedScene
+			if scene == null:
+				failures.append("Native affliction overlay did not load: " + entry_path)
+				continue
+			var shared := scene.get_state().get_node_instance(0)
+			if shared == null or shared.resource_path != shared_path:
+				failures.append("Affliction overlay has the wrong shared scene: " + entry_path)
+			var overlay := scene.instantiate()
+			if overlay is not Control:
+				failures.append("Affliction overlay root must be a Control: " + entry_path)
+			else:
+				var layer_script := overlay.get_script() as Script
+				if layer_script == null or layer_script.resource_path != layer_script_path:
+					failures.append("Affliction overlay lacks the shared draw order script: " + entry_path)
+				var has_visible_texture := false
+				var nodes: Array[Node] = [overlay]
+				while not nodes.is_empty():
+					var node: Node = nodes.pop_back()
+					if node is Control and node.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+						failures.append("Affliction overlay intercepts card input: " + entry_path + "/" + str(node.name))
+					if node is Sprite2D and node.texture != null and node.visible and node.modulate.a > 0.0:
+						has_visible_texture = true
+					nodes.append_array(node.get_children())
+				if not has_visible_texture:
+					failures.append("Affliction overlay lacks an initial visible texture: " + entry_path)
+			overlay.free()
+	return failures
 
 ## 源码已删除的资产允许下线；仍存在于源码中的旧资产不能在导出时丢失。
 static func validate_reference_paths(reference: Array, paths: Array[String], source_root: String) -> Array[String]:

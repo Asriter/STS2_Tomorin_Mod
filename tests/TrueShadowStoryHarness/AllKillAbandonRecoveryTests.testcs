@@ -1,0 +1,104 @@
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Map;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Characters;
+using MegaCrit.Sts2.Core.Rooms;
+using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Saves;
+using MegaCrit.Sts2.Core.Unlocks;
+using STS2_Tomorin_Mod.Encounters;
+using STS2_Tomorin_Mod.Enemy.AllKill;
+using STS2_Tomorin_Mod.Relics;
+using Xunit;
+
+namespace TrueShadowStoryHarness;
+
+public sealed class AllKillAbandonRecoveryTests
+{
+    private static SerializableRun _snapshot = null!;
+    private static readonly List<ModelId> Discovered = [];
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NativeAbandonCompletesAndOnlyDiscoversGeneratedEnemies(bool generated)
+    {
+        using var fixture = new StoryFixture();
+        fixture.EnableAllKillEncounterOrder();
+        var harmony = new Harmony("Tomorin.Tests.AllKillAbandonRecovery");
+        var patch = typeof(BandAllKillBoss).Assembly.GetType(
+            "STS2_Tomorin_Mod.Patch.AllKillAbandonRecoveryPatch", throwOnError: true)!;
+        try
+        {
+            harmony.CreateClassProcessor(patch).Patch();
+            harmony.Patch(AccessTools.Method(typeof(RunManager), nameof(RunManager.ToSave)),
+                prefix: new HarmonyMethod(typeof(AllKillAbandonRecoveryTests), nameof(UseSnapshot)));
+            harmony.Patch(AccessTools.Method(typeof(RunManager), "CheckUpdateEnemyDiscoveryAfterLoss"),
+                prefix: new HarmonyMethod(typeof(AllKillAbandonRecoveryTests), nameof(RecordDiscovery)));
+            harmony.Patch(AccessTools.PropertyGetter(typeof(ModelDb), nameof(ModelDb.AllEncounters)),
+                prefix: new HarmonyMethod(typeof(AllKillAbandonRecoveryTests), nameof(EmptyEncounterCatalog)));
+            harmony.Patch(AccessTools.PropertyGetter(typeof(ModelDb), nameof(ModelDb.BadgeModels)),
+                prefix: new HarmonyMethod(typeof(AllKillAbandonRecoveryTests), nameof(EmptyBadgeCatalog)));
+
+            var createPlayer = typeof(Player).GetConstructors(
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Single();
+            var player = (Player)createPlayer.Invoke([ModelDb.Character<Ironclad>(), 1UL,
+                50, 50, 3, 0, 0, 0, new RelicGrabBag(), UnlockState.none, null, null, null, null, null]);
+            var run = RunState.CreateForTest([player], [ModelDb.Act<STS2_Tomorin_Mod.Acts.Stage>()], seed: "ABANDON");
+            var encounter = ModelDb.Encounter<BandAllKillBoss>().ToMutable();
+            if (generated)
+            {
+                RelicModel[] instruments = [ModelDb.Relic<SoyoBase>(), ModelDb.Relic<AnonGuitar>(),
+                    ModelDb.Relic<TakiDrum>(), ModelDb.Relic<RaanaGuitar>()];
+                foreach (var instrument in instruments)
+                    player.AddRelicInternal(instrument.ToMutable(), silent: true);
+                encounter.GenerateMonstersWithSlots(run);
+            }
+
+            run.AppendToMapPointHistory(MapPointType.Boss, RoomType.Boss, encounter.Id);
+            run.PushRoom(new CombatRoom(new CombatState(encounter, run)));
+            _snapshot = new SerializableRun { Players = [new() { NetId = player.NetId }] };
+            Discovered.Clear();
+            var manager = (RunManager)AccessTools.Constructor(typeof(RunManager), []).Invoke([]);
+            AccessTools.Property(typeof(RunManager), "State").SetValue(manager, run);
+            AccessTools.Property(typeof(RunManager), nameof(RunManager.IsAbandoned)).SetValue(manager, true);
+
+            var result = manager.OnEnded(isVictory: false);
+
+            Assert.Same(_snapshot, result.run);
+            Assert.True(manager.HasRunEnded);
+            Assert.Equal(generated ? new[] { ModelDb.GetId<AllKillSoyo>() } : [], Discovered);
+            Assert.Equal(generated, encounter.HaveMonstersBeenGenerated);
+        }
+        finally
+        {
+            harmony.UnpatchAll(harmony.Id);
+        }
+    }
+
+    private static bool UseSnapshot(ref SerializableRun __result)
+    {
+        __result = _snapshot;
+        return false;
+    }
+
+    private static bool RecordDiscovery(ModelId monster)
+    {
+        Discovered.Add(monster);
+        return false;
+    }
+
+    private static bool EmptyEncounterCatalog(ref IEnumerable<EncounterModel> __result)
+    {
+        __result = [];
+        return false;
+    }
+
+    private static bool EmptyBadgeCatalog(ref IReadOnlyList<BadgeModel> __result)
+    {
+        __result = [];
+        return false;
+    }
+}

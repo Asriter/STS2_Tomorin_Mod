@@ -66,8 +66,8 @@ Assert-Contains $event "foreach\s*\(CardModel\s+card\s+in\s+cards\)[\s\S]*?card\
     "Unselected candidates must still be recorded in card-choice history."
 Assert-NotContains $event "ClaimableCardReward|OnSelect\(\)" `
     "The event must not bypass CardReward.Populate by invoking its protected selection method directly."
-Assert-Contains $event "RelicFactory\.PullNextRelicFromFront\(Owner\)\.ToMutable\(\)" `
-    "The third layer must convert the canonical relic-bag entry to a mutable obtainable instance."
+Assert-Contains $event "RelicFactory\.PullNextRelicFromFront\(Owner,\s*Rng\)\.ToMutable\(\)" `
+    "The third layer must use event RNG and convert the canonical relic-bag entry to a mutable obtainable instance."
 Assert-Contains $event "RelicCmd\.Obtain" `
     "The third layer must obtain the pulled relic through the native command."
 Assert-Contains $event "SetEventState\(\s*PageDescription\(RareCardPage\)" `

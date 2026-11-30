@@ -1,0 +1,227 @@
+using System.Reflection;
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Context;
+using MegaCrit.Sts2.Core.Entities.Ascension;
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Entities.Powers;
+using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.Hooks;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Cards;
+using MegaCrit.Sts2.Core.Models.Characters;
+using MegaCrit.Sts2.Core.Models.Monsters;
+using MegaCrit.Sts2.Core.Models.Powers;
+using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.TestSupport;
+using MegaCrit.Sts2.Core.ValueProps;
+using STS2_Tomorin_Mod.Encounters;
+using STS2_Tomorin_Mod.Enemy.AllKill;
+using STS2_Tomorin_Mod.Powers;
+using STS2_Tomorin_Mod.Powers.EnemyPowers.AllKill;
+using STS2_Tomorin_Mod.Relics;
+using STS2_Tomorin_Mod.Relics.AllKill;
+using Xunit;
+
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+namespace AllKillRhythmHarness;
+
+/// <summary>建立可运行正式战斗命令、钩子与意图的单人托管环境。</summary>
+internal sealed class RhythmFixture : IDisposable
+{
+    private static readonly FieldInfo TurnStateField = AccessTools.Field(typeof(CombatManager), "_turnState");
+    private static bool _deadly;
+    private readonly object? _previousTurnState = TurnStateField.GetValue(CombatManager.Instance);
+    private readonly ulong? _previousNetId = LocalContext.NetId;
+    private readonly bool _previousTestMode = TestMode.IsOn;
+    private readonly Harmony _harmony = new("Tomorin.Tests.AllKillRhythm");
+
+    public CombatState Combat { get; }
+    public Player Player { get; }
+    public ThrowingPlayerChoiceContext Context { get; } = new();
+
+    /// <summary>按真实注册顺序初始化规范目标模型，只隔离视觉动画与晋升选择。</summary>
+    public RhythmFixture(BandMemberKind? first = null, bool deadly = false)
+    {
+        TestMode.IsOn = true;
+        LocalContext.NetId = 1;
+        _deadly = deadly;
+        ModelDb.ResetForTest();
+        ModelDb.Init([
+            typeof(Ironclad), typeof(DefendIronclad), typeof(StrikeIronclad), typeof(BigDummy),
+            typeof(BandAllKillBoss), typeof(AllKillSoyo), typeof(AllKillTaki),
+            typeof(SoyoBase), typeof(TakiDrum), typeof(AnonGuitar), typeof(RaanaGuitar),
+            typeof(BrokenSoyoBass), typeof(BrokenTakiDrum), typeof(BrokenAnonGuitar), typeof(BrokenRaanaGuitar),
+            typeof(AllKillSoyoPower), typeof(AllKillTakiPower), typeof(AllKillOrderDamagePower),
+            typeof(AllKillRelayPower), typeof(AllKillFinalRelicPower), typeof(AtFieldPower), typeof(OnceHomePower),
+            typeof(TakiAtFieldPower), typeof(CustomConstrictPower), typeof(WeakPower), typeof(VulnerablePower),
+            typeof(VigorPower), typeof(StrengthPower), typeof(DexterityPower), typeof(IntangiblePower),
+            typeof(RhythmProbePower)
+        ]);
+
+        var ctor = typeof(Player).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single();
+        Player = (Player)ctor.Invoke([ModelDb.Character<Ironclad>(), 1UL, 1000, 1000, 3, 0, 0, 0,
+            new RelicGrabBag(), null, null, null, null, null, null]);
+        Player.ResetCombatState();
+
+        BandAllKillBoss? encounter = null;
+        if (first.HasValue)
+        {
+            encounter = (BandAllKillBoss)ModelDb.Encounter<BandAllKillBoss>().ToMutable();
+            if (first == BandMemberKind.Soyo)
+            {
+                Give<SoyoBase>();
+                Give<TakiDrum>();
+            }
+            else
+            {
+                Give<TakiDrum>();
+                Give<SoyoBase>();
+            }
+            Give<AnonGuitar>();
+            Give<RaanaGuitar>();
+            IRunState orderingRun = DispatchProxy.Create<IRunState, RhythmRunPlayers>();
+            ((RhythmRunPlayers)orderingRun).Player = Player;
+            AccessTools.Method(typeof(BandAllKillBoss), "InitializeOrder").Invoke(encounter, [orderingRun]);
+        }
+
+        Combat = new CombatState(encounter);
+        Combat.AddPlayer(Player);
+
+        _harmony.Patch(AccessTools.Method(typeof(CreatureCmd), nameof(CreatureCmd.TriggerAnim)),
+            prefix: new HarmonyMethod(typeof(RhythmFixture), nameof(SkipAnimation)));
+        _harmony.Patch(AccessTools.Method(typeof(RunManager), nameof(RunManager.HasAscension)),
+            prefix: new HarmonyMethod(typeof(RhythmFixture), nameof(SelectAscension)));
+
+        object turn = Activator.CreateInstance(TurnStateField.FieldType, [Combat])!;
+        TurnStateField.FieldType.GetProperty("IsInProgress")!.SetValue(turn, true);
+        TurnStateField.FieldType.GetProperty("IsStarting")!.SetValue(turn, false);
+        TurnStateField.SetValue(CombatManager.Instance, turn);
+        CombatManager.Instance.StateTracker.SetState(Combat);
+    }
+
+    /// <summary>将真实遗物挂入玩家栏，让正式派发器负责调用。</summary>
+    public T Give<T>() where T : RelicModel
+    {
+        var relic = (T)ModelDb.Relic<T>().ToMutable();
+        Player.AddRelicInternal(relic, silent: true);
+        return relic;
+    }
+
+    /// <summary>加入独立怪物，准备首意图，并按请求执行原生房间入场接口。</summary>
+    public async Task<T> AddMonster<T>(bool runEntry = false, int position = 0) where T : MonsterModel
+    {
+        var monster = (T)ModelDb.Monster<T>().ToMutable();
+        if (monster is AllKillBandMemberMonster)
+            AccessTools.Method(typeof(AllKillBandMemberMonster), "SetRelayPosition").Invoke(monster, [position]);
+
+        var creature = Combat.CreateCreature(monster, CombatSide.Enemy, BandAllKillBoss.BossSlot);
+        Combat.AddCreature(creature);
+        monster.SetUpForCombat();
+        monster.RollMove(Combat.PlayerCreatures);
+        if (runEntry) await monster.AfterAddedToRoom();
+        return monster;
+    }
+
+    /// <summary>按本体出牌事件合同依次派发手动或自动重放的各个结算。</summary>
+    public async Task FinishPlays(int count, bool auto = false, int replay = 1, bool skill = false)
+    {
+        for (int cardIndex = 0; cardIndex < count; cardIndex++)
+        {
+            CardModel card = skill ? Combat.CreateCard<DefendIronclad>(Player) : Combat.CreateCard<StrikeIronclad>(Player);
+            for (int playIndex = 0; playIndex < replay; playIndex++)
+                await Hook.AfterCardPlayed(Combat, Context, new CardPlay
+                {
+                    Card = card, Player = Player, Target = null, ResultPile = PileType.Discard,
+                    Resources = new ResourceInfo { EnergySpent = 0, EnergyValue = 0, StarsSpent = 0, StarValue = 0 },
+                    IsAutoPlay = auto, PlayIndex = playIndex, PlayCount = replay
+                });
+        }
+    }
+
+    /// <summary>按真实阵营切换边界派发对应回合开始钩子。</summary>
+    public async Task BeginSide(CombatSide side)
+    {
+        if (side == CombatSide.Player && Combat.CurrentSide == CombatSide.Enemy)
+            Combat.RoundNumber++;
+        Combat.CurrentSide = side;
+        var participants = side == CombatSide.Player ? Combat.PlayerCreatures : Combat.Enemies;
+        await Hook.BeforeSideTurnStart(Combat, side, participants);
+        await Hook.AfterSideTurnStart(Combat, side, participants);
+    }
+
+    /// <summary>测试未启动 Godot 窗口，略过可见角色的动画等待。</summary>
+    private static bool SkipAnimation(ref Task __result)
+    {
+        __result = Task.CompletedTask;
+        return false;
+    }
+
+    /// <summary>向真实 AscensionHelper 提供测试选择的原生晋升条件。</summary>
+    private static bool SelectAscension(AscensionLevel level, ref bool __result)
+    {
+        __result = _deadly && level is AscensionLevel.ToughEnemies or AscensionLevel.DeadlyEnemies;
+        return false;
+    }
+
+    /// <summary>移除托管探针与全局战斗状态，避免污染其他测试。</summary>
+    public void Dispose()
+    {
+        _harmony.UnpatchAll(_harmony.Id);
+        TurnStateField.SetValue(CombatManager.Instance, _previousTurnState);
+        CombatManager.Instance.StateTracker.SetState(null!);
+        LocalContext.NetId = _previousNetId;
+        TestMode.IsOn = _previousTestMode;
+        ModelDb.ResetForTest();
+    }
+}
+
+/// <summary>只在房间初始化时提供玩家名单，无需启动本体的地图、解锁和存档系统。</summary>
+public class RhythmRunPlayers : DispatchProxy
+{
+    public Player Player { get; set; } = null!;
+
+    /// <summary>由正式遭遇读取同一玩家及其原生遗物栏。</summary>
+    protected override object Invoke(MethodInfo? targetMethod, object?[]? args) =>
+        targetMethod?.Name == "get_Players" ? new[] { Player } : throw new NotSupportedException(targetMethod?.Name);
+}
+
+/// <summary>通过正式原生钩子观测伤害并改变测试角色实收的格挡和心之壁。</summary>
+public sealed class RhythmProbePower : PowerModel
+{
+    public override PowerType Type => PowerType.None;
+    public override PowerStackType StackType => PowerStackType.Single;
+    public decimal BlockMultiplier { get; set; } = 1m;
+    public decimal? ReceivedWallGain { get; set; }
+    public decimal? ReceivedWallLoss { get; set; }
+    public Action<Creature?, DamageResult>? OnHit { get; set; }
+
+    /// <summary>只修改探针持有者自己的格挡实收倍率。</summary>
+    public override decimal ModifyBlockMultiplicative(Creature target, decimal block, ValueProp props,
+        CardModel? cardSource, CardPlay? cardPlay) => target == Owner ? BlockMultiplier : 1m;
+
+    /// <summary>按需拦截探针持有者心之壁的负增量或正增量。</summary>
+    public override bool TryModifyPowerAmountReceived(PowerModel canonicalPower, Creature target, decimal amount,
+        Creature? applier, out decimal modifiedAmount)
+    {
+        decimal? overrideAmount = amount < 0 ? ReceivedWallLoss : ReceivedWallGain;
+        if (target == Owner && canonicalPower is AtFieldPower && overrideAmount.HasValue)
+        {
+            modifiedAmount = overrideAmount.Value;
+            return true;
+        }
+        modifiedAmount = amount;
+        return false;
+    }
+
+    /// <summary>在原生伤害命中后报告快照并允许从该时机调整测试牌堆。</summary>
+    public override Task AfterDamageReceived(PlayerChoiceContext context, Creature target, DamageResult result,
+        ValueProp props, Creature? dealer, CardModel? cardSource)
+    {
+        if (target == Owner) OnHit?.Invoke(dealer, result);
+        return Task.CompletedTask;
+    }
+}

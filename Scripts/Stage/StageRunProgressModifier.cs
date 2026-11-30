@@ -10,6 +10,7 @@ namespace STS2_Tomorin_Mod.Stage;
 public sealed class StageRunProgressModifier : ModifierModel
 {
     private bool _hasDefeatedFullPowerOblivionis;
+    private bool _isDebugUnlockEnabled;
 
     /// <summary>本局是否已经真实击败过 FullPowerOblivionis。</summary>
     [SavedProperty]
@@ -20,6 +21,18 @@ public sealed class StageRunProgressModifier : ModifierModel
         {
             AssertMutable();
             _hasDefeatedFullPowerOblivionis = value;
+        }
+    }
+
+    /// <summary>本局是否通过控制台解锁了舞台和剧情分支。</summary>
+    [SavedProperty]
+    public bool IsDebugUnlockEnabled
+    {
+        get => _isDebugUnlockEnabled;
+        set
+        {
+            AssertMutable();
+            _isDebugUnlockEnabled = value;
         }
     }
 

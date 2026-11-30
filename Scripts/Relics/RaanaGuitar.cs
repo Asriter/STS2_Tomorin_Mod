@@ -8,6 +8,8 @@ using MegaCrit.Sts2.Core.Localization.DynamicVars;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.RelicPools;
 using STS2_Tomorin_Mod.Cards.Collections;
+using STS2_Tomorin_Mod.Encounters;
+using STS2_Tomorin_Mod.Relics.AllKill;
 
 namespace STS2_Tomorin_Mod.Relics;
 
@@ -26,11 +28,12 @@ public class RaanaGuitar : BaseRelicModel
     };
 
     /// <summary>
-    /// 当卡牌被消耗时，若为吃剩的巴菲则回复1点生命值
+    /// 消耗吃剩的巴菲时回复生命。皆杀乐奈存活期间封印此效果。
     /// </summary>
     public override async Task AfterCardExhausted(PlayerChoiceContext choiceContext, CardModel card,
         bool causedByEthereal)
     {
+        if (AllKillRelicLifecycle.IsSuppressed(Owner, BandMemberKind.Raana)) return;
         if (card is LeftoverBuffet && card.Owner == Owner)
         {
             Flash();

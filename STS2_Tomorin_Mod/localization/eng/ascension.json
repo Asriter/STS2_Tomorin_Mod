@@ -1,0 +1,8 @@
+{
+  "DREAD.STS2_TOMORIN_MOD-ANON.description": "Each player draws [blue]1[/blue] fewer card in their opening hand.",
+  "DREAD.STS2_TOMORIN_MOD-TAKI.description": "All players and enemies gain [blue]3[/blue] [gold]Strength[/gold] when they enter combat.",
+  "DREAD.STS2_TOMORIN_MOD-SOYO.description": "All enemies take [blue]25%[/blue] less damage.",
+  "DREAD.STS2_TOMORIN_MOD-RAANA.description": "Each player loses [blue]10[/blue] Gold when they play their [blue]8th[/blue] card of the turn. Gold can go below zero.",
+  "DREAD.STS2_TOMORIN_MOD-CRYCHIC.description": "At the start of each enemy turn, all enemies gain [blue]5[/blue] [gold]Heart Wall[/gold].",
+  "DREAD.STS2_TOMORIN_MOD-OBLIVIONIS.description": "Each enemy gains one random weakened band member power when it enters combat."
+}

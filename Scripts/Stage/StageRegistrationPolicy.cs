@@ -3,7 +3,6 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Acts;
 using MegaCrit.Sts2.Core.Runs;
 using STS2_Tomorin_Mod.Acts;
-using STS2_Tomorin_Mod.Characters;
 
 namespace STS2_Tomorin_Mod.Stage;
 
@@ -17,21 +16,10 @@ public static class StageRegistrationPolicy
     /// </summary>
     /// <param name="players">新 Run 的完整玩家列表。</param>
     /// <param name="gameMode">新 Run 的游戏模式。</param>
-    /// <returns>非每日挑战且至少包含一名 Tomorin 时返回 <see langword="true"/>。</returns>
+    /// <returns>非每日挑战且队伍非空时返回 <see langword="true"/>。</returns>
     public static bool ShouldRegister(IReadOnlyList<Player> players, GameMode gameMode)
     {
-        return ShouldRegister(gameMode == GameMode.Daily, players.Select(player => player.Character is Tomorin));
-    }
-
-    /// <summary>
-    /// 使用与游戏模型无关的语义输入判断基础注册资格，供确定性策略测试复用。
-    /// </summary>
-    /// <param name="isDaily">当前是否为每日挑战。</param>
-    /// <param name="tomorinPlayers">逐玩家表示其是否为 Tomorin 的序列。</param>
-    /// <returns>非每日挑战且序列中至少存在一名 Tomorin 时返回 <see langword="true"/>。</returns>
-    public static bool ShouldRegister(bool isDaily, IEnumerable<bool> tomorinPlayers)
-    {
-        return !isDaily && tomorinPlayers.Any(isTomorin => isTomorin);
+        return gameMode != GameMode.Daily && players.Count > 0;
     }
 
     /// <summary>

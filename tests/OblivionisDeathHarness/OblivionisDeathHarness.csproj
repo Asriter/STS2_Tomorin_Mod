@@ -6,8 +6,13 @@
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- 未发布的测试宿主不提供本地化资源，其引用的生产项目单独执行本地化检查。 -->
+    <NoWarn>$(NoWarn);STS001;STS002;STS003</NoWarn>
+    <!-- 向 Godot 源生成器提供实际项目根目录。 -->
+    <GodotProjectDir>$(MSBuildProjectDirectory)/../..</GodotProjectDir>
   </PropertyGroup>
   <ItemGroup>
+    <CompilerVisibleProperty Include="GodotProjectDir" />
     <Compile Include="*.testcs" />
     <PackageReference Include="Alchyr.Sts2.BaseLib" Version="*" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />

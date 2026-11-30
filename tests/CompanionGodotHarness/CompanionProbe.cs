@@ -11,6 +11,7 @@ using MegaCrit.Sts2.Core.Nodes.Vfx.Utilities;
 using STS2_Tomorin_Mod.Commands;
 using STS2_Tomorin_Mod.Companions;
 
+/// <summary>在真实 Godot 和发布包中验证队友表现、资源缓存与回收。</summary>
 public partial class CompanionProbe : Node
 {
     private int _checks;
@@ -20,6 +21,7 @@ public partial class CompanionProbe : Node
     private FixtureEncounter _encounter = new();
     private int _fixtureId;
 
+    /// <summary>运行全部探针检查，释放测试宿主的播放实例，再请求引擎退出。</summary>
     public override async void _Ready()
     {
         try
@@ -40,9 +42,7 @@ public partial class CompanionProbe : Node
             VerifyGuards();
             await VerifyNativeSpine();
             await VerifyCleanup();
-            STS2_Tomorin_Mod.Audio.CustomAudioController.Reset();
-            PreloadManager.Cache.Clear();
-            await Frame();
+            await ReleaseTestAssets();
             GD.Print($"COMPANION_GODOT_PASS checks={_checks}");
             GetTree().Quit();
         }
@@ -189,6 +189,7 @@ public partial class CompanionProbe : Node
         }
     }
 
+    /// <summary>核对召唤与语音只取用本房间已预加载的真实资源。</summary>
     private void VerifyPreloadContract()
     {
         var roster = _encounter.AllowedCompanions;
@@ -313,6 +314,35 @@ public partial class CompanionProbe : Node
         Check(!GodotObject.IsInstanceValid(resummoned), "room exit frees owned companion subtree");
         NCombatRoom.Instance = null;
         Check(CompanionCmd.Summon(_player, scene) is null, "no room does not create orphan");
+    }
+
+    /// <summary>停播后等待原生混音和主线程处理播放清理，再释放测试缓存。</summary>
+    private async Task ReleaseTestAssets()
+    {
+        STS2_Tomorin_Mod.Audio.CustomAudioController.Reset();
+        await Frame();
+        const ulong timeoutUsec = 3_000_000;
+        ulong previousMixBoundary = Time.GetTicksUsec();
+        ulong deadline = previousMixBoundary + timeoutUsec;
+
+        // 两次新的混音开始证明第一次停播后的混音已经完成。
+        for (int mix = 0; mix < 2; mix++)
+        {
+            ulong sampledAt;
+            do
+            {
+                await Frame();
+                sampledAt = Time.GetTicksUsec();
+                if (sampledAt >= deadline)
+                    throw new InvalidOperationException("Test audio mixer did not advance after stopping playback.");
+            }
+            while (AudioServer.GetTimeSinceLastMix() >= (sampledAt - previousMixBoundary) / 1_000_000.0);
+            previousMixBoundary = Time.GetTicksUsec();
+        }
+
+        await Frame();
+        PreloadManager.Cache.Clear();
+        await Frame();
     }
 
     private PackedScene MakeScene(bool animated = false)

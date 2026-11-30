@@ -4,6 +4,7 @@ using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Powers;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Localization;
+using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes.Vfx;
 using STS2_Tomorin_Mod.Audio;
 using STS2_Tomorin_Mod.Commands;
@@ -51,7 +52,7 @@ public sealed class ShadowTomorinFutureTransitionPower : BasePowerModel
         creature != Owner || Transition.Phase == TrueShadowTransitionPhase.Armed;
 
     /// <summary>首次真实死亡时播放结局台词并登记专用 Move；等待玩家结束回合后才执行转场。</summary>
-    public override Task AfterDeath(PlayerChoiceContext choiceContext, Creature creature,
+    public override Task AfterDeath(PlayerChoiceContext choiceContext, Creature creature, CardModel? source,
         bool wasRemovalPrevented, float deathAnimLength)
     {
         if (!wasRemovalPrevented && creature == Owner && creature.IsDead &&

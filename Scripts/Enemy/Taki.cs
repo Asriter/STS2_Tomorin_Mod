@@ -186,12 +186,19 @@ public class Taki : CustomMonsterModel
             [new MultiAttackIntent(PhaseOneNormalAtk, PhaseOneNormalAtkCount)]);
         var phaseOneThirdState = new MoveState("PHASE_ONE_THIRD_STATE", PhaseOneThirdState,
             new MultiAttackIntent(PhaseOneBigAtk, PhaseOneBigAtkCount));
-        ChangePhaseTwo = new MoveState("CHANGE_PHASE_TWO_STATE", ChangePhaseTwoState, [new BuffIntent()]);
+        // 反伤可在旧攻击执行中触发转阶段；下回合 RollMove 必须保留尚未执行的转阶段意图。
+        ChangePhaseTwo = new MoveState("CHANGE_PHASE_TWO_STATE", ChangePhaseTwoState, [new BuffIntent()])
+        {
+            MustPerformOnceBeforeTransitioning = true
+        };
         var phaseTwoAtk = new MoveState("PHASE_TWO_ATK_STATE", PhaseTwoAttackState,
             [new MultiAttackIntent(PhaseTwoCardAtk, PhaseTwoCardAtkCount), new StatusIntent(PhaseTwoCardCount)]);
         var phaseTwoBuff = new MoveState("PHASE_TWO_BUFF_STATE", PhaseTwoBuffState,
             [new DefendIntent(), new BuffIntent()]);
-        ChangePhaseThree = new MoveState("CHANGE_PHASE_THREE_STATE", ChangePhaseThreeState, [new BuffIntent()]);
+        ChangePhaseThree = new MoveState("CHANGE_PHASE_THREE_STATE", ChangePhaseThreeState, [new BuffIntent()])
+        {
+            MustPerformOnceBeforeTransitioning = true
+        };
         var phaseThree = new MoveState("PHASE_THREE_STATE", PhaseThreeState,
             new MultiAttackIntent(PhaseThreeAtk, PhaseThreeAtkCount));
 

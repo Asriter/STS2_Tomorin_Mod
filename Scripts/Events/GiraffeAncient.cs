@@ -3,15 +3,13 @@ using BaseLib.Extensions;
 using BaseLib.Utils;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Acts;
 using MegaCrit.Sts2.Core.Runs;
-using STS2_Tomorin_Mod.Characters;
 using STS2_Tomorin_Mod.Relics;
 
 namespace STS2_Tomorin_Mod.Events;
 
 /// <summary>
-/// 表示只为包含 Tomorin 的队伍开放、且仅属于 Stage 的“舞台的长颈鹿”先古之民事件。
+/// 表示仅属于 Stage 的“舞台的长颈鹿”先古之民事件。
 /// </summary>
 public sealed class GiraffeAncient : CustomAncientModel
 {
@@ -81,10 +79,10 @@ public sealed class GiraffeAncient : CustomAncientModel
     /// 判断当前队伍是否允许进入事件。
     /// </summary>
     /// <param name="runState">当前局的运行状态。</param>
-    /// <returns>当队伍非空且至少有一名玩家为 Tomorin 时返回 <see langword="true"/>。</returns>
+    /// <returns>当队伍非空时返回 <see langword="true"/>。</returns>
     public override bool IsAllowed(IRunState runState)
     {
-        return runState.Players.Count > 0 && runState.Players.Any(player => player.Character is Tomorin);
+        return runState.Players.Count > 0;
     }
 
     /// <summary>

@@ -15,12 +15,14 @@ using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.ValueProps;
 using STS2_Tomorin_Mod.Cards.Base;
+using STS2_Tomorin_Mod.Relics.AllKill;
 
 namespace STS2_Tomorin_Mod.Powers;
 
 /// <summary>
 /// 心之壁
 /// 你的回合结束时，你可以保留当前心之壁层数的格挡；被攻击时，反击造成伤害；受到伤害时，心之壁减少那个数值的层数。
+/// 损坏的贝斯只会在自然减半时转移实际失去的层数。
 /// </summary>
 public class AtFieldPower : BasePowerModel
 {
@@ -98,8 +100,7 @@ public class AtFieldPower : BasePowerModel
     }
 
     /// <summary>
-    /// 当前心之壁层数减半
-    /// 如果有“曾经的归宿”则不减半
+    /// 在本方回合开始时自然减半，保留原有豁免并通知损坏的贝斯。
     /// </summary>
     /// <param name="side"></param>
     /// <param name="combatState"></param>
@@ -108,8 +109,16 @@ public class AtFieldPower : BasePowerModel
     {
         if (side == Owner.Side && !Owner.HasPower<OnceHomePower>() && !Owner.HasPower<TakiAtFieldPower>())
         {
-            int amount = Amount / 2;
-            await PowerCmd.ModifyAmount(new ThrowingPlayerChoiceContext(),this, amount - Amount, null, null);
+            Creature owner = Owner;
+            int before = Amount;
+            var context = new ThrowingPlayerChoiceContext();
+            await PowerCmd.ModifyAmount(context, this, before / 2 - before, null, null);
+
+            if (owner.Player?.GetRelic<BrokenSoyoBass>() is { } bass)
+            {
+                int remaining = owner.GetPower<AtFieldPower>()?.Amount ?? 0;
+                await bass.AfterNaturalAtFieldLoss(context, before - remaining);
+            }
         }
     }
 

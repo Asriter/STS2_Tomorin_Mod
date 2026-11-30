@@ -2,8 +2,10 @@ using System.Collections.Generic;
 using BaseLib.Abstracts;
 using MegaCrit.Sts2.Core.Bindings.MegaSpine;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Dread;
 using MegaCrit.Sts2.Core.Models.Encounters;
 using MegaCrit.Sts2.Core.Rooms;
+using STS2_Tomorin_Mod.Dread;
 using STS2_Tomorin_Mod.Enemy;
 
 namespace STS2_Tomorin_Mod.Encounters;
@@ -65,6 +67,8 @@ public class OblivionisBoss : CustomEncounterModel
         (ModelDb.Monster<Oblivionis>().ToMutable(), OblvnsSlot),
         // (ModelDb.Monster<FullPowerOblivionis>().ToMutable(), _dolrisSlot),
     ];
+
+    public override DominionModel GetDominion() => ModelDb.Dominion<OblivionisDominion>();
 
     public override IEnumerable<MonsterModel> AllPossibleMonsters =>
     [

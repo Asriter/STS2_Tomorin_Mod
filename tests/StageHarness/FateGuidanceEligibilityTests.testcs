@@ -1,13 +1,19 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using HarmonyLib;
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Events;
+using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Characters;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Runs.History;
 using MegaCrit.Sts2.Core.Saves;
+using STS2_Tomorin_Mod.Characters;
 using STS2_Tomorin_Mod.Encounters;
+using STS2_Tomorin_Mod.Events;
 using STS2_Tomorin_Mod.Relics;
 using STS2_Tomorin_Mod.Stage;
 using Xunit;
@@ -25,11 +31,15 @@ public sealed class FateGuidanceEligibilityTests : IDisposable
     private static readonly Dictionary<string, ReadSaveResult<RunHistory>> Histories = [];
     private static int _historyReads;
 
+    /// <summary>使用内存历史和本地化占位读取来测试真实选项和存档资格。</summary>
     public FateGuidanceEligibilityTests()
     {
         ModelDb.ResetForTest();
         ModelDb.Init([
-            typeof(Acts.Stage), typeof(ShadowTomorinBoss), typeof(TrueShadowTomorinBoss),
+            typeof(Acts.Stage), typeof(ShadowTomorinBoss), typeof(TrueShadowTomorinBoss), typeof(BandAllKillBoss),
+            typeof(OblivionisBoss),
+            typeof(StageRunProgressModifier),
+            typeof(FateGuidance), typeof(Ironclad), typeof(Tomorin),
             typeof(AnonGuitar), typeof(RaanaGuitar), typeof(TakiDrum), typeof(SoyoBase), typeof(NormalPencil),
         ]);
         _saves = (SaveManager)RuntimeHelpers.GetUninitializedObject(typeof(SaveManager));
@@ -42,27 +52,128 @@ public sealed class FateGuidanceEligibilityTests : IDisposable
             prefix: new HarmonyMethod(typeof(FateGuidanceEligibilityTests), nameof(GetHistoryNames)));
         _harmony.Patch(AccessTools.Method(typeof(SaveManager), nameof(SaveManager.LoadRunHistory)),
             prefix: new HarmonyMethod(typeof(FateGuidanceEligibilityTests), nameof(LoadHistory)));
+        _harmony.Patch(AccessTools.Method(typeof(LocString), nameof(LocString.GetIfExists)),
+            prefix: new HarmonyMethod(typeof(FateGuidanceEligibilityTests), nameof(ResolveLocString)));
+        _harmony.Patch(AccessTools.Method(typeof(LocString), nameof(LocString.GetFormattedText), Type.EmptyTypes),
+            prefix: new HarmonyMethod(typeof(FateGuidanceEligibilityTests), nameof(FormatLocString)));
+        _harmony.Patch(AccessTools.Method(typeof(LocString), nameof(LocString.Exists), [typeof(string), typeof(string)]),
+            prefix: new HarmonyMethod(typeof(FateGuidanceEligibilityTests), nameof(LocStringExists)));
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void FutureRouteRequiresAllThreeConditions(bool completedNormalEnding)
+    public void AdvancedRoutesRequireSoloTomorinWithAllInstrumentsAndNormalVictory(bool completedNormalEnding)
     {
         if (completedNormalEnding)
             Histories["normal.run"] = new(CreateHistory());
 
         // 穷举乐器组合；额外无关遗物和重复吉他都不能替代缺少的乐器。
+        foreach (bool isTomorin in new[] { false, true })
         for (int playerCount = 1; playerCount <= 4; playerCount++)
         for (int mask = 0; mask < 16; mask++)
         {
-            Player player = CreatePlayer(playerCount, mask);
+            Player player = CreatePlayer(playerCount, mask, isTomorin);
             int readsBefore = _historyReads;
-            Assert.Equal(playerCount == 1 && mask == 15 && completedNormalEnding,
+            Assert.Equal(isTomorin && playerCount == 1 && mask == 15 && completedNormalEnding,
                 StageFutureEndingEligibility.IsEligible(player));
-            if (playerCount > 1 || mask != 15)
+            if (!isTomorin || playerCount > 1 || mask != 15)
                 Assert.Equal(readsBefore, _historyReads);
         }
+    }
+
+    /// <summary>通过本体 EventOption 验证两条高级路线的锁定状态和选中时的首领替换。</summary>
+    [Theory]
+    [InlineData(false, false, 1, 0, 0)]
+    [InlineData(true, false, 1, 15, 1)]
+    [InlineData(true, true, 2, 15, 2)]
+    [InlineData(true, true, 1, 14, 1)]
+    [InlineData(false, true, 1, 15, 1)]
+    [InlineData(false, true, 1, 15, 2)]
+    [InlineData(true, true, 1, 15, 1)]
+    [InlineData(true, true, 1, 15, 2)]
+    public async Task AdvancedRoutesUseNativeOptionsAndChangePrimaryBossWhenEligible(
+        bool isTomorin, bool completedNormalEnding, int playerCount, int relicMask, int optionIndex)
+    {
+        if (completedNormalEnding)
+            Histories["normal.run"] = new(CreateHistory());
+
+        Player owner = CreatePlayer(playerCount, relicMask, isTomorin);
+        var act = ModelDb.Act<Acts.Stage>().ToMutable();
+        act.SetBossEncounter(ModelDb.Encounter<ShadowTomorinBoss>().ToMutable());
+        var secondary = ModelDb.Encounter<OblivionisBoss>().ToMutable();
+        act.SetSecondBossEncounter(secondary);
+        SetField(owner.RunState, "<Acts>k__BackingField", new ActModel[] { act });
+
+        var guidance = (FateGuidance)ModelDb.Event<FateGuidance>().ToMutable();
+        AccessTools.PropertySetter(typeof(EventModel), nameof(EventModel.Owner)).Invoke(guidance, [owner]);
+        var options = (IReadOnlyList<EventOption>)AccessTools
+            .Method(typeof(FateGuidance), "GenerateInitialOptions").Invoke(guidance, null)!;
+        bool eligible = isTomorin && completedNormalEnding && playerCount == 1 && relicMask == 15;
+        Assert.False(options[0].IsLocked);
+        Assert.EndsWith(".ChooseCrychic", options[0].TextKey);
+        Assert.Equal(!eligible, options[1].IsLocked);
+        Assert.EndsWith(eligible ? ".ChooseOblivionis" : ".ChooseOblivionisLocked", options[1].TextKey);
+        Assert.Equal(!eligible, options[2].IsLocked);
+        Assert.EndsWith(eligible ? ".ChooseTaki" : ".ChooseTakiLocked", options[2].TextKey);
+
+        await options[optionIndex].Chosen();
+        Assert.Same(secondary, act.SecondBossEncounter);
+        if (eligible)
+        {
+            Assert.IsType(optionIndex == 1 ? typeof(TrueShadowTomorinBoss) : typeof(BandAllKillBoss), act.BossEncounter);
+            Assert.True(guidance.IsFinished);
+        }
+        else
+        {
+            Assert.IsType<ShadowTomorinBoss>(act.BossEncounter);
+            Assert.Equal(optionIndex == 0, guidance.IsFinished);
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task DebugUnlockOffersBothRoutesWithoutHistoryOrInstruments(int optionIndex)
+    {
+        Player owner = CreatePlayer(playerCount: 1, relicMask: 0, isTomorin: false);
+        var act = ModelDb.Act<Acts.Stage>().ToMutable();
+        act.SetBossEncounter(ModelDb.Encounter<ShadowTomorinBoss>().ToMutable());
+        SetField(owner.RunState, "<Acts>k__BackingField", new ActModel[] { act });
+        var progress = (StageRunProgressModifier)ModelDb.Modifier<StageRunProgressModifier>().ToMutable();
+        SetField(owner.RunState, "<Modifiers>k__BackingField", new List<ModifierModel> { progress });
+
+        var guidance = (FateGuidance)ModelDb.Event<FateGuidance>().ToMutable();
+        AccessTools.PropertySetter(typeof(EventModel), nameof(EventModel.Owner)).Invoke(guidance, [owner]);
+        var generate = AccessTools.Method(typeof(FateGuidance), "GenerateInitialOptions");
+        var lockedOptions = (IReadOnlyList<EventOption>)generate.Invoke(guidance, null)!;
+        Assert.True(lockedOptions[1].IsLocked);
+        Assert.True(lockedOptions[2].IsLocked);
+        AccessTools.Method(typeof(EventModel), "SetEventState")
+            .Invoke(guidance, [guidance.InitialDescription, lockedOptions]);
+
+        progress.IsDebugUnlockEnabled = true;
+        AccessTools.Method(typeof(FateGuidance), "RefreshDebugOptions").Invoke(guidance, null);
+        var options = guidance.CurrentOptions;
+        Assert.False(options[1].IsLocked);
+        Assert.False(options[2].IsLocked);
+        int historyReads = _historyReads;
+        _harmony.Patch(AccessTools.Method(typeof(RelicCmd), nameof(RelicCmd.Obtain),
+                [typeof(RelicModel), typeof(Player), typeof(int)]),
+            prefix: new HarmonyMethod(typeof(FateGuidanceEligibilityTests), nameof(ObtainWithoutPresentation)));
+
+        await options[optionIndex].Chosen();
+        Assert.Equal(historyReads, _historyReads);
+        Assert.True(guidance.IsFinished);
+        Assert.IsType(optionIndex == 1 ? typeof(TrueShadowTomorinBoss) : typeof(BandAllKillBoss), act.BossEncounter);
+        Assert.Equal(optionIndex == 1 ? 1 : 5, owner.Relics.Count);
+    }
+
+    private static bool ObtainWithoutPresentation(RelicModel relic, Player player, ref Task<RelicModel> __result)
+    {
+        player.AddRelicInternal(relic, silent: true);
+        __result = Task.FromResult(relic);
+        return false;
     }
 
     [Theory]
@@ -165,7 +276,7 @@ public sealed class FateGuidanceEligibilityTests : IDisposable
         }]],
     };
 
-    private static Player CreatePlayer(int playerCount, int relicMask)
+    private static Player CreatePlayer(int playerCount, int relicMask, bool isTomorin)
     {
         RelicModel[] instruments = [ModelDb.Relic<AnonGuitar>(), ModelDb.Relic<RaanaGuitar>(),
             ModelDb.Relic<TakiDrum>(), ModelDb.Relic<SoyoBase>()];
@@ -174,14 +285,38 @@ public sealed class FateGuidanceEligibilityTests : IDisposable
         if ((relicMask & 1) != 0) relics.Add(ModelDb.Relic<AnonGuitar>());
         var player = (Player)RuntimeHelpers.GetUninitializedObject(typeof(Player));
         var run = (RunState)RuntimeHelpers.GetUninitializedObject(typeof(RunState));
+        CharacterModel character = isTomorin ? ModelDb.Character<Tomorin>() : ModelDb.Character<Ironclad>();
+        SetField(player, "<Character>k__BackingField", character);
         SetField(player, "_relics", relics);
         SetField(player, "_runState", run);
         SetField(run, "_players", Enumerable.Repeat(player, playerCount).ToList());
+        SetField(run, "<Modifiers>k__BackingField", new List<ModifierModel>());
         return player;
     }
 
     private static void SetField(object target, string name, object? value) =>
         target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(target, value);
+
+    /// <summary>为本体选项提供本地化对象，独立的包检查验证真实双语键存在。</summary>
+    private static bool ResolveLocString(string __0, string __1, ref LocString __result)
+    {
+        __result = new LocString(__0, __1);
+        return false;
+    }
+
+    /// <summary>替代角色占位文本的最终格式化，事件选项仍由原生对象构造。</summary>
+    private static bool FormatLocString(LocString __instance, ref string __result)
+    {
+        __result = __instance.LocEntryKey;
+        return false;
+    }
+
+    /// <summary>资源存在性另由双语包验证，测试宿主只提供锁定选项需要的查表成功结果。</summary>
+    private static bool LocStringExists(ref bool __result)
+    {
+        __result = true;
+        return false;
+    }
 
     private static bool GetSaveManager(ref SaveManager __result) { __result = _saves; return false; }
     private static bool GetHistoryNames(ref List<string> __result) { __result = Histories.Keys.ToList(); return false; }

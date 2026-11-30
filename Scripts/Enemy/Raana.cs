@@ -71,7 +71,7 @@ public class Raana : CustomMonsterModel
         CombatManager.Instance.CombatEnded += OnAfterCombatEnd;
 
         var context = new ThrowingPlayerChoiceContext();
-        await PowerCmd.Apply<RaanaInterestPower>(context, Creature, 1, Creature, null);
+        await PowerCmd.Apply<RaanaInterestPower>(context, Creature, RaanaInterestPower.InitialAmount, Creature, null);
 
         if (CombatState.Players.Any(HasRelic<MatchaParfait>))
         {
@@ -175,12 +175,12 @@ public class Raana : CustomMonsterModel
             return _s4LowState;
         }
 
-        if (interestPower.Amount < interestPower.LowThreshold)
+        if (interestPower.CurrentInterest < interestPower.MidThreshold)
         {
             return _s4LowState;
         }
 
-        if (interestPower.Amount < interestPower.HighThreshold)
+        if (interestPower.CurrentInterest < interestPower.HighThreshold)
         {
             return _s4MidState;
         }

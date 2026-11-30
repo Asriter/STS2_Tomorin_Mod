@@ -1,0 +1,30 @@
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Nodes.Relics;
+using STS2_Tomorin_Mod.Enemy;
+using Xunit;
+
+namespace TrueShadowStoryHarness;
+
+public sealed class EndingRelicVfxPatchTests
+{
+    [Fact]
+    public void HarmonyRegistersEndingTransitionOnNativeRelicAnimation()
+    {
+        var harmony = new Harmony("Tomorin.Tests.EndingRelicVfx");
+        var animation = AccessTools.Method(typeof(NRelicInventory), nameof(NRelicInventory.AnimateRelic));
+        var patchType = typeof(TrueShadowTomorin).Assembly.GetType(
+            "STS2_Tomorin_Mod.Patch.EndingRelicInventoryVfxPatch", throwOnError: true)!;
+        try
+        {
+            harmony.CreateClassProcessor(patchType).Patch();
+
+            var patches = Harmony.GetPatchInfo(animation);
+            Assert.NotNull(patches);
+            Assert.Contains(patches.Prefixes, prefix => prefix.owner == harmony.Id);
+        }
+        finally
+        {
+            harmony.UnpatchAll(harmony.Id);
+        }
+    }
+}

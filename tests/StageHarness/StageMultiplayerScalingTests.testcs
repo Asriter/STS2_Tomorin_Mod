@@ -6,7 +6,6 @@ using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Acts;
-using MegaCrit.Sts2.Core.Models.Singleton;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.ValueProps;
 using STS2_Tomorin_Mod.Encounters;
@@ -66,7 +65,7 @@ public sealed class StageMultiplayerScalingTests : IDisposable
     {
         RunState state = InstallRun(true, 3, players);
         var scaling = Uninitialized<MultiplayerScalingModel>();
-        scaling.Initialize(state);
+        scaling.OnRunCreated(state);
         var combat = Uninitialized<CombatState>();
         SetField(combat, "_encounter", Encounter(boss));
         scaling.OnCombatEntered(combat);

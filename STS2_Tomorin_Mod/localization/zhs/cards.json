@@ -1,4 +1,8 @@
 {
+  "STS2_TOMORIN_MOD-ISOLATED.title": "孤立",
+  "STS2_TOMORIN_MOD-ISOLATED.description": "此牌在手牌中时，回合开始少抽{DrawReduction}张牌。消耗时，随机弃掉另一张手牌。",
+  "STS2_TOMORIN_MOD-BORED.title": "无趣",
+  "STS2_TOMORIN_MOD-BORED.description": "",
   "STS2_TOMORIN_MOD-UTAKOTOBA_ANCIENT.title": "诗超绊",
   "STS2_TOMORIN_MOD-UTAKOTOBA_ANCIENT.description": "[blue]即使迷茫，我们也要继续前进！[/blue]",
   "STS2_TOMORIN_MOD-CANNOT_BEING_HUMAN.enemyDescription": "获得[blue]1[/blue]层[gold]敏捷[/gold]。获得[blue]10[/blue]层[gold]心之壁[/gold]。",

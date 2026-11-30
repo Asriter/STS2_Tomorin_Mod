@@ -62,8 +62,7 @@ Assert-Contains $eventSource "RelicOption" "长颈鹿事件选项必须通过遗
 Assert-Contains $eventSource "IsValidForAct" "长颈鹿事件必须声明章节可用性接口。"
 Assert-Contains $eventSource "act\s+is\s+STS2_Tomorin_Mod\.Acts\.Stage" "长颈鹿事件必须仅属于 Stage 章节。"
 Assert-Contains $eventSource "IsAllowed" "长颈鹿事件必须声明队伍可用性接口。"
-Assert-Contains $eventSource "Players\.Any" "长颈鹿事件必须检查队伍中是否存在 Tomorin。"
-Assert-Contains $eventSource "player\.Character\s+is\s+Tomorin" "长颈鹿事件必须允许包含任意 Tomorin 的队伍进入。"
+Assert-Contains $eventSource "Players\.Count\s*>\s*0" "长颈鹿事件必须允许任意非空队伍进入。"
 Assert-Contains $baseRelicSource "class\s+GiraffeStageDeviceRelic\s*:\s*BaseRelicModel" "舞台装置必须继承统一的基础遗物类。"
 Assert-Contains $baseRelicSource "RelicRarity\.Ancient" "舞台装置必须归类为先古遗物，才能显示在百科的长颈鹿分类中。"
 

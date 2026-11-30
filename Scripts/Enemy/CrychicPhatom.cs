@@ -231,15 +231,15 @@ public class CrychicPhatom : CustomMonsterModel
     #region Phase 1 Moves
 
     /// <summary>
-    /// 战斗初始化: 给所有玩家挂 CrychicRememberPower(1层)
+    /// 战斗初始化: 给所有玩家挂 CrychicRememberPower（0层）。
     /// </summary>
     private async Task InitMove(IReadOnlyList<Creature> targets)
     {
+        var choiceContext = new ThrowingPlayerChoiceContext();
         await PowerCmd.Apply<CrychicRememberPower>(
-            new MegaCrit.Sts2.Core.GameActions.Multiplayer.ThrowingPlayerChoiceContext(),
-            targets, 1, base.Creature, null);
+            choiceContext, targets, CrychicRememberPower.InitialAmount, base.Creature, null);
         
-        await PowerCmd.Apply<CrychicPhantomCounterPower>( new ThrowingPlayerChoiceContext(), targets, 1, base.Creature, null);
+        await PowerCmd.Apply<CrychicPhantomCounterPower>(choiceContext, targets, 1, base.Creature, null);
         
         
         // await CardPileCmd.AddToCombatAndPreview<CrychicPhantomState>(targets, PileType.Hand, PhaseOneState, null);
@@ -320,10 +320,7 @@ public class CrychicPhatom : CustomMonsterModel
         decimal totalStacks = 0;
         foreach (var creature in targets)
         {
-            if (creature.HasPower<CrychicRememberPower>())
-            {
-                totalStacks += creature.GetPower<CrychicRememberPower>().Amount;
-            }
+            totalStacks += creature.GetPower<CrychicRememberPower>()?.RememberStacks ?? 0;
         }
 
         // 2. 计算新HP（含多人缩放）

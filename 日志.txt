@@ -257,3 +257,9 @@
 - 按实际 WAV 时长延长四句剧情对白的等待时间，避免录音被提前截断。
 - 完整回归 29 入口经失败项修复复验全部通过；另有队友、结局影片、剧情生命和 Temari 共存意图 UI 四组探针通过，遗物跨平台注册七场景通过。CardIntent 187、对话 Debug/Release 各88、剧情80、队友130项通过；发布 PCK Spine 220检查/1431帧通过。
 - Release build 与完整 publish 成功；安装包包含 Mod DLL/PCK/清单与 BaseLib 3.4.7，README 安装路径和版本链接同步更新。验证证据和发布附件暂存于 build/release-v0.4.2；完整游戏手动验收仍独立保留。
+
+2026-11-30　第四层皆杀结局四人车轮战 Boss
+- 方案来自 TomorinMod 知识库 designs/第四层皆杀结局四人车轮战 Boss 实现设计.md。按用户当日补充，聚焦采用与女王锁链、回忆漩涡相同的原生卡牌附着，提供牌面和悬浮说明。
+- 接入命运指引第三选项、四名独立 Boss 与英中资源。出场依当前遗物栏顺序，完成封印、同槽接力、损坏乐器原位替换、最终胜利和原生房间恢复。配套测试适配本机游戏的先古遗物选项接口，Godot 队友探针退出前等待实际音频混音完成。
+- dotnet build、dotnet publish 均成功。真实发布包核验 808 项资源路径、102 份源文本及 65 份原始音频，零失败。主流程和 gpt-6.1-terra 独立验证各通过全部 30 个入口，其中剧情与接力宿主 113 项、节拍宿主 11 项。Android 遗物注册七个场景、真实 Temari 共存 UI、生命演出、源场景与 PCK 结局补充验证通过。队友探针独立连续两次各通过 130 项，正常退出。
+- 验证报告见 local-tests/all-kill-verification/final/results.json 和 local-tests/all-kill-verification/independent/results.json。待办保留最终图标与卡图、用户整局实机验收、第三结局专属影片文本与胜利画面。

@@ -47,7 +47,7 @@ public sealed class ShadowTomorin : BaseCardIntentMonsterModel
         SetMoveImmediate(_futureTransitionState, forceTransition: true);
         if (Creature.GetCreatureNode() is { } node)
         {
-            node.ToggleIsInteractable(false);
+            node.SetIsInteractable(false, changeVisibilityImmediately: true);
             node.IntentContainer.Hide();
         }
     }

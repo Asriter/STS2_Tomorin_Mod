@@ -17,6 +17,7 @@ using MegaCrit.Sts2.Core.ValueProps;
 using STS2_Tomorin_Mod.Cards;
 using STS2_Tomorin_Mod.Enemy.CardIntents;
 using STS2_Tomorin_Mod.Commands;
+using STS2_Tomorin_Mod.Patch;
 using STS2_Tomorin_Mod.Powers;
 using STS2_Tomorin_Mod.Relics;
 
@@ -172,8 +173,12 @@ public sealed class TrueShadowTomorin : BaseCardIntentMonsterModel
     private async Task GrantBandRelicAsync<TRelic>() where TRelic : GoodEndingRelic
     {
         foreach (var player in CombatState.Players)
-            if (player.Creature.IsAlive && !player.Relics.OfType<TRelic>().Any())
-                await RelicCmd.Obtain<TRelic>(player);
+        {
+            if (!player.Creature.IsAlive || player.Relics.OfType<TRelic>().Any()) continue;
+            RelicModel relic = ModelDb.Relic<TRelic>().ToMutable();
+            using var transition = EndingRelicInventoryVfxPatch.RegisterTransition(player, relic);
+            await RelicCmd.Obtain(relic, player);
+        }
     }
 
     private async Task RemoveBandRelicsAsync<TRelic>() where TRelic : RelicModel

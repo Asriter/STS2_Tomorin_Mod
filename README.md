@@ -1,5 +1,7 @@
 # STS2_Tomorin_Mod
 
+[English](README.en.md)
+
 “能和我，爬一辈子塔么？”
 
 一个为《Slay the Spire 2》新增可玩角色「Tomorin」的整合型模组，核心机制为「Compose（作词）」：通过消耗手牌中特定类型的卡牌来生成或升级对应的「歌词」卡。项目采用 .NET 9 与 Godot 4.5.1，使用 HarmonyLib 注入，依赖 BaseLib 提供的通用基座与工具。
@@ -7,7 +9,7 @@
 - Mod ID：`STS2_Tomorin_Mod`
 - 命名空间：`STS2_Tomorin_Mod`
 - 主要依赖：`Alchyr.Sts2.BaseLib`（见文末引用）
-- 当前版本：[v0.4.2](https://github.com/Asriter/STS2_Tomorin_Mod/releases/tag/v0.4.2)
+- 当前版本：[v0.5.0](https://github.com/Asriter/STS2_Tomorin_Mod/releases/tag/v0.5.0)
 
 
 ## 1. 项目简介
@@ -19,11 +21,11 @@
 
 ## 2. 安装流程
 
-1. 前往 [Releases 页面](https://github.com/Asriter/STS2_Tomorin_Mod/releases)下载模组压缩包。
-2. 将压缩包内的 `STS2_Tomorin_Mod` 和 `BaseLib` 文件夹复制到《杀戮尖塔 2》游戏安装目录的 `mods` 文件夹。
+1. 前往 [v0.5.0 发布页](https://github.com/Asriter/STS2_Tomorin_Mod/releases/tag/v0.5.0)下载 `STS2_Tomorin_Mod_v0.5.0.zip`。
+2. 将压缩包内的 `STS2_Tomorin_Mod`、`BaseLib` 和 `BaseLibCompatibilityHelper` 文件夹复制到《杀戮尖塔 2》游戏安装目录的 `mods` 文件夹。
 3. 启动游戏后于 Mods 管理页启用本模组。
 
-更新时替换对应模组文件，避免同时保留多个高松灯 Mod 版本；已有更高版本 BaseLib 时可保留现有版本。v0.4.2 安装包包含 BaseLib v3.4.7。
+v0.5.0 要求游戏版本至少为 `0.114.0`。安装包包含 BaseLib `3.4.8` 和对应的兼容性助手。更新时替换对应模组文件，避免同时保留多个高松灯 Mod 版本。已有更高且兼容的 BaseLib 时可保留现有版本。
 
 
 ## 3. 配置流程

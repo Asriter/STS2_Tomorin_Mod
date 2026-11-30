@@ -13,7 +13,7 @@ function Assert-FileExists($Path) {
 }
 
 function Get-RepoContent($Path) {
-    Get-Content -LiteralPath (Resolve-RepoPath $Path) -Raw -ErrorAction Stop
+    Get-Content -LiteralPath (Resolve-RepoPath $Path) -Raw -Encoding UTF8 -ErrorAction Stop
 }
 
 function Assert-Contains($Path, $Pattern, $Message) {
@@ -51,18 +51,21 @@ Assert-FileExists $zhsPowersPath
 Assert-Contains $interestPowerPath "class\s+RaanaInterestPower\s*:\s*BasePowerModel" "RaanaInterestPower must extend BasePowerModel."
 Assert-Contains $interestPowerPath "PowerType\.Buff" "RaanaInterestPower must be a buff."
 Assert-Contains $interestPowerPath "PowerStackType\.Counter" "RaanaInterestPower must be a counter power."
-Assert-Contains $interestPowerPath "override\s+int\s+DisplayAmount\s*=>\s*Amount" "RaanaInterestPower must display Amount."
-Assert-Contains $interestPowerPath "LowThreshold\s*=>\s*18\s*\*\s*Math\.Max\(1,\s*CombatState\.Players\.Count\)" "RaanaInterestPower low threshold must scale by player count."
-Assert-Contains $interestPowerPath "HighThreshold\s*=>\s*30\s*\*\s*Math\.Max\(1,\s*CombatState\.Players\.Count\)" "RaanaInterestPower high threshold must scale by player count."
+Assert-Contains $interestPowerPath 'int\s+MidThresholdPerPlayer\s*=\s*18;' "RaanaInterestPower must need 18 interest per player to reach the middle behavior tier."
+Assert-Contains $interestPowerPath 'int\s+HighThresholdPerPlayer\s*=\s*30;' "RaanaInterestPower must need 30 interest per player to reach the high behavior tier."
+Assert-Contains $interestPowerPath 'MidThreshold\s*=>\s*MidThresholdPerPlayer\s*\*\s*PlayerCount' "RaanaInterestPower middle threshold must scale by player count."
+Assert-Contains $interestPowerPath 'HighThreshold\s*=>\s*HighThresholdPerPlayer\s*\*\s*PlayerCount' "RaanaInterestPower high threshold must scale by player count."
+Assert-Contains $interestPowerPath 'override\s+int\s+DisplayAmount[\s\S]*?return\s+interest\s*<\s*midThreshold\s*\?\s*midThreshold\s*-\s*interest\s*:\s*Math\.Max\(0,\s*HighThreshold\s*-\s*interest\)' "The icon must count down to the middle threshold, then the high threshold, and display zero at or above the high threshold."
 Assert-Contains $interestPowerPath "ModifyInterest\s*\(\s*PlayerChoiceContext\s+choiceContext\s*,\s*int\s+delta\s*,\s*CardModel\?\s+source\s*\)" "RaanaInterestPower must expose ModifyInterest(PlayerChoiceContext, int, CardModel?)."
 Assert-Contains $interestPowerPath "Math\.Max\(0,\s*Amount\s*\+\s*delta\)" "RaanaInterestPower must clamp interest to zero."
-Assert-Contains $interestPowerPath "InvokeDisplayAmountChanged\s*\(" "RaanaInterestPower must refresh the visible counter."
+Assert-Contains $interestPowerPath 'DisplayAmountChanged\s*\+=\s*SyncInterestDescription' "RaanaInterestPower must refresh tooltip values when the counter changes."
+Assert-Contains $interestPowerPath 'ClearInterest\([^)]*\)\s*\{\s*await ModifyInterest\(choiceContext,\s*-Amount,\s*null\);' "RaanaInterestPower must clear all stacks after the selected move."
 Assert-Contains $interestPowerPath "RefreshInterestMoveStateIfNeeded\s*\(" "RaanaInterestPower must notify Raana after interest changes."
 Assert-Contains $interestPowerPath "AfterCardPlayed\s*\(\s*PlayerChoiceContext\s+choiceContext\s*,\s*CardPlay\s+cardPlay\s*\)" "RaanaInterestPower must listen after cards are played."
-Assert-Contains $interestPowerPath "CardRarity\.Uncommon\s*=>\s*2" "Uncommon cards must add 2 total interest."
-Assert-Contains $interestPowerPath "CardRarity\.Rare\s*=>\s*5" "Rare cards must add 5 total interest."
+Assert-Contains $interestPowerPath 'UncommonPlayGain\s*=\s*2;[\s\S]*CardRarity\.Uncommon\s*=>\s*UncommonPlayGain' "Uncommon cards must add 2 total interest."
+Assert-Contains $interestPowerPath 'RarePlayGain\s*=\s*5;[\s\S]*CardRarity\.Rare\s*=>\s*RarePlayGain' "Rare cards must add 5 total interest."
 Assert-Contains $interestPowerPath "AfterCardExhausted\s*\(\s*PlayerChoiceContext\s+choiceContext\s*,\s*CardModel\s+card\s*,\s*bool\s+causedByEthereal\s*\)" "RaanaInterestPower must listen after cards are exhausted."
-Assert-Contains $interestPowerPath "card\s+is\s+LeftoverBuffet[\s\S]*-2" "LeftoverBuffet exhaust must reduce interest by 2 net."
+Assert-Contains $interestPowerPath 'ParfaitExhaustChange\s*=\s*-2;[\s\S]*card\s+is\s+LeftoverBuffet\s*\?\s*ParfaitExhaustChange\s*:\s*ExhaustGain' "LeftoverBuffet exhaust must reduce interest by 2 net."
 Assert-Contains $interestPowerPath "card\.Owner\?\.Creature\?\.Side\s*==\s*CombatSide\.Player" "RaanaInterestPower must only count player-side cards."
 
 Assert-Contains $unwellPowerPath "class\s+RaanaUnwellPower\s*:\s*BasePowerModel" "RaanaUnwellPower must extend BasePowerModel."
@@ -104,8 +107,8 @@ Assert-Contains $raanaPath "_s4LowState\.FollowUpState\s*=\s*_s1State" "S4 low m
 Assert-Contains $raanaPath "_s4MidState\.FollowUpState\s*=\s*_s1State" "S4 mid must return to S1."
 Assert-Contains $raanaPath "_s4HighState\.FollowUpState\s*=\s*_s1State" "S4 high must return to S1."
 Assert-Contains $raanaPath "ResolveInterestMoveState\s*\(" "Raana must expose ResolveInterestMoveState."
-Assert-Contains $raanaPath "Amount\s*<\s*interestPower\.HighThreshold" "S4 high branch must start at HighThreshold, so mid interest must be below HighThreshold."
-Assert-NotContains $raanaPath "Amount\s*<=\s*interestPower\.HighThreshold" "S4 mid branch must not include the HighThreshold boundary."
+Assert-Contains $raanaPath 'CurrentInterest\s*<\s*interestPower\.MidThreshold' "S4 middle branch must start at MidThreshold."
+Assert-Contains $raanaPath 'CurrentInterest\s*<\s*interestPower\.HighThreshold' "S4 high branch must start at HighThreshold."
 Assert-Contains $raanaPath "RefreshInterestMoveStateIfNeeded\s*\(" "Raana must expose RefreshInterestMoveStateIfNeeded."
 Assert-Contains $raanaPath "IsCurrentInterestPreviewState\s*\(" "Raana must expose IsCurrentInterestPreviewState."
 Assert-Contains $raanaPath "SetMoveImmediate\(ResolveInterestMoveState\(\)" "Raana must switch S4 preview immediately when interest changes."
@@ -129,6 +132,13 @@ foreach ($powerPath in @($engPowersPath, $zhsPowersPath)) {
     Assert-Contains $powerPath "STS2_TOMORIN_MOD-RAANA_INTEREST_POWER\.title" "$powerPath must localize RaanaInterestPower title."
     Assert-Contains $powerPath "STS2_TOMORIN_MOD-RAANA_INTEREST_POWER\.description" "$powerPath must localize RaanaInterestPower description."
     Assert-Contains $powerPath "STS2_TOMORIN_MOD-RAANA_INTEREST_POWER\.smartDescription" "$powerPath must localize RaanaInterestPower smart description."
+    $powerLoc = Get-RepoContent $powerPath | ConvertFrom-Json
+    $interestDescription = $powerLoc.'STS2_TOMORIN_MOD-RAANA_INTEREST_POWER.smartDescription'
+    foreach ($variable in 'CurrentInterest', 'MidThreshold', 'HighThreshold', 'DefaultPlayGain', 'UncommonPlayGain', 'RarePlayGain', 'ExhaustGain', 'ParfaitExhaustChange') {
+        if (-not $interestDescription.Contains("{$variable}")) {
+            throw "$powerPath must show $variable in the combat tooltip."
+        }
+    }
     Assert-Contains $powerPath "STS2_TOMORIN_MOD-RAANA_UNWELL_POWER\.title" "$powerPath must localize RaanaUnwellPower title."
     Assert-Contains $powerPath "STS2_TOMORIN_MOD-RAANA_UNWELL_POWER\.description" "$powerPath must localize RaanaUnwellPower description."
     Assert-Contains $powerPath "STS2_TOMORIN_MOD-RAANA_UNWELL_POWER\.smartDescription" "$powerPath must localize RaanaUnwellPower smart description."

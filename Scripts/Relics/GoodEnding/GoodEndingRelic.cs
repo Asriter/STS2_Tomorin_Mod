@@ -4,6 +4,7 @@ using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Relics;
 using MegaCrit.Sts2.Core.Models;
 using STS2_Tomorin_Mod.Commands;
+using STS2_Tomorin_Mod.Patch;
 
 namespace STS2_Tomorin_Mod.Relics;
 
@@ -17,16 +18,17 @@ public abstract class GoodEndingRelic : BaseRelicModel
     public override string PackedIconPath => $"res://STS2_Tomorin_Mod/images/relics/{OriginalIconName}.png";
     protected override string PackedIconOutlinePath => PackedIconPath;
 
-    /// <summary>遗物与召唤牌各自闪光并在发放后停顿；读档、战斗开始均不额外发牌。</summary>
+    /// <summary>遗物展示与原有的发放停顿并行，之后按顺序赠送召唤牌。</summary>
     public override async Task AfterObtained()
     {
         var combat = Owner.Creature.CombatState;
         if (combat is null || !Owner.Creature.IsAlive ||
             !CombatManager.Instance.IsInProgress ||
             CombatManager.Instance.IsEnding) return;
-        Flash();
-        await StoryRewardPacer.AfterGrant();
-        Flash();
+        Task? animation = EndingRelicInventoryVfxPatch.GetPlayback(this);
+        if (animation is null) Flash();
+        await Task.WhenAll(StoryRewardPacer.AfterGrant(), animation ?? Task.CompletedTask);
+        if (animation is null) Flash();
         await CardPileCmd.AddGeneratedCardToCombat(combat.CreateCard(CompanionCard, Owner), PileType.Hand, Owner);
         await StoryRewardPacer.AfterGrant();
     }

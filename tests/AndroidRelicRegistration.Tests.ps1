@@ -17,7 +17,7 @@ $project = Join-Path $PSScriptRoot "AndroidRelicRegistrationHarness/AndroidRelic
 if ($LASTEXITCODE -ne 0) { throw "The Android relic registration harness did not build." }
 
 $harness = Join-Path $PSScriptRoot "AndroidRelicRegistrationHarness/bin/Debug/net9.0/AndroidRelicRegistrationHarness.dll"
-$scenarios = @("Windows", "Linux", "macOS", "android-queue", "original-order", "late-registration", "android-modeldb")
+$scenarios = @("Windows", "Linux", "macOS", "android-queue", "original-order", "late-registration", "android-modeldb", "desktop-modeldb")
 foreach ($scenario in $scenarios) {
     & dotnet $harness $scenario
     if ($LASTEXITCODE -ne 0) { throw "Android relic registration regression failed: $scenario" }

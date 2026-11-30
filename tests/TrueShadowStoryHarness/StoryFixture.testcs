@@ -1,6 +1,8 @@
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Runtime.CompilerServices;
 using HarmonyLib;
+using MegaCrit.Sts2.Core.Audio.Debug;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Commands.Builders;
@@ -33,12 +35,13 @@ public sealed class StoryFixture : IDisposable
     private readonly ulong? _previousNetId = LocalContext.NetId;
     private readonly Harmony _harmony = new("Tomorin.Tests.TrueShadowStory");
     internal static readonly List<(Creature Owner, string Trigger)> Animations = [];
-    public CombatState Combat { get; } = new();
+    public CombatState Combat { get; }
     public ThrowingPlayerChoiceContext Context { get; } = new();
 
     /// <summary>建立真实回合状态，保留攻击构建器、伤害计算与能力接收路径。</summary>
-    public StoryFixture()
+    public StoryFixture(CombatState? combat = null)
     {
+        Combat = combat ?? new CombatState();
         TestMode.IsOn = true;
         LocalContext.NetId = 1;
         Animations.Clear();
@@ -50,6 +53,10 @@ public sealed class StoryFixture : IDisposable
             transpiler: new HarmonyMethod(typeof(StoryFixture), nameof(RedirectLogIo)));
         _harmony.Patch(AccessTools.Method(typeof(BaseCardIntentMonsterModel), "LogCardIntentError"),
             transpiler: new HarmonyMethod(typeof(StoryFixture), nameof(RedirectLogIo)));
+        var drawState = AccessTools.Method(typeof(CardPileCmd), "DrawInternal")
+            .GetCustomAttribute<AsyncStateMachineAttribute>()!.StateMachineType;
+        _harmony.Patch(AccessTools.Method(drawState, "MoveNext"),
+            transpiler: new HarmonyMethod(typeof(StoryFixture), nameof(RedirectDrawAudio)));
         foreach (string name in new[] { "EnemyMaxDamageReceivedDoomEligibilityPatch", "EnemyMaxDamageReceivedDoomKillPatch" })
             _harmony.CreateClassProcessor(typeof(EnemyMaxDamageReceivedPower).Assembly
                 .GetType($"STS2_Tomorin_Mod.Patch.{name}", true)!).Patch();
@@ -112,6 +119,10 @@ public sealed class StoryFixture : IDisposable
     public void EnableCardTurnCoordinator() => _harmony.CreateClassProcessor(typeof(TrueShadowTomorin).Assembly
         .GetType("STS2_Tomorin_Mod.Patch.CardIntentTurnCoordinatorPatch", true)!).Patch();
 
+    /// <summary>安装皆杀原生生成入口补丁，使用战斗房所传入的 Run 解析登场顺序。</summary>
+    public void EnableAllKillEncounterOrder() => _harmony.CreateClassProcessor(typeof(TrueShadowTomorin).Assembly
+        .GetType("STS2_Tomorin_Mod.Patch.AllKillEncounterOrderPatch", true)!).Patch();
+
     /// <summary>按原生回合顺序先设置当前阵营，再运行完整侧开始 Hook。</summary>
     public Task BeginSide(CombatSide side)
     {
@@ -145,6 +156,19 @@ public sealed class StoryFixture : IDisposable
 
     /// <summary>保留诊断文字到测试输出，不调用窗口或改变任何战斗状态。</summary>
     private static void WriteManagedLog(string message, int skipFrames) => Console.WriteLine(message);
+
+    // v0.113.0 plays draw audio outside TestMode; bypass only the native audio singleton.
+    private static IEnumerable<CodeInstruction> RedirectDrawAudio(IEnumerable<CodeInstruction> instructions)
+    {
+        foreach (var instruction in instructions)
+        {
+            if (instruction.Calls(AccessTools.PropertyGetter(typeof(NDebugAudioManager), "Instance")))
+                instruction.operand = AccessTools.Method(typeof(StoryFixture), nameof(NoDrawAudio));
+            yield return instruction;
+        }
+    }
+
+    private static NDebugAudioManager? NoDrawAudio() => null;
 
     /// <summary>恢复进程级回合上下文，避免前一用例的原生 Hook 污染下一用例。</summary>
     public void Dispose()

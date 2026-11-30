@@ -1,0 +1,495 @@
+using System.Reflection;
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.DevConsole.ConsoleCommands;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Entities.Powers;
+using MegaCrit.Sts2.Core.Entities.Relics;
+using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.Map;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Characters;
+using MegaCrit.Sts2.Core.Models.Powers;
+using MegaCrit.Sts2.Core.Multiplayer.Serialization;
+using MegaCrit.Sts2.Core.Rooms;
+using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Unlocks;
+using MegaCrit.Sts2.Core.ValueProps;
+using STS2_Tomorin_Mod.Encounters;
+using STS2_Tomorin_Mod.Enemy.AllKill;
+using STS2_Tomorin_Mod.Powers.EnemyPowers.AllKill;
+using STS2_Tomorin_Mod.Relics;
+using STS2_Tomorin_Mod.Relics.AllKill;
+using Xunit;
+
+namespace TrueShadowStoryHarness;
+
+/// <summary>通过本体的房间生成、CreatureCmd 死亡和 RelicCmd 原位替换验证车轮战。</summary>
+public sealed class AllKillRelayTests : IDisposable
+{
+    private static readonly FieldInfo SerializationInitialized =
+        AccessTools.Field(typeof(ModelIdSerializationCache), "_initialized");
+    private static readonly FieldInfo ManagerState = AccessTools.Field(typeof(RunManager), "<State>k__BackingField");
+    private static CombatRoom? _debugEnteredRoom;
+    private static bool _cachedRelicProperties;
+    private readonly Harmony _catalogPatches = new("Tomorin.Tests.AllKillRelayCatalog");
+    private readonly bool _previousSerializationInitialized = (bool)SerializationInitialized.GetValue(null)!;
+
+    /// <summary>测试宿主只载入必要模型，提供空的全局目录使原生 Run 初始化保持可用。</summary>
+    public AllKillRelayTests()
+    {
+        _catalogPatches.Patch(AccessTools.PropertyGetter(typeof(ModelDb), nameof(ModelDb.AllEncounters)),
+            prefix: new HarmonyMethod(typeof(AllKillRelayTests), nameof(EmptyEncounterCatalog)));
+        _catalogPatches.Patch(AccessTools.PropertyGetter(typeof(ModelDb), nameof(ModelDb.BadgeModels)),
+            prefix: new HarmonyMethod(typeof(AllKillRelayTests), nameof(EmptyBadgeCatalog)));
+        // 本体的调试入口缓存遗物存档属性。宿主没有 ModManager，不初始化联机类型排序。
+        if (!_cachedRelicProperties)
+        {
+            foreach (var relic in ModelDb.All.OfType<RelicModel>())
+                ModelIdSerializationCache.CacheSavedPropertiesForTypeDebug(relic.GetType());
+            _cachedRelicProperties = true;
+        }
+        SerializationInitialized.SetValue(null, true);
+    }
+
+    /// <summary>两种遗物顺序分别覆盖玩家侧、敌人侧接力以及所有家族的原位替换。</summary>
+    [Theory]
+    [InlineData(false, CombatSide.Player)]
+    [InlineData(true, CombatSide.Enemy)]
+    public async Task RelayKeepsSlotAndFirstIntentAndBreaksEachRelic(bool reverse, CombatSide side)
+    {
+        var run = CreateOrderedRun(reverse);
+        Player player = Assert.Single(run.Players);
+        var firstSave = player.ToSerializable();
+        ModelId otherRelicId = ModelDb.Relic<NormalPencil>().Id;
+        BandMemberKind[] expected = reverse
+            ? [BandMemberKind.Raana, BandMemberKind.Taki, BandMemberKind.Anon, BandMemberKind.Soyo]
+            : [BandMemberKind.Soyo, BandMemberKind.Anon, BandMemberKind.Taki, BandMemberKind.Raana];
+        var room = CreateRoom(run);
+
+        using (var story = new StoryFixture(room.CombatState))
+        {
+            story.EnableAllKillEncounterOrder();
+            var encounter = Assert.IsType<BandAllKillBoss>(room.Encounter);
+            encounter.GenerateMonstersWithSlots(run);
+            var (first, slot) = Assert.Single(encounter.MonstersWithSlots);
+            Assert.Equal(Assert.Single(encounter.Slots), slot);
+            player.ResetCombatState();
+            story.Combat.AddPlayer(player);
+            var observer = story.ApplySeed<AllKillRelayObserverPower>(player.Creature);
+            var attacks = story.ApplySeed<StoryObserverPower>(player.Creature);
+            Creature boss = await CreatureCmd.Add(first, story.Combat, CombatSide.Enemy, slot);
+
+            for (int position = 0; position < expected.Length; position++)
+            {
+                var member = Assert.IsAssignableFrom<AllKillBandMemberMonster>(boss.Monster);
+                Assert.Equal(expected[position], member.Kind);
+                Assert.Equal(position, member.RelayPosition);
+                Assert.Equal(AllKillBossBalance.InitialHp(position, tough: false), boss.MaxHp);
+                Assert.Equal(slot, boss.SlotName);
+                Assert.NotNull(member.NextMove);
+                Assert.True(member.NextMove.MustPerformOnceBeforeTransitioning);
+                Assert.Empty(attacks.Attacks);
+
+                bool isRaana = member.Kind == BandMemberKind.Raana;
+                Assert.Equal(isRaana, boss.HasPower<AllKillRaanaPower>());
+                Assert.Equal(isRaana, boss.HasPower<AllKillRaanaTurnEndPower>());
+
+                var orderDamage = Assert.IsType<AllKillOrderDamagePower>(boss.GetPower<AllKillOrderDamagePower>());
+                Assert.Equal(AllKillBossBalance.DamageMultiplier(position),
+                    orderDamage.ModifyDamageMultiplicative(player.Creature, 10m, ValueProp.Move, boss, null, null));
+                const decimal unpoweredDamage = 10m;
+                Assert.Equal(unpoweredDamage, unpoweredDamage * orderDamage.ModifyDamageMultiplicative(
+                    player.Creature, unpoweredDamage, ValueProp.Unpowered, boss, null, null));
+
+                int relicIndex = position == 0 ? 0 : position + 1;
+                Assert.Equal(RelicStatus.Disabled, player.Relics[relicIndex].Status);
+                Assert.True(AllKillRelicLifecycle.IsSuppressed(player, member.Kind));
+                Assert.False(AllKillRelicLifecycle.IsSuppressed(player, expected[(position + 1) % expected.Length]));
+
+                if (position > 0)
+                {
+                    var observation = observer.Additions[position];
+                    Assert.Equal(BrokenId(expected[position - 1]), observation.LastBroken);
+                    Assert.True(observation.HadIntangible);
+                    Assert.NotNull(observation.NextMove);
+                    if (side == CombatSide.Enemy)
+                    {
+                        var intangible = Assert.IsType<IntangiblePower>(boss.GetPower<IntangiblePower>());
+                        await intangible.AfterSideTurnEnd(story.Context, CombatSide.Enemy, story.Combat.Enemies);
+                        Assert.False(boss.HasPower<IntangiblePower>());
+                    }
+                }
+                else
+                {
+                    Assert.False(boss.HasPower<IntangiblePower>());
+                }
+
+                story.Combat.CurrentSide = side;
+                if (position + 1 < expected.Length)
+                {
+                    var relay = Assert.IsType<AllKillRelayPower>(boss.GetPower<AllKillRelayPower>());
+                    Assert.True(relay.ShouldStopCombatFromEnding());
+                    await relay.AfterDeath(story.Context, boss, null, wasRemovalPrevented: true, 0f);
+                    Assert.Single(story.Combat.Enemies, enemy => enemy.IsAlive);
+                    Assert.Equal(firstSave.Relics[relicIndex].Id, player.Relics[relicIndex].Id);
+                    await CreatureCmd.Kill(boss);
+                    await relay.AfterDeath(story.Context, boss, null, wasRemovalPrevented: false, 0f);
+                    Assert.False(relay.ShouldStopCombatFromEnding());
+                    Assert.False(CombatManager.Instance.IsEnding);
+                    boss = Assert.Single(story.Combat.Enemies, enemy => enemy.IsAlive);
+                }
+                else
+                {
+                    Assert.False(boss.HasPower<AllKillRelayPower>());
+                    var final = Assert.IsType<AllKillFinalRelicPower>(boss.GetPower<AllKillFinalRelicPower>());
+                    await CreatureCmd.Kill(boss);
+                    await final.AfterDeath(story.Context, boss, null, wasRemovalPrevented: false, 0f);
+                    Assert.True(CombatManager.Instance.IsEnding);
+                    Assert.DoesNotContain(story.Combat.Enemies, enemy => enemy.IsAlive);
+                }
+                Assert.Equal(otherRelicId, player.Relics[1].Id);
+                Assert.Equal(BrokenId(member.Kind), player.Relics[relicIndex].Id);
+            }
+
+            Assert.Equal(expected.Length, observer.Additions.Count);
+            var history = Assert.Single(run.CurrentMapPointHistoryEntry!.Rooms);
+            Assert.Equal(encounter.Id, history.ModelId);
+            Assert.Equal(observer.Additions.Select(entry => entry.Id), history.MonsterIds);
+            Assert.Empty(room.ToSerializable().EncounterState);
+        }
+
+        var savedAfterVictory = player.ToSerializable();
+        var finishedRun = CreateRun(Player.FromSerializable(savedAfterVictory));
+        room.MarkPreFinished();
+        var finishedRoom = CombatRoom.FromSerializable(room.ToSerializable(), finishedRun);
+        Assert.True(finishedRoom.IsPreFinished);
+        Assert.Equal(room.Encounter.Id, finishedRoom.Encounter.Id);
+        Assert.Equal(player.Relics.Select(relic => relic.Id), Assert.Single(finishedRun.Players).Relics.Select(relic => relic.Id));
+
+        using var restoreStory = new StoryFixture();
+        restoreStory.EnableAllKillEncounterOrder();
+        finishedRoom.Encounter.GenerateMonstersWithSlots(finishedRun);
+        Assert.Equal(expected[0], Assert.IsAssignableFrom<AllKillBandMemberMonster>(
+            Assert.Single(finishedRoom.Encounter.MonstersWithSlots).Item1).Kind);
+        Assert.Equal(player.Relics.Select(relic => relic.Id), Assert.Single(finishedRun.Players).Relics.Select(relic => relic.Id));
+        Assert.Empty(finishedRoom.CombatState.Enemies);
+
+        var restartedRun = CreateRun(Player.FromSerializable(firstSave));
+        var restartedRoom = CreateRoom(restartedRun);
+        restartedRoom.Encounter.GenerateMonstersWithSlots(restartedRun);
+        var restarted = Assert.IsAssignableFrom<AllKillBandMemberMonster>(
+            Assert.Single(restartedRoom.Encounter.MonstersWithSlots).Item1);
+        Assert.Equal(expected[0], restarted.Kind);
+        Assert.Equal(0, restarted.RelayPosition);
+        Assert.Equal(firstSave.Relics.Select(relic => relic.Id), Assert.Single(restartedRun.Players).Relics.Select(relic => relic.Id));
+    }
+
+    /// <summary>退场状态不允许以重复家族填补缺少乐器，也不会接受多人进入。</summary>
+    [Fact]
+    public void InvalidRelicListsFailAtNativeGeneration()
+    {
+        using var story = new StoryFixture();
+        story.EnableAllKillEncounterOrder();
+        var emptyPlayer = CreatePlayer(2);
+        var missingRun = CreateRun(emptyPlayer);
+        Assert.Throws<InvalidOperationException>(() => CreateRoom(missingRun).Encounter.GenerateMonstersWithSlots(missingRun));
+
+        var completeRun = CreateOrderedRun(reverse: false);
+        var player = Assert.Single(completeRun.Players);
+        player.AddRelicInternal(ModelDb.Relic<BrokenSoyoBass>().ToMutable(), silent: true);
+        Assert.Throws<InvalidOperationException>(() => CreateRoom(completeRun).Encounter.GenerateMonstersWithSlots(completeRun));
+
+        var multiplayerRun = CreateRun(CreatePlayer(2), CreatePlayer(3));
+        Assert.Throws<InvalidOperationException>(() => CreateRoom(multiplayerRun).Encounter.GenerateMonstersWithSlots(multiplayerRun));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NativeFightCommandFillsMissingInstrumentsBeforeEntering(bool startsWithBrokenTaki)
+    {
+        using var story = new StoryFixture();
+        story.EnableAllKillEncounterOrder();
+        InstallConsolePatches();
+
+        var player = CreatePlayer(2);
+        var pencil = ModelDb.Relic<NormalPencil>().ToMutable();
+        player.AddRelicInternal(pencil, silent: true);
+        RelicModel? alreadyOwned = startsWithBrokenTaki ? ModelDb.Relic<BrokenTakiDrum>().ToMutable() : null;
+        if (alreadyOwned is not null)
+            player.AddRelicInternal(alreadyOwned, silent: true);
+
+        var manager = RunManager.Instance;
+        var previousState = manager.DebugOnlyGetState();
+        try
+        {
+            ManagerState.SetValue(manager, CreateRun(player));
+            var command = new FightConsoleCmd();
+            string id = ModelDb.Encounter<BandAllKillBoss>().Id.Entry.ToLowerInvariant();
+            var badSeed = command.Process(player, [id, "bad-seed"]);
+            Assert.False(badSeed.success);
+            Assert.Equal(startsWithBrokenTaki ? 2 : 1, player.Relics.Count);
+            Assert.Null(_debugEnteredRoom);
+
+            var result = command.Process(player, [id, "42"]);
+            Assert.True(result.success, result.msg);
+            Assert.NotNull(result.task);
+            await result.task;
+
+            Assert.Same(pencil, player.Relics[0]);
+            if (alreadyOwned is not null)
+                Assert.Same(alreadyOwned, player.Relics[1]);
+            ModelId[] expected = startsWithBrokenTaki
+                ? [pencil.Id, ModelDb.Relic<BrokenTakiDrum>().Id, ModelDb.Relic<AnonGuitar>().Id,
+                    ModelDb.Relic<SoyoBase>().Id, ModelDb.Relic<RaanaGuitar>().Id]
+                : [pencil.Id, ModelDb.Relic<AnonGuitar>().Id, ModelDb.Relic<TakiDrum>().Id,
+                    ModelDb.Relic<SoyoBase>().Id, ModelDb.Relic<RaanaGuitar>().Id];
+            Assert.Equal(expected, player.Relics.Select(relic => relic.Id));
+            var room = Assert.IsType<CombatRoom>(_debugEnteredRoom);
+            var first = Assert.IsAssignableFrom<AllKillBandMemberMonster>(Assert.Single(room.Encounter.MonstersWithSlots).Item1);
+            Assert.Equal(startsWithBrokenTaki ? BandMemberKind.Taki : BandMemberKind.Anon, first.Kind);
+        }
+        finally
+        {
+            _debugEnteredRoom = null;
+            ManagerState.SetValue(manager, previousState);
+        }
+    }
+
+    [Fact]
+    public void NativeFightCommandRejectsDuplicateFamilyBeforeEntering()
+    {
+        using var story = new StoryFixture();
+        InstallConsolePatches();
+        var player = CreatePlayer(2);
+        player.AddRelicInternal(ModelDb.Relic<TakiDrum>().ToMutable(), silent: true);
+        player.AddRelicInternal(ModelDb.Relic<BrokenTakiDrum>().ToMutable(), silent: true);
+
+        var manager = RunManager.Instance;
+        var previousState = manager.DebugOnlyGetState();
+        try
+        {
+            ManagerState.SetValue(manager, CreateRun(player));
+            var result = new FightConsoleCmd().Process(player, [ModelDb.Encounter<BandAllKillBoss>().Id.Entry]);
+            Assert.False(result.success);
+            Assert.Null(result.task);
+            Assert.Null(_debugEnteredRoom);
+            Assert.Equal(2, player.Relics.Count);
+        }
+        finally
+        {
+            _debugEnteredRoom = null;
+            ManagerState.SetValue(manager, previousState);
+        }
+    }
+
+    private void InstallConsolePatches()
+    {
+        _catalogPatches.CreateClassProcessor(typeof(BandAllKillBoss).Assembly.GetType(
+            "STS2_Tomorin_Mod.Patch.AllKillFightConsolePatch", throwOnError: true)!).Patch();
+        _catalogPatches.Patch(AccessTools.PropertyGetter(typeof(RunManager), nameof(RunManager.IsSingleplayerOrFakeMultiplayer)),
+            prefix: new HarmonyMethod(typeof(AllKillRelayTests), nameof(TreatAsSingleplayer)));
+        _catalogPatches.Patch(AccessTools.Method(typeof(RunManager), nameof(RunManager.EnterRoomDebug)),
+            prefix: new HarmonyMethod(typeof(AllKillRelayTests), nameof(EnterDebugRoomWithoutUi)));
+    }
+
+    private static bool TreatAsSingleplayer(ref bool __result)
+    {
+        __result = true;
+        return false;
+    }
+
+    // 保留真实命令解析和原生敌人生成，只替换宿主无法创建的房间 UI。
+    private static bool EnterDebugRoomWithoutUi(RunManager __instance, AbstractModel? model, ref Task<AbstractRoom> __result)
+    {
+        RunState run = __instance.DebugOnlyGetState()!;
+        var encounter = Assert.IsType<BandAllKillBoss>(model);
+        encounter.GenerateMonstersWithSlots(run);
+        _debugEnteredRoom = new CombatRoom(new CombatState(encounter, run));
+        __result = Task.FromResult<AbstractRoom>(_debugEnteredRoom);
+        return false;
+    }
+
+    /// <summary>排列四个家族，交错使用普通和损坏版本，并核对原生生成器与缓存给出的顺位。</summary>
+    [Fact]
+    public void NativeGenerationFollowsAllRelicFamilyOrders()
+    {
+        using var story = new StoryFixture();
+        story.EnableAllKillEncounterOrder();
+        var nativeNextMember = AccessTools.Method(typeof(BandAllKillBoss), "NextMember");
+        var families = new (BandMemberKind Kind, RelicModel Original, RelicModel Broken)[]
+        {
+            (BandMemberKind.Anon, ModelDb.Relic<AnonGuitar>(), ModelDb.Relic<BrokenAnonGuitar>()),
+            (BandMemberKind.Taki, ModelDb.Relic<TakiDrum>(), ModelDb.Relic<BrokenTakiDrum>()),
+            (BandMemberKind.Soyo, ModelDb.Relic<SoyoBase>(), ModelDb.Relic<BrokenSoyoBass>()),
+            (BandMemberKind.Raana, ModelDb.Relic<RaanaGuitar>(), ModelDb.Relic<BrokenRaanaGuitar>())
+        };
+
+        foreach (var order in Permutations(families))
+        {
+            var player = CreatePlayer(2);
+            for (int i = 0; i < order.Length; i++)
+            {
+                var model = i % 2 == 0 ? order[i].Original : order[i].Broken;
+                player.AddRelicInternal(model.ToMutable(), silent: true);
+                if (i == 1)
+                    player.AddRelicInternal(ModelDb.Relic<NormalPencil>().ToMutable(), silent: true);
+            }
+
+            var run = CreateRun(player);
+            var encounter = Assert.IsType<BandAllKillBoss>(CreateRoom(run).Encounter);
+            encounter.GenerateMonstersWithSlots(run);
+            Assert.Equal(order[0].Kind, Assert.IsAssignableFrom<AllKillBandMemberMonster>(
+                Assert.Single(encounter.MonstersWithSlots).Item1).Kind);
+            for (int i = 0; i < order.Length - 1; i++)
+                Assert.Equal(order[i + 1].Kind, nativeNextMember.Invoke(encounter, [i]));
+            Assert.Null(nativeNextMember.Invoke(encounter, [order.Length - 1]));
+        }
+    }
+
+    /// <summary>极端连续命中能在继任者首次行动前继续换人，保护只遵循一层原生无实体。</summary>
+    [Fact]
+    public async Task SuccessorCanBeKilledBeforeFirstActionBySeparateHits()
+    {
+        var run = CreateOrderedRun(reverse: false);
+        Player player = Assert.Single(run.Players);
+        var room = CreateRoom(run);
+        using var story = new StoryFixture(room.CombatState);
+        story.EnableAllKillEncounterOrder();
+        var encounter = room.Encounter;
+        encounter.GenerateMonstersWithSlots(run);
+        var (first, slot) = Assert.Single(encounter.MonstersWithSlots);
+        player.ResetCombatState();
+        story.Combat.AddPlayer(player);
+        var observer = story.ApplySeed<AllKillRelayObserverPower>(player.Creature);
+        var attacks = story.ApplySeed<StoryObserverPower>(player.Creature);
+        var original = await CreatureCmd.Add(first, story.Combat, CombatSide.Enemy, slot);
+        await CreatureCmd.Kill(original);
+
+        Creature successor = Assert.Single(story.Combat.Enemies, enemy => enemy.IsAlive);
+        Assert.IsType<AllKillAnon>(successor.Monster);
+        Assert.True(successor.HasPower<IntangiblePower>());
+        await CreatureCmd.SetCurrentHp(successor, 2m);
+        await CreatureCmd.Damage(story.Context, successor, successor.MaxHp, ValueProp.Move, player.Creature);
+        Assert.Equal(1, successor.CurrentHp);
+        await CreatureCmd.Damage(story.Context, successor, successor.MaxHp, ValueProp.Move, player.Creature);
+
+        var secondSuccessor = Assert.Single(story.Combat.Enemies, enemy => enemy.IsAlive);
+        Assert.IsType<AllKillTaki>(secondSuccessor.Monster);
+        Assert.Equal(BrokenId(BandMemberKind.Anon), observer.Additions.Last().LastBroken);
+        Assert.Empty(attacks.Attacks);
+        Assert.False(CombatManager.Instance.IsEnding);
+    }
+
+    /// <summary>生成不同家族的所有排列，供原生生成入口的测试数据使用。</summary>
+    private static IEnumerable<T[]> Permutations<T>(T[] values)
+    {
+        if (values.Length == 0)
+        {
+            yield return [];
+            yield break;
+        }
+
+        foreach (int i in Enumerable.Range(0, values.Length))
+        foreach (T[] remainder in Permutations(values.Where((_, index) => index != i).ToArray()))
+            yield return [values[i], .. remainder];
+    }
+
+    /// <summary>按指定顺序放入四件普通乐器，并在中间插入无关遗物。</summary>
+    private static RunState CreateOrderedRun(bool reverse)
+    {
+        var player = CreatePlayer(2);
+        RelicModel[] instruments = [ModelDb.Relic<SoyoBase>(), ModelDb.Relic<AnonGuitar>(),
+            ModelDb.Relic<TakiDrum>(), ModelDb.Relic<RaanaGuitar>()];
+        if (reverse)
+            Array.Reverse(instruments);
+        player.AddRelicInternal(instruments[0].ToMutable(), silent: true);
+        player.AddRelicInternal(ModelDb.Relic<NormalPencil>().ToMutable(), silent: true);
+        foreach (var relic in instruments.Skip(1))
+            player.AddRelicInternal(relic.ToMutable(), silent: true);
+        return CreateRun(player);
+    }
+
+    /// <summary>构造权威本体 Run，使 RNG、遗物获得和序列化均走正常逻辑。</summary>
+    private static RunState CreateRun(params Player[] players) =>
+        RunState.CreateForTest(players, [ModelDb.Act<STS2_Tomorin_Mod.Acts.Stage>()], seed: "ALLKILL");
+
+    /// <summary>创建不含默认角色遗物与卡牌的玩家。</summary>
+    private static Player CreatePlayer(ulong netId)
+    {
+        var constructor = typeof(Player).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single();
+        return (Player)constructor.Invoke([ModelDb.Character<Ironclad>(), netId,
+            500, 500, 3, 0, 0, 0, new RelicGrabBag(), UnlockState.none, null, null, null, null, null]);
+    }
+
+    /// <summary>建立本体用于 Boss 房的一条真实遭遇历史。</summary>
+    private static CombatRoom CreateRoom(RunState run)
+    {
+        var encounter = ModelDb.Encounter<BandAllKillBoss>().ToMutable();
+        run.AppendToMapPointHistory(MapPointType.Boss, RoomType.Boss, encounter.Id);
+        // 托管宿主不启动 RunManager；单人车轮战不需要依赖该全局的联机缩放模型。
+        return new CombatRoom(new CombatState(encounter, run));
+    }
+
+    /// <summary>获取每个成员死亡后预期出现的损坏遗物身份。</summary>
+    private static ModelId BrokenId(BandMemberKind kind) => kind switch
+    {
+        BandMemberKind.Soyo => ModelDb.Relic<BrokenSoyoBass>().Id,
+        BandMemberKind.Anon => ModelDb.Relic<BrokenAnonGuitar>().Id,
+        BandMemberKind.Taki => ModelDb.Relic<BrokenTakiDrum>().Id,
+        BandMemberKind.Raana => ModelDb.Relic<BrokenRaanaGuitar>().Id,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind))
+    };
+
+    /// <summary>不扫描此托管宿主中未加载的原生章节。</summary>
+    private static bool EmptyEncounterCatalog(ref IEnumerable<EncounterModel> __result)
+    {
+        __result = [];
+        return false;
+    }
+
+    /// <summary>略过与本场战斗无关的全局成就模型。</summary>
+    private static bool EmptyBadgeCatalog(ref IReadOnlyList<BadgeModel> __result)
+    {
+        __result = [];
+        return false;
+    }
+
+    /// <summary>恢复原生目录入口和存档属性缓存的启用状态。</summary>
+    public void Dispose()
+    {
+        SerializationInitialized.SetValue(null, _previousSerializationInitialized);
+        _catalogPatches.UnpatchAll(_catalogPatches.Id);
+    }
+}
+
+/// <summary>从原生入场后钩子观察当时的保护、意图和前一件遗物替换结果。</summary>
+public sealed class AllKillRelayObserverPower : PowerModel
+{
+    public override PowerType Type => PowerType.None;
+    public override PowerStackType StackType => PowerStackType.Single;
+    public List<(ModelId Id, bool HadIntangible, object? NextMove, ModelId? LastBroken)> Additions { get; private set; } = [];
+
+    /// <summary>让不同战斗拥有各自的观察记录。</summary>
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        Additions = [];
+    }
+
+    /// <summary>在真实 Add 通知中记录已经提交的遗物和本次入场保护。</summary>
+    public override Task AfterCreatureAddedToCombat(Creature creature)
+    {
+        if (creature.Monster is AllKillBandMemberMonster member)
+        {
+            ModelId? broken = member.RelayPosition > 0
+                ? Owner.Player!.Relics[member.RelayPosition == 1 ? 0 : member.RelayPosition].Id
+                : null;
+            Additions.Add((member.Id, creature.HasPower<IntangiblePower>(), member.NextMove, broken));
+        }
+        return Task.CompletedTask;
+    }
+}

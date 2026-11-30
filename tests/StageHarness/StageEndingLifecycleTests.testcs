@@ -7,14 +7,17 @@ using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Acts;
 using MegaCrit.Sts2.Core.Models.Events;
+using MegaCrit.Sts2.Core.Nodes.Screens.GameOverScreen;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Runs.History;
+using STS2_Tomorin_Mod.Encounters;
 using STS2_Tomorin_Mod.Events;
 using Xunit;
 
 namespace STS2_Tomorin_Mod.Tests.Stage;
 
-/// <summary>只隔离转场显示及 WinRun 边界，验证生产路线选择和原版事件选项入口。</summary>
+/// <summary>验证舞台结局的转场、胜利入口和结算动画。</summary>
 public sealed class StageEndingLifecycleTests : IDisposable
 {
     private readonly Harmony _harmony = new("Tomorin.Tests.StageEndingLifecycle");
@@ -22,11 +25,14 @@ public sealed class StageEndingLifecycleTests : IDisposable
     private static AbstractRoom? _entered;
     private static bool _local;
     private static int _wins;
+    private static readonly List<(Player Player, bool UseShadow)> EndingVisuals = [];
+    private static bool _nativeSettlementReached;
 
     public StageEndingLifecycleTests()
     {
         ModelDb.ResetForTest();
-        ModelDb.Init([typeof(Acts.Stage), typeof(Glory), typeof(StageEnding), typeof(TheArchitect)]);
+        ModelDb.Init([typeof(Acts.Stage), typeof(Glory), typeof(StageEnding), typeof(TheArchitect),
+            typeof(ShadowTomorinBoss), typeof(TrueShadowTomorinBoss), typeof(BandAllKillBoss)]);
         _entered = null; _wins = 0;
         Patch(AccessTools.Method(typeof(RunManager), nameof(RunManager.DebugOnlyGetState)), nameof(State));
         Patch(AccessTools.Method(typeof(RunManager), nameof(RunManager.FadeOut)), nameof(CompletedTask));
@@ -74,6 +80,89 @@ public sealed class StageEndingLifecycleTests : IDisposable
         Assert.True(ending.IsFinished);
     }
 
+    [Theory]
+    [InlineData(typeof(ShadowTomorinBoss), typeof(BandAllKillBoss), null)]
+    [InlineData(typeof(TrueShadowTomorinBoss), typeof(BandAllKillBoss), false)]
+    [InlineData(typeof(BandAllKillBoss), typeof(TrueShadowTomorinBoss), true)]
+    [InlineData(null, typeof(TrueShadowTomorinBoss), false)]
+    [InlineData(null, typeof(BandAllKillBoss), true)]
+    [InlineData(null, null, null)]
+    public void NativeSettlementUsesRecordedBossThenLiveHistory(Type? recordedBoss, Type? liveBoss, bool? useShadow)
+    {
+        SetAct(ModelDb.Act<Acts.Stage>());
+        SetCurrentRoom(new EventRoom(ModelDb.Event<StageEnding>()));
+        AccessTools.Field(typeof(RunState), "_mapPointHistory").SetValue(_run, BossHistory(liveBoss));
+        var history = recordedBoss is null ? new RunHistory { Win = true } : new RunHistory
+        {
+            Win = true,
+            Acts = [ModelDb.Act<Acts.Stage>().Id],
+            MapPointHistory = BossHistory(recordedBoss),
+        };
+
+        var player = InvokeNativeSettlement(history);
+
+        Assert.Equal(useShadow is null, _nativeSettlementReached);
+        if (useShadow is { } isShadow)
+            Assert.Equal((player, isShadow), Assert.Single(EndingVisuals));
+        else
+            Assert.Empty(EndingVisuals);
+    }
+
+    [Theory]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, true)]
+    public void NativeSettlementKeepsDefaultForOtherRoomsLossesAndAbandonment(bool inEndingRoom, bool win, bool abandoned)
+    {
+        SetAct(ModelDb.Act<Acts.Stage>());
+        SetCurrentRoom(inEndingRoom ? new EventRoom(ModelDb.Event<StageEnding>()) : new MerchantRoom());
+        AccessTools.Field(typeof(RunState), "_mapPointHistory").SetValue(_run, BossHistory(typeof(BandAllKillBoss)));
+
+        InvokeNativeSettlement(new RunHistory
+        {
+            Win = win,
+            WasAbandoned = abandoned,
+            Acts = [ModelDb.Act<Acts.Stage>().Id],
+            MapPointHistory = BossHistory(typeof(BandAllKillBoss)),
+        });
+
+        Assert.True(_nativeSettlementReached);
+        Assert.Empty(EndingVisuals);
+    }
+
+    private static Type AnimationPatch =>
+        typeof(StageEnding).Assembly.GetType("STS2_Tomorin_Mod.Patch.StageEndingPlayerAnimationPatch")!;
+
+    private Player InvokeNativeSettlement(RunHistory history)
+    {
+        var original = AccessTools.Method(typeof(NGameOverScreen), "MoveCreaturesToDifferentLayerAndDisableUi");
+        EndingVisuals.Clear();
+        _nativeSettlementReached = false;
+        Patch(AccessTools.Method(AnimationPatch, "AddEndingVisuals"), nameof(RecordEndingVisuals));
+        _harmony.CreateClassProcessor(AnimationPatch).Patch();
+        // 观察原版分支是否仍会运行，随后在无 Godot 的宿主中拦截场景树操作。
+        var nativeGuard = new HarmonyMethod(typeof(StageEndingLifecycleTests), nameof(RecordNativeSettlement))
+            { priority = Priority.Last };
+        _harmony.Patch(original, prefix: nativeGuard);
+
+        var player = (Player)RuntimeHelpers.GetUninitializedObject(typeof(Player));
+        var screen = (NGameOverScreen)RuntimeHelpers.GetUninitializedObject(typeof(NGameOverScreen));
+        GC.SuppressFinalize(screen);
+        // 直接写实例字段，避免反射 SetValue 触发依赖 Godot 的类型初始化。
+        AccessTools.FieldRefAccess<NGameOverScreen, RunState>(screen, "_runState") = _run;
+        AccessTools.FieldRefAccess<NGameOverScreen, RunHistory>(screen, "_history") = history;
+        AccessTools.FieldRefAccess<NGameOverScreen, Player>(screen, "_localPlayer") = player;
+        original.Invoke(screen, null);
+        return player;
+    }
+
+    private static List<List<MapPointHistoryEntry>> BossHistory(Type? boss) => boss is null
+        ? [[]]
+        : [[new() { Rooms = [new() { ModelId = ModelDb.GetId(boss), RoomType = RoomType.Boss }] }]];
+
+    private static void SetCurrentRoom(AbstractRoom room) =>
+        AccessTools.Field(typeof(RunState), "_currentRooms").SetValue(_run, new List<AbstractRoom> { room });
+
     private static void SetAct(ActModel act)
     {
         _run = (RunState)RuntimeHelpers.GetUninitializedObject(typeof(RunState));
@@ -96,5 +185,15 @@ public sealed class StageEndingLifecycleTests : IDisposable
     private static bool IsMe(ref bool __result) { __result = _local; return false; }
     private static bool Localization(string table, string key, ref LocString? __result)
     { __result = new LocString(table, key); return false; }
+    private static bool RecordEndingVisuals(Player player, bool useShadow)
+    {
+        EndingVisuals.Add((player, useShadow));
+        return false;
+    }
+    private static bool RecordNativeSettlement()
+    {
+        _nativeSettlementReached = true;
+        return false;
+    }
     public void Dispose() => _harmony.UnpatchAll(_harmony.Id);
 }

@@ -10,6 +10,8 @@ using MegaCrit.Sts2.Core.Models.Powers;
 using STS2_Tomorin_Mod.Powers;
 using STS2_Tomorin_Mod.Cards;
 using STS2_Tomorin_Mod.Enemy;
+using STS2_Tomorin_Mod.Enemy.AllKill;
+using STS2_Tomorin_Mod.Relics.AllKill;
 
 namespace STS2_Tomorin_Mod.Patch;
 
@@ -40,8 +42,8 @@ public static class TrueShadowArtifactPatch
 }
 
 /// <summary>
-/// 本体容量是无玩家参数的静态 getter。仅在本体 Add/Draw 容量检查处补入所属玩家；
-/// 保留原 getter（兼容其他 mod 的容量设置）、原版满手回退与抽牌循环，不另写溢出处理。
+/// 给本体 Add/Draw 容量检查补入玩家，应用真影灯和损坏爱音吉他的减值。
+/// 保留原 getter（兼容其他 mod 的容量设置）、原版满手回退和抽牌循环。
 /// </summary>
 [HarmonyPatch]
 public static class TrueShadowNativeHandCapacityPatch
@@ -59,10 +61,16 @@ public static class TrueShadowNativeHandCapacityPatch
         }
     }
 
-    public static int ApplyReduction(int nativeCapacity, Player? player) => Math.Max(Math.Max(
-        nativeCapacity - (player?.Creature.GetPower<TrueShadowHandLimitPower>()?.Amount ?? 0),
-        player?.Creature.GetPower<GoodEndingCompanionTurnLockPower>()?.MinimumHandCapacity ?? 0),
-        FinaleHandCapacity(player));
+    /// <summary>依次应用两项减值，并保留零、终曲和队友锁的容量下限。</summary>
+    public static int ApplyReduction(int nativeCapacity, Player? player)
+    {
+        int reduction = player?.Creature.GetPower<TrueShadowHandLimitPower>()?.Amount ?? 0;
+        if (player?.Relics?.Any(relic => relic is BrokenAnonGuitar) == true)
+            reduction += AllKillBossBalance.BrokenAnonHandReduction;
+        return Math.Max(Math.Max(nativeCapacity - reduction,
+            player?.Creature.GetPower<GoodEndingCompanionTurnLockPower>()?.MinimumHandCapacity ?? 0),
+            FinaleHandCapacity(player));
+    }
 
     // 终曲期间预留一张终结牌的位置；已有终结牌时只保持现有手牌，不额外扩展抽牌空间。
     private static int FinaleHandCapacity(Player? player) =>

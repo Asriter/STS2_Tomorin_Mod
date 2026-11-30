@@ -1,3 +1,17 @@
+# 游戏 v0.113.0 接口适配（2026-11-13）
+
+- 死亡 Hook `AfterDeath` 在 `Creature` 后新增 `CardModel? source`；六个自定义能力及夹击刷新调用已同步。
+- `MultiplayerScalingModel` 迁移到 `MegaCrit.Sts2.Core.Models`，测试初始化改用 `OnRunCreated`；Stage 第四章仍复用第三章倍率。
+- `CreatureCmd.LoseMaxHp` 第四参数改为卡牌来源；子 Boss 击杀造成的生命上限降低传入 `null`。
+- 舞台补给抽取遗物显式使用事件 `Rng`；影灯死亡等待通过 `SetIsInteractable(false, true)` 隐藏血条和交互。
+- `NBossMapPoint` 从 `_act` 改为 `_bossEncounter`，主、次 Boss 节点分别绑定各自遭遇；新增真实程序集反射契约回归。
+- 固定使用 BaseLib 3.4.8。构建只复制当前引用版本，避免旧缓存中的 DLL、PCK、manifest 混用。官方该版本额外要求 `BaseLibCompatibilityHelper`，首次构建从固定发布地址下载并缓存，随后部署到独立 mods 子目录；首次构建需要联网。来源：https://github.com/Alchyr/BaseLib-StS2/releases/tag/v3.4.8 。
+- manifest 最低版本更新为游戏 0.113.0 / BaseLib 3.4.8。本次未修改 Godot 资源，使用 `dotnet build` 部署即可。
+
+验证：主项目构建成功；Stage 70、AnonDeath 3、OblivionisDeath 4、TrueShadowStory 81、CardIntentModelDb 1、BandMemberEncounter 11、CardIntent 187，共 357 项 xUnit 测试通过；StageSupplyEvent、FateGuidance 两个脚本检查通过。剧情测试单独隔离了新版抽牌音频的原生单例访问，保留真实抽牌和战斗逻辑。
+
+实际游戏无窗口启动确认 BaseLib Compatibility Helper、BaseLib、Tomorin 初始化成功。启动日志仍有另一个已安装模组 `STS2_Temari_Mod` 的旧缩放类型及 `StaminaMaxHpLossPatch` 接口错误，应在对应项目独立适配。本次未进行完整战斗和 PNG/Spine 地图切换的人工视觉验收。
+
 # Oblivionis Boss 遭遇战 文档
 
 ## 需求描述
@@ -656,3 +670,22 @@ StoryLockHpPower.ConfigureMinimumHp(int minimumHp) 配置下限。在 ModifyHpLo
 接口：combatState.CreateCard<TSupport>(player)后通过CardPileCmd.AddGeneratedCardToCombat加入手牌。详细类名、契约及示例见docs/GoodEndingRelics.md。
 NCompanion新增PlayAttackAnimation()，播放attack并排队idle_loop。修复旧PlayAnimation的MegaSprite包装释放生命周期问题，支持同一队友反复攻击和待机。
 验证：53项真实游戏程序集测试通过；89项Godot队友验证通过；dotnet publish暂存导出成功；增量包保留1370项旧资源，仅更新两份cards.json。已备份部署DLL/PCK/manifest，部署DLL与测试DLL的SHA256一致。证据：build/good-ending-support/deployment.json与.tmp/good-ending-api/support-*.log。真实卡面布局和多人实战待实机验收。
+
+【2026-11-30 第四层皆杀结局四人车轮战】
+
+进入方式
+单人持有素世贝斯、爱音吉他、立希鼓、乐奈吉他四件普通乐器，且历史中已有普通 Stage 胜利时，在命运指引选择「皆杀。」。地图的第一 Boss 和本局遭遇历史使用 BandAllKillBoss。四人共用一个 Boss 房和一个 Boss 槽位。
+
+出场、替换与存档
+BandAllKillBoss.InitializeOrder(IRunState runState) 按 Player.Relics 的当前列表顺序过滤四个家族，普通和损坏乐器映射到同一成员。当前战斗冻结排序。缺少家族、重复家族或多名玩家会抛出异常。AllKillBandMemberMonster.OnMemberAddedToRoom() 是成员的开场入口。成员入场时对应普通乐器变灰并停止生效。前三人死亡后，先等待 RelicCmd.Replace 将原物原位换成损坏乐器，再等待 CreatureCmd.Add 将下一名加入同槽。接替者亮出首招，获得一层原版无实体，在原生敌方回合末递减。高段数攻击可能在其首攻前击杀接替者。第四件乐器替换完毕后由本体结算胜利。
+未完成房读档时从战前 Run 的普通乐器列表和首名 Boss 重开。完成房依原槽位的损坏乐器恢复展示。排序、聚焦、节拍和待发格挡只存于当前战斗。
+
+成员与损坏乐器
+素世镜像玩家实际获得的格挡和心之壁，首招攻击后按弃牌堆数量获得活力。损坏贝斯在洗牌时施加虚弱和易伤，并在玩家心之壁自然减半时，把实际损失的层数给予存活敌人。
+爱音在起始手牌形成后随机挑选最多两张可附着的牌。FocusAffliction 通过 CardCmd.Afflict<FocusAffliction>(card, 1) 占用本体的牌上 Affliction 槽，牌面与悬浮说明显示「聚焦」。已有锁链或回忆漩涡的牌保留原附着，复制牌不继承聚焦。打出带聚焦的原牌后额外失去最多一点剩余能量，抽牌堆顶进入弃牌堆。未打出的原牌在当前手牌、抽牌堆、弃牌堆或消耗堆变成「孤立」。爱音退场后本回合效果继续生效。孤立在手中减少回合起始抽牌，被消耗时随机弃一张其他手牌。损坏爱音吉他减少手牌容量并检查每回合首抽，不可打出的状态牌用掉当回合检查机会。
+立希按 TakiDrum.CountsCardPlay(CardPlay cardPlay, Player owner) 计节拍。手动重放逐次计入，自动打出及其重放不计。满节拍立即攻击并获得力量，同一玩家回合再次打断会插入 EX，随后恢复原先亮出的招式。损坏鼓按本回合出牌分组扣能量、给存活敌人活力。
+乐奈按消耗牌类型获得格挡、活力或从正式可生成的原生状态池生成弃牌。回合末按本回合实际使用的攻击和技能结算活力与下回合格挡，额外玩家回合可累积待发格挡。末招按实际扣除的生命治疗。损坏乐奈吉他在消耗时造成不可格挡的失血，回合末把一张其他手牌状态转成「无趣」，仅转换当回合保留。
+
+配置与验证
+平衡配置位于 Scripts/Enemy/AllKill/AllKillBossBalance*.cs。顺位决定基础生命和攻击倍率，ToughEnemies 调整生命，DeadlyEnemies 选择招式配置，意图与命中共用数值。TrueShadowNativeHandCapacityPatch.ApplyReduction(int nativeCapacity, Player? player) 处理损坏吉他减容，同时保留终曲和队友锁所需容量。
+执行 dotnet build 与 dotnet publish 后，用 tests/TrueShadowEnding.All.Tests.ps1 的 -PackPath 指向部署的 PCK，-OutputPath 指向验证日志目录。正式包包含英中本地化与单槽场景。专属美术暂用现有素材，用户整局实机及第三结局专属影音继续由项目 TODO 跟踪。

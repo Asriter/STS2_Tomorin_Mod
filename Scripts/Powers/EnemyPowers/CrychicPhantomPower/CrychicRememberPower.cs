@@ -19,8 +19,7 @@ namespace STS2_Tomorin_Mod.Powers;
 
 /// <summary>
 /// CrychicRemember 核心状态机 Buff
-/// 挂在玩家身上，根据层数%7切换7种不同阶段效果
-/// 初始1层（进入阶段1）
+/// 初始0层且无效果，玩家回合开始时增加1层，此后循环第1至第7阶段
 /// 1. 回合结束时收到10点伤害
 /// 2. 所有卡牌获得消耗
 /// 3. 受到的伤害减半，回合开始时自动进入下一阶段
@@ -31,7 +30,17 @@ namespace STS2_Tomorin_Mod.Powers;
 /// </summary>
 public class CrychicRememberPower : BasePowerModel
 {
-    protected override IEnumerable<DynamicVar> CanonicalVars => [new IntVar("CurStage", 1m)];
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new IntVar("CurStage", 0m)];
+
+    // 游戏不会施加 Amount 为 0 的 Power，因此用 1 表示尚未生效的 0 层。
+    internal const int InitialAmount = 1;
+
+    public int RememberStacks => Math.Max(0, Amount - InitialAmount);
+    public override int DisplayAmount => RememberStacks;
+
+    private int Stage => GetStage(RememberStacks);
+
+    private static int GetStage(int stacks) => stacks == 0 ? 0 : (stacks - 1) % 7 + 1;
 
     // ===== 可配置参数 =====
 
@@ -68,9 +77,9 @@ public class CrychicRememberPower : BasePowerModel
     private HashSet<CardModel> _stage2TrackedCards = new();
 
     /// <summary>
-    /// 上一次检测到的Amount值，用于判断阶段切换
+    /// 上一次检测到的实际层数，用于判断阶段切换
     /// </summary>
-    private int _lastCheckedAmount = 1;
+    private int _lastCheckedStacks;
 
     public override PowerType Type => PowerType.Buff;
     public override PowerStackType StackType => PowerStackType.Counter;
@@ -84,11 +93,11 @@ public class CrychicRememberPower : BasePowerModel
     /// </summary>
     private async Task HandleStageTransition(PlayerChoiceContext choiceContext)
     {
-        int currentAmount = (int)base.Amount;
-        if (currentAmount == _lastCheckedAmount) return;
+        int currentStacks = RememberStacks;
+        if (currentStacks == _lastCheckedStacks) return;
 
-        int oldStage = _lastCheckedAmount % 7;
-        int newStage = currentAmount % 7;
+        int oldStage = GetStage(_lastCheckedStacks);
+        int newStage = GetStage(currentStacks);
 
         // 清理旧阶段
         await HandleStageExit(oldStage);
@@ -96,10 +105,10 @@ public class CrychicRememberPower : BasePowerModel
         // 应用新阶段
         await HandleStageEnter(newStage, choiceContext);
 
-        _lastCheckedAmount = currentAmount;
+        _lastCheckedStacks = currentStacks;
 
         //更新显示层数
-        base.DynamicVars["CurStage"].BaseValue = (Amount - 1) % 7 + 1;
+        base.DynamicVars["CurStage"].BaseValue = newStage;
     }
 
     /// <summary>
@@ -135,7 +144,7 @@ public class CrychicRememberPower : BasePowerModel
             //     // 给当前手牌全部添加减伤Affliction
             //     await ApplyStage3Affliction();
             //     break;
-            case 0:
+            case 7:
                 // 直接结束当前回合，然后流转状态
                 Flash();
                 PlayerCmd.EndTurn(base.Owner.Player, canBackOut: false);
@@ -187,7 +196,7 @@ public class CrychicRememberPower : BasePowerModel
         if (side != base.Owner.Side) return;
         await HandleStageTransition(choiceContext);
 
-        int stage = (int)base.Amount % 7;
+        int stage = Stage;
 
         if (stage == 1)
         {
@@ -217,9 +226,7 @@ public class CrychicRememberPower : BasePowerModel
         if (card.Owner != base.Owner.Player) return;
         await HandleStageTransition(choiceContext);
 
-        int stage = (int)base.Amount % 7;
-
-        if (stage == 2 && !card.Keywords.Contains(CardKeyword.Exhaust))
+        if (Stage == 2 && !card.Keywords.Contains(CardKeyword.Exhaust))
         {
             card.AddKeyword(CardKeyword.Exhaust);
             _stage2TrackedCards.Add(card);
@@ -232,7 +239,7 @@ public class CrychicRememberPower : BasePowerModel
     public override async Task AfterCardPlayed(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         if (cardPlay.Card.Owner?.Creature != base.Owner) return;
-        if ((int)base.Amount % 7 != 4) return;
+        if (Stage != 4) return;
 
         await PlayerCmd.LoseEnergy(Stage4ExtraEnergyCost, Owner.Player);
     }
@@ -245,11 +252,11 @@ public class CrychicRememberPower : BasePowerModel
         CardPlay? cardPlay)
     {
         //6阶段
-        if (dealer == base.Owner && (int)base.Amount % 7 == 6)
+        if (dealer == base.Owner && Stage == 6)
             return amount * Stage6DamageMultiplier;
 
         //3阶段
-        if ((int)base.Amount % 7 == 3 && target == Owner)
+        if (Stage == 3 && target == Owner)
         {
             return -amount * Stage6DamageMultiplier;
         }
@@ -258,8 +265,7 @@ public class CrychicRememberPower : BasePowerModel
     }
 
     /// <summary>
-    /// 阶段3+6: 玩家回合开始时自动推进层数
-    /// 阶段0: 玩家回合开始时强制结束回合
+    /// 玩家回合开始时推进一层，包括初次从0层进入第1阶段。
     /// </summary>
     public override async Task BeforeHandDraw(Player player, PlayerChoiceContext choiceContext,
         ICombatState combatState)
@@ -267,49 +273,20 @@ public class CrychicRememberPower : BasePowerModel
         if (player != base.Owner.Player) return;
         await HandleStageTransition(choiceContext);
 
-        int stage = (int)base.Amount % 7;
-
-        //所有情况下都是回合开始时自动流转状态
         await PowerCmd.ModifyAmount(choiceContext, this, 1, base.Owner, null);
-
-        // if (stage == 3 || stage == 6)
-        // {
-        //     // 自动推进到下一阶段
-        //     Flash();
-        //     await PowerCmd.ModifyAmount(choiceContext, this, 1, base.Owner, null);
-        // }
-        // else if (stage == 0 && !_stage0TriggeredThisTurn)
-        // {
-        //     // 强制结束当前玩家回合
-        //     _stage0TriggeredThisTurn = true;
-        //     Flash();
-        //     PlayerCmd.EndTurn(base.Owner.Player, canBackOut: false);
-        //     // 层数+1 → 进入阶段1
-        //     await PowerCmd.ModifyAmount(choiceContext, this, 1, base.Owner, null);
-        // }
     }
 
     /// <summary>
-    /// 阶段0备用触发: 若在敌人回合进入阶段0，等待玩家回合开始时再触发强制结束
+    /// 回合开始后检查阶段切换。
     /// </summary>
     public override async Task AfterPlayerTurnStart(PlayerChoiceContext choiceContext, Player player)
     {
         if (player != base.Owner.Player) return;
         await HandleStageTransition(choiceContext);
-
-        int stage = (int)base.Amount % 7;
-
-        // if (stage == 0 && !_stage0TriggeredThisTurn)
-        // {
-        //     _stage0TriggeredThisTurn = true;
-        //     Flash();
-        //     PlayerCmd.EndTurn(base.Owner.Player, canBackOut: false);
-        //     await PowerCmd.ModifyAmount(choiceContext, this, 1, base.Owner, null);
-        // }
     }
 
     /// <summary>
-    /// 回合开始时重置阶段0触发标记
+    /// 回合开始时记录当前层数。
     /// </summary>
     public override Task BeforeSideTurnStart(PlayerChoiceContext choiceContext, CombatSide side,
         IReadOnlyList<Creature> participants,
@@ -317,7 +294,7 @@ public class CrychicRememberPower : BasePowerModel
     {
         if (side == base.Owner.Side)
         {
-            _lastCheckedAmount = (int)base.Amount;
+            _lastCheckedStacks = RememberStacks;
         }
 
         return Task.CompletedTask;
@@ -329,7 +306,7 @@ public class CrychicRememberPower : BasePowerModel
     public override async Task AfterRemoved(Creature oldOwner)
     {
         // 如果当前是阶段2，清理Exhaust
-        if ((int)base.Amount % 7 == 2)
+        if (Stage == 2)
         {
             CleanupStage2Exhaust();
         }

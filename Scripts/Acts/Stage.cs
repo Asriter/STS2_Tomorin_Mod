@@ -72,13 +72,14 @@ public sealed class Stage : CustomActModel
     /// <summary>
     /// 以影灯作为舞台默认第一 Boss，不让其他可选 Boss 参与初始发现顺序。
     /// </summary>
-    public override IEnumerable<EncounterModel> BossDiscoveryOrder =>
-        [ModelDb.Encounter<ShadowTomorinBoss>()];
+    public override IEnumerable<EncounterModel> BossDiscoveryOrder => [DefaultBoss];
+
+    internal static EncounterModel DefaultBoss => ModelDb.Encounter<ShadowTomorinBoss>();
 
     /// <summary>
     /// 返回舞台路线与 FateGuidance 会引用的全部合法 Encounter，供模型校验和存档恢复。
     /// </summary>
-    /// <returns>固定乐队成员遭遇、既有 Boss 与直面未来完整遭遇。</returns>
+    /// <returns>固定乐队成员遭遇、既有 Boss、直面未来和皆杀完整遭遇。</returns>
     public override IEnumerable<EncounterModel> GenerateAllEncounters()
     {
         return
@@ -86,6 +87,7 @@ public sealed class Stage : CustomActModel
             ModelDb.Encounter<BandMemberEncounter>(),
             ModelDb.Encounter<ShadowTomorinBoss>(),
             ModelDb.Encounter<TrueShadowTomorinBoss>(),
+            ModelDb.Encounter<BandAllKillBoss>(),
             ModelDb.Encounter<OblivionisBoss>(),
             ModelDb.Encounter<TakiBoss>(),
         ];

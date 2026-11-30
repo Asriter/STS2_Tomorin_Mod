@@ -22,6 +22,7 @@ public partial class StoryHpProbe : Control
     {
         try
         {
+            VerifyProductionPatchRegistration();
             await VerifyTiming();
             await VerifyNativeLabels();
             GD.Print($"STORY_HP_GODOT_PASS checks={_checks}; actual=SceneTreeTimer/native-MegaLabel/HP-UI-patches");
@@ -29,6 +30,28 @@ public partial class StoryHpProbe : Control
         }
         catch (Exception error) { GD.PushError(error.ToString()); GetTree().Quit(1); }
         finally { _harmony.UnpatchAll(_harmony.Id); }
+    }
+
+    private void VerifyProductionPatchRegistration()
+    {
+        // 与游戏启动一致地扫描整个 Mod，捕获其他补丁中断生命界面补丁注册的情况。
+        var startup = new Harmony("Tomorin.Tests.StoryHpStartup");
+        try
+        {
+            startup.PatchAll(typeof(StoryLockHpPower).Assembly);
+            foreach (var method in new[]
+            {
+                AccessTools.Method(typeof(NHealthBar), nameof(NHealthBar.SetCreature)),
+                AccessTools.Method(typeof(NHealthBar), "RefreshText"),
+                AccessTools.Method(typeof(NTopBarHp), nameof(NTopBarHp.Initialize)),
+                AccessTools.Method(typeof(NTopBarHp), "UpdateHealth"),
+            })
+            {
+                Check(Harmony.GetPatchInfo(method)?.Postfixes.Any(patch => patch.owner == startup.Id) == true,
+                    $"production patch registered for {method.DeclaringType!.Name}.{method.Name}");
+            }
+        }
+        finally { startup.UnpatchAll(startup.Id); }
     }
 
     private async Task VerifyTiming()
@@ -66,7 +89,7 @@ public partial class StoryHpProbe : Control
         // 血条原生布局依赖完整房间；此探针保留其真实文本刷新，布局由单独的控件尺寸承载。
         _harmony.Patch(AccessTools.Method(typeof(NHealthBar), nameof(NHealthBar.RefreshValues)),
             prefix: new HarmonyMethod(typeof(StoryHpProbe), nameof(RefreshTextOnly)));
-        foreach (string name in new[] { "StoryHpHealthBarTextPatch", "StoryHpTopBarRegistrationPatch", "StoryHpTopBarTextPatch" })
+        foreach (string name in new[] { "StoryHpHealthBarRegistrationPatch", "StoryHpHealthBarTextPatch", "StoryHpTopBarRegistrationPatch", "StoryHpTopBarTextPatch" })
             _harmony.CreateClassProcessor(typeof(StoryLockHpPower).Assembly.GetType("STS2_Tomorin_Mod.Patch." + name, true)!).Patch();
 
         Label NewLabel(string name, Vector2 position)
@@ -83,13 +106,18 @@ public partial class StoryHpProbe : Control
         AddChild(top); top.Initialize(player);
         var bar = new NHealthBar(); var barLabel = NewLabel("BattleLabel", new Vector2(40, 160));
         bar.AddChild(barLabel);
-        AccessTools.Field(typeof(NHealthBar), "_creature").SetValue(bar, player.Creature);
         AccessTools.Field(typeof(NHealthBar), "_hpLabel").SetValue(bar, barLabel);
+        foreach (string field in new[] { "_hpForegroundContainer", "_hpForeground", "_hpMiddleground" })
+        {
+            var control = new Control { Size = new Vector2(260, 40) };
+            bar.AddChild(control);
+            AccessTools.Field(typeof(NHealthBar), field).SetValue(bar, control);
+        }
         var doom = new Control(); bar.AddChild(doom);
         var infinity = new TextureRect(); bar.AddChild(infinity);
         AccessTools.Field(typeof(NHealthBar), "_doomForeground").SetValue(bar, doom);
         AccessTools.Field(typeof(NHealthBar), "_infinityTex").SetValue(bar, infinity);
-        AddChild(bar); StoryHpDisplay.Register(player.Creature, bar);
+        AddChild(bar); bar.SetCreature(player.Creature);
         var power = fixture.ApplySeed<StoryLockHpPower>(player.Creature);
         var foreign = fixture.ApplySeed<StoryLockHpPower>(other.Creature);
         for (int hit = 0; hit < 9; hit++)

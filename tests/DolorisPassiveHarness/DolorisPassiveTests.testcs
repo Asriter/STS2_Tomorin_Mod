@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Reflection.Emit;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
@@ -14,10 +15,13 @@ using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Characters;
 using MegaCrit.Sts2.Core.Models.Monsters;
 using MegaCrit.Sts2.Core.Models.Powers;
+using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.TestSupport;
 using MegaCrit.Sts2.Core.ValueProps;
+using STS2_Tomorin_Mod.Dread;
+using STS2_Tomorin_Mod.Encounters;
 using STS2_Tomorin_Mod.Powers;
 using Xunit;
 
@@ -44,10 +48,19 @@ public sealed class DolorisPassiveTests : IDisposable
         _harmony.Patch(AccessTools.Method(typeof(ThinkCmd), nameof(ThinkCmd.Play),
                 [typeof(LocString), typeof(Creature), typeof(double)]),
             prefix: new HarmonyMethod(typeof(DolorisPassiveTests), nameof(SkipThoughtBubble)));
+        // The 0.113 draw command also touches a native debug-audio node after dispatching draw hooks.
+        _harmony.Patch(AccessTools.AsyncMoveNext(AccessTools.Method(typeof(CardPileCmd), "DrawInternal")),
+            transpiler: new HarmonyMethod(typeof(DolorisPassiveTests), nameof(SkipDebugAudio)));
         LocalContext.NetId = 1;
         ModelDb.ResetForTest();
         ModelDb.Init([typeof(BigDummy), typeof(Ironclad), typeof(StrikeIronclad),
-            typeof(DolorisPassivePower), typeof(IntangiblePower), typeof(NoDrawPower)]);
+            typeof(DolorisPassivePower), typeof(IntangiblePower), typeof(NoDrawPower),
+            typeof(AnonBoss), typeof(TakiBoss), typeof(SoyoBoss), typeof(RaanaBoss), typeof(CrychicPhatomBoss),
+            typeof(OblivionisBoss), typeof(AnonDominion), typeof(TakiDominion), typeof(SoyoDominion),
+            typeof(RaanaDominion), typeof(CrychicDominion), typeof(OblivionisDominion),
+            typeof(DreadSoyoReductionPower), typeof(DreadDolorisPower), typeof(DreadTimorisPower),
+            typeof(DreadAmorisPower), typeof(DreadMortisPower), typeof(AtFieldPower), typeof(StrengthPower)]);
+        CombatManager.Instance.History.Clear();
         object turnState = Activator.CreateInstance(TurnStateField.FieldType, [_combat])!;
         TurnStateField.FieldType.GetProperty("IsInProgress")!.SetValue(turnState, true);
         TurnStateField.FieldType.GetProperty("IsStarting")!.SetValue(turnState, false);
@@ -194,6 +207,173 @@ public sealed class DolorisPassiveTests : IDisposable
         Assert.Equal(399, _enemy.CurrentHp);
     }
 
+    [Fact]
+    public void DreadBossesUseRegisteredDominions()
+    {
+        Assert.Same(ModelDb.Dominion<AnonDominion>(), ModelDb.Encounter<AnonBoss>().GetDominion());
+        Assert.Same(ModelDb.Dominion<TakiDominion>(), ModelDb.Encounter<TakiBoss>().GetDominion());
+        Assert.Same(ModelDb.Dominion<SoyoDominion>(), ModelDb.Encounter<SoyoBoss>().GetDominion());
+        Assert.Same(ModelDb.Dominion<RaanaDominion>(), ModelDb.Encounter<RaanaBoss>().GetDominion());
+        Assert.Same(ModelDb.Dominion<CrychicDominion>(), ModelDb.Encounter<CrychicPhatomBoss>().GetDominion());
+        Assert.Same(ModelDb.Dominion<OblivionisDominion>(), ModelDb.Encounter<OblivionisBoss>().GetDominion());
+    }
+
+    [Fact]
+    public void DreadAnonReducesOnlyTheFirstTurnHandDraw()
+    {
+        var player = AddPlayer();
+        var dominion = ModelDb.Dominion<AnonDominion>();
+        Assert.Equal(4m, dominion.ModifyHandDrawLate(player, 5m));
+        Assert.Equal(0m, dominion.ModifyHandDrawLate(player, 0m));
+        player.PlayerCombatState!.IncrementTurnNumber();
+        Assert.Equal(5m, dominion.ModifyHandDrawLate(player, 5m));
+    }
+
+    [Fact]
+    public async Task DreadTakiGrantsStrengthToPlayersAndEnemies()
+    {
+        var player = AddPlayer();
+        var dominion = (TakiDominion)ModelDb.Dominion<TakiDominion>().MutableClone();
+        await dominion.AfterRoomEntered(new CombatRoom(_combat));
+        await dominion.BeforeCombatStart();
+        Assert.Equal(3, player.Creature.GetPower<StrengthPower>()!.Amount);
+        Assert.Equal(3, _enemy.GetPower<StrengthPower>()!.Amount);
+    }
+
+    [Fact]
+    public async Task DreadCrychicAddsHeartWallAfterExistingStacksDecay()
+    {
+        var dominion = ModelDb.Dominion<CrychicDominion>();
+        var power = (AtFieldPower)ModelDb.Power<AtFieldPower>().ToMutable();
+        power.ApplyInternal(_enemy, 8);
+        await dominion.AfterSideTurnStartLate(CombatSide.Player, [], _combat);
+        Assert.Equal(8, power.Amount);
+
+        _combat.CurrentSide = CombatSide.Enemy;
+        await power.AfterSideTurnStart(CombatSide.Enemy, [_enemy], _combat);
+        await dominion.AfterSideTurnStartLate(CombatSide.Enemy, [_enemy], _combat);
+        Assert.Equal(9, power.Amount);
+    }
+
+    [Fact]
+    public async Task DreadOblivionisGrantsOneEchoToEachEnemy()
+    {
+        var dominion = ModelDb.Dominion<OblivionisDominion>();
+        var echoTypes = new[] { typeof(DreadDolorisPower), typeof(DreadTimorisPower),
+            typeof(DreadAmorisPower), typeof(DreadMortisPower) };
+        for (int i = 0; i < 4; i++)
+        {
+            var monster = ModelDb.Monster<BigDummy>().ToMutable();
+            var enemy = _combat.CreateCreature(monster, CombatSide.Enemy, null);
+            _combat.AddCreature(enemy);
+            enemy.SetMaxHpInternal(500);
+            enemy.SetCurrentHpInternal(500);
+            monster.SetUpForCombat();
+            await dominion.AfterCreatureAddedToCombat(enemy);
+            Assert.Single(enemy.Powers.Where(power => echoTypes.Contains(power.GetType())));
+        }
+    }
+
+    [Fact]
+    public async Task DreadDolorisExemptsEachOpeningAndKeepsReductionsBetweenTurns()
+    {
+        var first = AddPlayer();
+        var second = AddPlayer();
+        var power = ModelDb.Power<DreadDolorisPower>().ToMutable();
+        power.ApplyInternal(_enemy, DreadDolorisPower.InitialReduction);
+        await Draw(first, 5, true);
+        await Draw(second, 3, true);
+        Assert.Equal(60, power.Amount);
+        await Draw(first, 1, true);
+        await Draw(second, 1);
+        Assert.Equal(40, power.Amount);
+
+        await power.BeforeHandDraw(first, _context, _combat);
+        await Draw(first, 5, true);
+        await Draw(first, 1, true);
+        Assert.Equal(30, power.Amount);
+        await Draw(second, 4);
+        Assert.Equal(0, power.Amount);
+        await CreatureCmd.Damage(_context, _enemy, 100m, ValueProp.Move, first.Creature, null, null);
+        Assert.Equal(400, _enemy.CurrentHp);
+    }
+
+    [Fact]
+    public async Task DreadTimorisLimitsHpDamagePerSideTurnAndScalesWithPlayerCount()
+    {
+        var first = AddPlayer();
+        AddPlayer();
+        ModelDb.Power<DreadTimorisPower>().ToMutable().ApplyInternal(_enemy, DreadTimorisPower.HitsPerPlayer);
+        await CreatureCmd.Damage(_context, _enemy, 0m, ValueProp.Move, first.Creature, null, null);
+        for (int i = 0; i < 11; i++)
+            await CreatureCmd.Damage(_context, _enemy, 1m, ValueProp.Move, first.Creature, null, null);
+        Assert.Equal(490, _enemy.CurrentHp);
+
+        _combat.CurrentSide = CombatSide.Enemy;
+        await CreatureCmd.Damage(_context, _enemy, 1m, ValueProp.Unpowered, first.Creature, null, null);
+        Assert.Equal(489, _enemy.CurrentHp);
+    }
+
+    [Theory]
+    [InlineData(typeof(DreadSoyoReductionPower), 25, ValueProp.Move, 75)]
+    [InlineData(typeof(DreadSoyoReductionPower), 25, ValueProp.Unpowered, 75)]
+    [InlineData(typeof(DreadAmorisPower), 25, ValueProp.Unpowered, 25)]
+    [InlineData(typeof(DreadMortisPower), 50, ValueProp.Move, 50)]
+    [InlineData(typeof(DreadMortisPower), 50, ValueProp.Unpowered, 100)]
+    public async Task DreadDamageModifiersUseTheExpectedDamageTypes(Type powerType, int amount, ValueProp props,
+        int hpLost)
+    {
+        var player = AddPlayer();
+        ModelDb.GetById<PowerModel>(ModelDb.GetId(powerType)).ToMutable().ApplyInternal(_enemy, amount);
+        await CreatureCmd.Damage(_context, _enemy, 100m, props, player.Creature, null, null);
+        Assert.Equal(500 - hpLost, _enemy.CurrentHp);
+    }
+
+    [Fact]
+    public async Task DreadRaanaChargesEachPlayerOncePerTurnAndAllowsNegativeGold()
+    {
+        var first = AddPlayer();
+        var second = AddPlayer();
+        first.Gold = 3;
+        second.Gold = 20;
+        var dominion = (RaanaDominion)ModelDb.Dominion<RaanaDominion>().MutableClone();
+
+        async Task Play(Player player)
+        {
+            var cardPlay = new CardPlay
+            {
+                Card = _combat.CreateCard<StrikeIronclad>(player),
+                Player = player,
+                Target = _enemy,
+                ResultPile = PileType.Discard,
+                Resources = default!,
+                IsAutoPlay = false,
+                PlayIndex = 0,
+                PlayCount = 1
+            };
+            await dominion.BeforeCardPlayed(cardPlay);
+            CombatManager.Instance.History.CardPlayStarted(_combat, cardPlay);
+        }
+
+        for (int i = 0; i < 7; i++)
+        {
+            await Play(first);
+            await Play(second);
+        }
+        Assert.Equal(3, first.Gold);
+        await Play(first);
+        await Play(first);
+        Assert.Equal(-7, first.Gold);
+        Assert.Equal(20, second.Gold);
+        await Play(second);
+        Assert.Equal(10, second.Gold);
+
+        _combat.RoundNumber++;
+        for (int i = 0; i < 8; i++)
+            await Play(first);
+        Assert.Equal(-17, first.Gold);
+    }
+
     private Player AddPlayer()
     {
         // Construct a real player without populating unrelated starting inventory/resources.
@@ -212,6 +392,23 @@ public sealed class DolorisPassiveTests : IDisposable
     }
 
     private static bool SkipThoughtBubble() => false;
+
+    private static IEnumerable<CodeInstruction> SkipDebugAudio(IEnumerable<CodeInstruction> instructions)
+    {
+        foreach (var instruction in instructions)
+        {
+            if (instruction.operand is MethodInfo
+                {
+                    Name: "get_Instance",
+                    DeclaringType.Name: "NDebugAudioManager"
+                })
+            {
+                instruction.opcode = OpCodes.Ldnull;
+                instruction.operand = null;
+            }
+            yield return instruction;
+        }
+    }
 
     private async Task<DolorisPassivePower> ApplyPassive()
     {

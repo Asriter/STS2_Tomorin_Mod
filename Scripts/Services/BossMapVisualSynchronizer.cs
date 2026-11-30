@@ -6,13 +6,14 @@ using MegaCrit.Sts2.Core.Bindings.MegaSpine;
 using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Screens.Map;
 using MegaCrit.Sts2.Core.Runs;
 
 namespace STS2_Tomorin_Mod.Services;
 
 /// <summary>
-/// 将当前 Act 的权威 Boss 状态投影到已经创建的第一、第二 Boss 地图节点。
+/// 将当前 Act 的权威 Boss 状态投影到地图节点和顶部栏。
 /// </summary>
 internal static class BossMapVisualSynchronizer
 {
@@ -21,7 +22,7 @@ internal static class BossMapVisualSynchronizer
     private static readonly HashSet<string> LoggedFailures = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// 尝试刷新当前地图的第一、第二 Boss 表现；UI 尚未创建时安全返回，UI 错误只记录日志。
+    /// 尝试刷新当前地图和顶部栏的 Boss 图标；UI 尚未创建时安全返回，UI 错误只记录日志。
     /// </summary>
     /// <param name="runState">提供当前 Act、Map 与 Boss 身份的权威运行状态。</param>
     internal static void RefreshCurrentBossVisuals(IRunState runState)
@@ -34,7 +35,19 @@ internal static class BossMapVisualSynchronizer
         }
         catch (Exception exception)
         {
-            LogRefreshFailureOnce(runState, exception);
+            LogRefreshFailureOnce(runState, "地图", exception);
+        }
+
+        try
+        {
+            if (ReferenceEquals(RunManager.Instance?.DebugOnlyGetState(), runState))
+            {
+                NRun.Instance?.GlobalUi?.TopBar?.BossIcon?.RefreshBossIcon();
+            }
+        }
+        catch (Exception exception)
+        {
+            LogRefreshFailureOnce(runState, "顶部栏", exception);
         }
     }
 
@@ -66,7 +79,7 @@ internal static class BossMapVisualSynchronizer
 
         EncounterModel primaryBoss = runState.Act.BossEncounter ?? throw new InvalidOperationException(
             $"章节 {runState.Act.Id} 缺少第一 Boss，无法刷新地图节点。");
-        RebindBossPoint(primaryNode, runState.Act, primaryBoss, contract);
+        RebindBossPoint(primaryNode, primaryBoss, contract);
 
         NBossMapPoint? secondNode = ReadReference<NBossMapPoint>(contract.SecondBossPointField, mapScreen);
         EncounterModel? secondBoss = runState.Act.SecondBossEncounter;
@@ -76,7 +89,7 @@ internal static class BossMapVisualSynchronizer
             secondMapPoint != null &&
             ReferenceEquals(secondNode.Point, secondMapPoint))
         {
-            RebindBossPoint(secondNode, runState.Act, secondBoss, contract);
+            RebindBossPoint(secondNode, secondBoss, contract);
         }
     }
 
@@ -84,16 +97,14 @@ internal static class BossMapVisualSynchronizer
     /// 将一个 Boss Encounter 重新绑定到指定 Boss 地图节点，并复用原生即时视觉刷新。
     /// </summary>
     /// <param name="node">准备更新的第一或第二 Boss 节点。</param>
-    /// <param name="act">节点应当引用的当前章节。</param>
     /// <param name="encounter">节点应当显示的权威 Boss Encounter。</param>
     /// <param name="contract">反射字段集合。</param>
     private static void RebindBossPoint(
         NBossMapPoint node,
-        ActModel act,
         EncounterModel encounter,
         ReflectionContract contract)
     {
-        contract.BossPointActField.SetValue(node, act);
+        contract.BossPointEncounterField.SetValue(node, encounter);
 
         Node2D? spriteContainer = ReadReference<Node2D>(contract.SpriteContainerField, node);
         if (spriteContainer != null)
@@ -201,7 +212,7 @@ internal static class BossMapVisualSynchronizer
             RequireField(typeof(NMapScreen), "_map", typeof(ActMap)),
             RequireField(typeof(NMapScreen), "_bossPointNode", typeof(NBossMapPoint)),
             RequireField(typeof(NMapScreen), "_secondBossPointNode", typeof(NBossMapPoint)),
-            RequireField(typeof(NBossMapPoint), "_act", typeof(ActModel)),
+            RequireField(typeof(NBossMapPoint), "_bossEncounter", typeof(EncounterModel)),
             RequireField(typeof(NBossMapPoint), "_usesSpine", typeof(bool)),
             RequireField(typeof(NBossMapPoint), "_spriteContainer", typeof(Node2D)),
             RequireField(typeof(NBossMapPoint), "_spineSprite", typeof(Node2D)),
@@ -249,14 +260,15 @@ internal static class BossMapVisualSynchronizer
     }
 
     /// <summary>
-    /// 按错误与 Boss 身份去重记录 UI 失败，避免地图反复打开时刷屏。
+    /// 按界面、错误与 Boss 身份去重记录 UI 失败。
     /// </summary>
     /// <param name="runState">提供章节和 Boss 上下文的运行状态。</param>
+    /// <param name="surface">发生刷新错误的界面。</param>
     /// <param name="exception">视觉刷新期间捕获的异常。</param>
-    private static void LogRefreshFailureOnce(IRunState runState, Exception exception)
+    private static void LogRefreshFailureOnce(IRunState runState, string surface, Exception exception)
     {
         string bossId = runState.Act.BossEncounter?.Id.ToString() ?? "<missing>";
-        string failureKey = $"{bossId}|{exception.GetType().FullName}|{exception.Message}";
+        string failureKey = $"{surface}|{bossId}|{exception.GetType().FullName}|{exception.Message}";
         lock (LoggedFailureSync)
         {
             if (!LoggedFailures.Add(failureKey))
@@ -266,7 +278,7 @@ internal static class BossMapVisualSynchronizer
         }
 
         Log.Error(
-            $"[FateGuidance] Boss 地图视觉刷新失败；Act={runState.Act.Id}，Boss={bossId}，" +
+            $"[FateGuidance] Boss {surface}视觉刷新失败；Act={runState.Act.Id}，Boss={bossId}，" +
             $"阶段=共享事件结算，错误={exception}");
     }
 
@@ -278,7 +290,7 @@ internal static class BossMapVisualSynchronizer
         FieldInfo MapField,
         FieldInfo BossPointField,
         FieldInfo SecondBossPointField,
-        FieldInfo BossPointActField,
+        FieldInfo BossPointEncounterField,
         FieldInfo UsesSpineField,
         FieldInfo SpriteContainerField,
         FieldInfo SpineSpriteField,

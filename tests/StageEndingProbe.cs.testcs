@@ -1,12 +1,18 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using BaseLib.Utils.NodeFactories;
 using Godot;
 using HarmonyLib;
+using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Events;
 using MegaCrit.Sts2.Core.Rooms;
+using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Runs.History;
+using STS2_Tomorin_Mod.Encounters;
 using STS2_Tomorin_Mod.Events;
 using STS2_Tomorin_Mod.Stage;
+using StageAct = STS2_Tomorin_Mod.Acts.Stage;
 
 public partial class StageEndingProbe : Control
 {
@@ -22,7 +28,8 @@ public partial class StageEndingProbe : Control
             if (args.Length > 0)
                 Check(args.Length == 2 && args[0] == "--pack" && ProjectSettings.LoadResourcePack(args[1], true), "loads real published PCK without source assets");
             ModelDb.ResetForTest();
-            ModelDb.Init([typeof(StageEnding), typeof(TheArchitect)]);
+            ModelDb.Init([typeof(StageEnding), typeof(TheArchitect), typeof(StageAct),
+                typeof(ShadowTomorinBoss), typeof(TrueShadowTomorinBoss), typeof(BandAllKillBoss)]);
             var canonical = ModelDb.Event<StageEnding>();
             canonical.RegisterSceneConversions();
             _harmony.CreateClassProcessor(typeof(NodeFactory).Assembly.GetType("BaseLib.Patches.UI.SceneConversionPatch")!).Patch();
@@ -37,17 +44,21 @@ public partial class StageEndingProbe : Control
             GD.Print($"STAGE_ENDING_MODEL entry={canonical.Id.Entry}");
 
             var scene = GD.Load<PackedScene>(StageEnding.ScenePath);
-            _view = scene.Instantiate<NStageEnding>();
-            AddChild(_view);
+            foreach (var boss in new[] { ModelDb.GetId<ShadowTomorinBoss>(), ModelDb.GetId<TrueShadowTomorinBoss>() })
+            {
+                _view = ShowEnding(scene, canonical, boss);
+                var standardVideo = _view.GetNode<VideoStreamPlayer>("Aspect/Video");
+                _view.Play();
+                Check(standardVideo.Stream?.ResourcePath == StageEnding.VideoPath &&
+                    Math.Abs(standardVideo.GetStreamLength() - 14.6) < .1, $"{boss.Entry} selects the shared movie");
+                RemoveChild(_view); _view.Free(); _view = null;
+            }
+
+            _view = ShowEnding(scene, canonical, ModelDb.GetId<BandAllKillBoss>());
             var video = _view.GetNode<VideoStreamPlayer>("Aspect/Video");
             var black = _view.GetNode<ColorRect>("Black");
             var last = _view.GetNode<TextureRect>("Aspect/LastFrame");
-            Check(video.Stream is VideoStreamTheora, "packaged movie is native Theora");
             Check(!video.Autoplay && !video.Loop, "movie plays once on explicit reveal");
-            Check(Math.Abs(video.GetStreamLength() - 14.6) < .1, "full selected movie duration");
-            await Frame();
-            var aspect = _view.GetNode<AspectRatioContainer>("Aspect");
-            Check(Math.Abs(video.Size.X / video.Size.Y - 16f / 9) < .01, "video maintains 16:9");
 
             int completed = 0;
             var fadeClock = new Stopwatch();
@@ -56,6 +67,11 @@ public partial class StageEndingProbe : Control
             _view.Completed += () => { completed++; completionSeconds = fadeClock.Elapsed.TotalSeconds; };
             _view.Play();
             _view.Play();
+            Check(video.Stream is VideoStreamTheora && video.Stream.ResourcePath == StageEnding.AllKillVideoPath,
+                "All Kill selects its packaged native Theora movie");
+            Check(Math.Abs(video.GetStreamLength() - 15.17) < .1, "full All Kill movie duration");
+            await Frame();
+            Check(Math.Abs(video.Size.X / video.Size.Y - 16f / 9) < .01, "video maintains 16:9");
             await Delay(.8);
             Check(completed == 0 && black.Color.A == 0, "no settlement or fade during movie");
             Check(video.StreamPosition > .3 && video.IsPlaying(), "actual native decoding advances");
@@ -98,6 +114,33 @@ public partial class StageEndingProbe : Control
             if (_view != null) { if (_view.IsInsideTree()) RemoveChild(_view); _view.Free(); }
             _harmony.UnpatchAll(_harmony.Id);
         }
+    }
+
+    private NStageEnding ShowEnding(PackedScene scene, StageEnding canonical, ModelId boss)
+    {
+        var run = (RunState)RuntimeHelpers.GetUninitializedObject(typeof(RunState));
+        AccessTools.Field(typeof(RunState), "<Acts>k__BackingField").SetValue(run, new[] { ModelDb.Act<StageAct>() });
+        var endingMapPoint = new MapPointHistoryEntry
+        {
+            Rooms =
+            [
+                new() { RoomType = RoomType.Boss, ModelId = boss },
+                new() { RoomType = RoomType.Event, ModelId = canonical.Id },
+            ],
+        };
+        AccessTools.Field(typeof(RunState), "_mapPointHistory")
+            .SetValue(run, new List<List<MapPointHistoryEntry>> { new() { endingMapPoint } });
+        var player = (Player)RuntimeHelpers.GetUninitializedObject(typeof(Player));
+        AccessTools.Field(typeof(Player), "_runState").SetValue(player, run);
+        var ending = canonical.ToMutable();
+        AccessTools.Property(typeof(EventModel), nameof(EventModel.Owner)).SetValue(ending, player);
+
+        var view = scene.Instantiate<NStageEnding>();
+        view.Initialize(ending);
+        // 原版结算由生命周期测试覆盖；独立 Godot 工程只观察播放器完成信号。
+        AccessTools.Field(typeof(NStageEnding), nameof(NStageEnding.Completed)).SetValue(view, null);
+        AddChild(view);
+        return view;
     }
 
     private void Check(bool valid, string message)

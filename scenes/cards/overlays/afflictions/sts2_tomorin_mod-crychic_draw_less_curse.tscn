@@ -1,0 +1,5 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="res://STS2_Tomorin_Mod/scenes/cards/afflictions/memory_vortex.tscn" id="1_overlay"]
+
+[node name="CrychicDrawLessCurse" instance=ExtResource("1_overlay")]

@@ -1,4 +1,7 @@
 {
+  "STS2_TOMORIN_MOD-FOCUS_AFFLICTION.title": "聚焦",
+  "STS2_TOMORIN_MOD-FOCUS_AFFLICTION.extraCardText": "聚焦",
+  "STS2_TOMORIN_MOD-FOCUS_AFFLICTION.description": "本回合打出此牌后，失去1点剩余能量，并将抽牌堆顶的一张牌移入弃牌堆。回合结束时若仍未打出，此牌转化为孤立。",
   "STS2_TOMORIN_MOD-CRYCHIC_DISCARD_CURSE.title": "回忆漩涡",
   "STS2_TOMORIN_MOD-CRYCHIC_DISCARD_CURSE.extraCardText": "回忆漩涡",
   "STS2_TOMORIN_MOD-CRYCHIC_DISCARD_CURSE.description": "打出此卡后，额外舍弃两张手牌。",

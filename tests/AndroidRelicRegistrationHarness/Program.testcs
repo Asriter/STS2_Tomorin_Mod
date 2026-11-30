@@ -1,8 +1,12 @@
 using System.Collections;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using BaseLib.Patches.Content;
 using BaseLib.Utils;
 using HarmonyLib;
+using MegaCrit.Sts2.Core.Audio.Debug;
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.Localization;
@@ -10,14 +14,22 @@ using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.RelicPools;
 using MegaCrit.Sts2.Core.Random;
+using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Saves;
+using MegaCrit.Sts2.Core.Saves.Managers;
+using MegaCrit.Sts2.Core.Saves.Test;
 using MegaCrit.Sts2.Core.TestSupport;
 using STS2_Tomorin_Mod.Characters;
+using STS2_Tomorin_Mod.Encounters;
 using STS2_Tomorin_Mod.Events;
 using STS2_Tomorin_Mod.Relics;
+using STS2_Tomorin_Mod.Relics.AllKill;
 
+/// <summary>在独立进程中验收 Android 遗物预登记和真实模型库的选项解析。</summary>
 internal static class Program
 {
     private static string _platform = "Windows";
+    private static SaveManager? _saves;
     private static readonly Assembly ModAssembly = typeof(Tomorin).Assembly;
     private static readonly MethodInfo Register = ModAssembly
         .GetType("STS2_Tomorin_Mod.Initialization.EarlyRelicRegistration", throwOnError: true)!
@@ -42,6 +54,11 @@ internal static class Program
                     break;
                 case "android-modeldb":
                     AndroidModelsSurviveFrozenPool();
+                    break;
+                case "desktop-modeldb":
+                    InitializeVanillaModels();
+                    InitializeCustomModels();
+                    VerifyReplacementRelicDiscovery(ModelDb.RelicPool<EventRelicPool>());
                     break;
                 case "original-order":
                     OriginalOrderReproducesFailure();
@@ -77,8 +94,11 @@ internal static class Program
             harmony.Patch(method, prefix: new HarmonyMethod(typeof(Program), nameof(Exists)));
         harmony.Patch(AccessTools.PropertyGetter(typeof(PowerModel), "Icon"),
             prefix: new HarmonyMethod(typeof(Program), nameof(NullIcon)));
-        harmony.Patch(AccessTools.PropertyGetter(typeof(MegaCrit.Sts2.Core.Saves.SaveManager), "Instance"),
-            prefix: new HarmonyMethod(typeof(Program), nameof(NullSave)));
+        harmony.Patch(AccessTools.PropertyGetter(typeof(SaveManager), nameof(SaveManager.Instance)),
+            prefix: new HarmonyMethod(typeof(Program), nameof(GetTestSaves)));
+        harmony.Patch(AccessTools.AsyncMoveNext(AccessTools.Method(typeof(RelicCmd), nameof(RelicCmd.Obtain),
+                [typeof(RelicModel), typeof(Player), typeof(int)])),
+            transpiler: new HarmonyMethod(typeof(Program), nameof(SkipRelicAudio)));
     }
 
     private static void Patch(Harmony harmony, Type type, string method, string prefix) =>
@@ -91,7 +111,20 @@ internal static class Program
     private static bool Text(LocString __instance, ref string __result) { __result = __instance.LocEntryKey; return false; }
     private static bool Exists(ref bool __result) { __result = true; return false; }
     private static bool NullIcon(ref Godot.Texture2D? __result) { __result = null; return false; }
-    private static bool NullSave(ref MegaCrit.Sts2.Core.Saves.SaveManager? __result) { __result = null; return false; }
+    private static bool GetTestSaves(ref SaveManager? __result) { __result = _saves; return false; }
+
+    private static IEnumerable<CodeInstruction> SkipRelicAudio(IEnumerable<CodeInstruction> instructions)
+    {
+        MethodInfo audio = AccessTools.PropertyGetter(typeof(NDebugAudioManager), nameof(NDebugAudioManager.Instance));
+        foreach (var instruction in instructions)
+        {
+            if (instruction.Calls(audio))
+                instruction.operand = AccessTools.Method(typeof(Program), nameof(NoRelicAudio));
+            yield return instruction;
+        }
+    }
+
+    private static NDebugAudioManager? NoRelicAudio() => null;
 
     private static Type[] RelicTypes() => ModAssembly.GetTypes()
         .Where(type => !type.IsAbstract && !type.ContainsGenericParameters &&
@@ -158,6 +191,15 @@ internal static class Program
         ModelDb.Init(vanilla);
     }
 
+    private static int InitializeCustomModels()
+    {
+        Type[] custom = ModAssembly.GetTypes().Where(type => !type.IsAbstract &&
+            typeof(AbstractModel).IsAssignableFrom(type) && type.GetConstructor(Type.EmptyTypes) != null).ToArray();
+        foreach (Type type in custom)
+            ModelDb.Inject(type);
+        return custom.Length;
+    }
+
     private static void FreezeEventPool()
     {
         // Access the real getter so ModHelper freezes the queue; leave its lazy sequence unenumerated
@@ -184,6 +226,7 @@ internal static class Program
         throw new Exception("The original ordering did not reproduce the logged registration failure.");
     }
 
+    /// <summary>冻结原生遗物池后加载全部模型，验证装置选项和仅供替换的遗物。</summary>
     private static void AndroidModelsSurviveFrozenPool()
     {
         InitializeVanillaModels();
@@ -191,10 +234,7 @@ internal static class Program
         InvokeRegistration();
         FreezeEventPool();
         var queueBeforeConstructors = QueueSnapshot();
-        Type[] custom = ModAssembly.GetTypes().Where(type => !type.IsAbstract &&
-            typeof(AbstractModel).IsAssignableFrom(type) && type.GetConstructor(Type.EmptyTypes) != null).ToArray();
-        foreach (Type type in custom)
-            ModelDb.Inject(type);
+        int customModelCount = InitializeCustomModels();
 
         // Every normal CustomRelicModel constructor still runs its default autoAdd path.
         // It must use BaseLib's existing registration deduplication after the queue is frozen.
@@ -212,8 +252,9 @@ internal static class Program
             Require(relic.DynamicEventDescription != null, $"No event description for {type}.");
         }
 
+        VerifyReplacementRelicDiscovery(eventPool);
         VerifyRealRelicOptions(eventRelics, devices);
-        Console.WriteLine($"mod_models_constructed={custom.Length} stage_devices={devices.Length} pool_and_event_options=passed");
+        Console.WriteLine($"mod_models_constructed={customModelCount} stage_devices={devices.Length} pool_and_event_options=passed");
     }
 
     private static void LateRegistrationStopsWithContext()
@@ -240,6 +281,55 @@ internal static class Program
         throw new Exception("Late pre-registration did not stop with relic and pool context.");
     }
 
+    /// <summary>验证新档能在原位替换后满足原生查看界面的解锁和已见条件。</summary>
+    private static void VerifyReplacementRelicDiscovery(EventRelicPool eventPool)
+    {
+        (BandMemberKind Kind, RelicModel Original, RelicModel Broken)[] instruments =
+        [
+            (BandMemberKind.Soyo, ModelDb.Relic<SoyoBase>(), ModelDb.Relic<BrokenSoyoBass>()),
+            (BandMemberKind.Anon, ModelDb.Relic<AnonGuitar>(), ModelDb.Relic<BrokenAnonGuitar>()),
+            (BandMemberKind.Taki, ModelDb.Relic<TakiDrum>(), ModelDb.Relic<BrokenTakiDrum>()),
+            (BandMemberKind.Raana, ModelDb.Relic<RaanaGuitar>(), ModelDb.Relic<BrokenRaanaGuitar>())
+        ];
+
+        // 跳过需 Godot 原生桥接的存档迁移初始化，保留原生进度状态及发现逻辑。
+        _saves = (SaveManager)RuntimeHelpers.GetUninitializedObject(typeof(SaveManager));
+        AccessTools.Field(typeof(SaveManager), "_progressSaveManager").SetValue(_saves,
+            new ProgressSaveManager(1, new MockGodotFileIo("user://test"), null!));
+        var unlockState = _saves.GenerateUnlockStateFromProgress();
+        var unlockedRelics = unlockState.Relics.ToHashSet();
+        var constructor = typeof(Player).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single();
+        var grabBag = new RelicGrabBag();
+        var player = (Player)constructor.Invoke([ModelDb.Character<Tomorin>(), (ulong)1, 75, 75, 3, 0, 0, 0,
+            grabBag, unlockState, null, null, null, null, null]);
+        grabBag.Populate(player, new Rng(1));
+        LocalContext.NetId = player.NetId;
+        foreach (var instrument in instruments)
+            player.AddRelicInternal(instrument.Original.ToMutable(), silent: true);
+
+        MethodInfo breakRelic = AccessTools.Method(typeof(AllKillRelicLifecycle), "Break");
+        for (int slot = 0; slot < instruments.Length; slot++)
+        {
+            var (kind, _, broken) = instruments[slot];
+            Require(unlockedRelics.Contains(broken) && ReferenceEquals(broken.Pool, eventPool),
+                $"The native inspect screen would lock {broken.Id} on a fresh profile.");
+            Require(!grabBag.Contains(broken), $"{broken.Id} appeared in the random reward grab bag.");
+            Require(!_saves.IsRelicSeen(broken), $"{broken.Id} was discovered before replacement.");
+
+            ((Task)breakRelic.Invoke(null, [player, kind])!).GetAwaiter().GetResult();
+
+            RelicModel obtained = player.Relics[slot];
+            Require(ReferenceEquals(obtained.CanonicalInstance, broken) && player.Relics.Count == instruments.Length,
+                $"{broken.Id} did not replace its original in slot {slot}.");
+            Require(_saves.IsRelicSeen(obtained) && player.DiscoveredRelics.Contains(obtained.Id),
+                $"The native obtain command did not record discovery of {broken.Id}.");
+        }
+        LocalContext.NetId = null;
+        _saves = null;
+        Console.WriteLine($"replacement_relics={instruments.Length} fresh_profile_discovery=passed random_reward_entries=0");
+    }
+
+    /// <summary>通过先古事件的公开选项与实际三档生成路径验证每件舞台装置都能使用。</summary>
     private static void VerifyRealRelicOptions(RelicModel[] eventRelics, Type[] devices)
     {
         var ancient = (GiraffeAncient)ModelDb.AncientEvent<GiraffeAncient>().ToMutable();
@@ -249,14 +339,15 @@ internal static class Program
             null, null, null, null, null]);
         AccessTools.Property(typeof(EventModel), "Owner").SetValue(ancient, player);
         AccessTools.Property(typeof(EventModel), "Rng").SetValue(ancient, new Rng(1));
-        MethodInfo relicOption = typeof(AncientEventModel).GetMethods(BindingFlags.Instance | BindingFlags.NonPublic)
-            .Single(method => method.Name == "RelicOption" && !method.IsGenericMethod &&
-                method.GetParameters().Select(parameter => parameter.ParameterType).SequenceEqual([typeof(RelicModel), typeof(string), typeof(string)]));
+        EventOption[] possible = ancient.AllPossibleOptions.ToArray();
+        Require(possible.Length == devices.Length, $"Expected {devices.Length} real Giraffe relic options; found {possible.Length}.");
+        var deviceIds = new HashSet<ModelId>();
         foreach (Type type in devices)
         {
             RelicModel relic = eventRelics.Single(item => item.GetType() == type);
-            object? option = relicOption.Invoke(ancient, [relic.ToMutable(), "INITIAL", null]);
-            Require(option is EventOption, $"Actual AncientEventModel.RelicOption failed for {type}.");
+            Require(possible.Count(option => option.Relic?.Id == relic.Id) == 1,
+                $"The real Giraffe options did not expose exactly one option for {type}.");
+            deviceIds.Add(relic.Id);
         }
 
         MethodInfo generate = AccessTools.Method(typeof(GiraffeAncient), "GenerateInitialOptions");
@@ -266,8 +357,13 @@ internal static class Program
             AccessTools.Property(typeof(Player), "PlayerRng").SetValue(player, new PlayerRngSet((ulong)seed));
             var options = (IReadOnlyList<EventOption>)generate.Invoke(ancient, null)!;
             Require(options.Count == 3, $"Giraffe initial options count is {options.Count} for seed {seed}.");
+            foreach (EventOption option in options)
+            {
+                Require(option.Relic is { } relic && deviceIds.Contains(relic.Id),
+                    $"The real Giraffe options rolled a non-device for seed {seed}.");
+            }
         }
-        Console.WriteLine("giraffe_initial_options_seeds=120 options_per_seed=3");
+        Console.WriteLine($"giraffe_initial_options_seeds=120 options_per_seed=3 possible_stage_devices={possible.Length}");
     }
 
     private static Exception Innermost(Exception exception)

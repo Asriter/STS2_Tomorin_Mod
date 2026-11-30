@@ -77,17 +77,21 @@ Assert-Contains $event "res://STS2_Tomorin_Mod/images/events/FateGuidance\.png" 
 Assert-PatternsInOrder $event @(
     "CreateOption\s*\(\s*ChooseCrychic\s*,\s*InitialPage\s*,\s*nameof\s*\(\s*ChooseCrychic\s*\)\s*\)",
     "CreateOption\s*\(\s*ChooseOblivionis\s*,\s*InitialPage\s*,\s*nameof\s*\(\s*ChooseOblivionis\s*\)\s*\)",
-    "LockedOption\s*\(\s*nameof\s*\(\s*ChooseTaki\s*\)\s*,\s*InitialPage\s*\)"
-) "FateGuidance named options must keep the approved order, with normal selectable, future conditional and Taki natively locked."
+    "CreateOption\s*\(\s*ChooseTaki\s*,\s*InitialPage\s*,\s*nameof\s*\(\s*ChooseTaki\s*\)\s*\)"
+) "FateGuidance named options must keep the normal, future and All Kill route order."
 
-Assert-Contains $event 'StageFutureEndingEligibility\.IsEligible\(Owner!\)[\s\S]{0,200}\?\s*CreateOption\(ChooseOblivionis[\s\S]{0,200}:\s*LockedOption\("ChooseOblivionisLocked"' "The future route must use a native locked option when its requirements are not met."
-Assert-Contains $event 'private Task ChooseOblivionis\(\)[\s\S]{0,150}if \(!StageFutureEndingEligibility\.IsEligible\(Owner!\)\)[\s\S]{0,60}return Task.CompletedTask' "Choosing the future route must recheck eligibility before changing the boss."
+# 两条可选分支共用资格判断，并在实际裁决时重新校验。
+Assert-Contains $event 'bool eligible = StageFutureEndingEligibility\.IsEligible\(Owner!\)' "Both optional routes must share the Stage eligibility check."
+foreach ($handler in @("ChooseOblivionis", "ChooseTaki")) {
+    Assert-Contains $event ('eligible\s*\?\s*CreateOption\({0}[\s\S]{{0,140}}:\s*LockedOption\("{0}Locked"' -f $handler) "Optional routes must use a native locked option when ineligible."
+    Assert-Contains $event ('private Task {0}\(\)[\s\S]{{0,150}}if \(!StageFutureEndingEligibility\.IsEligible\(Owner!\)\)[\s\S]{{0,60}}return Task.CompletedTask' -f $handler) "Choosing an optional route must recheck its eligibility before changing the boss."
+}
 
-# 验证普通路线、直面未来和保留锁定路线各自使用独立结算页。
+# 验证普通路线、直面未来和皆杀各自使用独立的结算页。
 foreach ($mapping in @(
     @{ Handler = "ChooseCrychic"; Boss = "ShadowTomorinBoss"; Page = "NormalPage" },
     @{ Handler = "ChooseOblivionis"; Boss = "TrueShadowTomorinBoss"; Page = "OblivionisPage" },
-    @{ Handler = "ChooseTaki"; Boss = "TakiBoss"; Page = "TakiPage" })) {
+    @{ Handler = "ChooseTaki"; Boss = "BandAllKillBoss"; Page = "TakiPage" })) {
     Assert-Contains $event ("{0}[\s\S]{{0,900}}ModelDb\.Encounter<{1}>" -f $mapping.Handler, $mapping.Boss) `
         ("{0} must resolve {1}." -f $mapping.Handler, $mapping.Boss)
     Assert-Contains $event ("{0}[\s\S]{{0,1200}}SetEventFinished\s*\(\s*PageDescription\s*\(\s*{1}\s*\)\s*\)" -f $mapping.Handler, $mapping.Page) `
@@ -125,7 +129,7 @@ Assert-Contains $visualSynchronizer "BossNodePath" "The PNG branch must read the
 Assert-Contains $visualSynchronizer "\.png" "The PNG branch must bind the boss image resource."
 Assert-Contains $visualSynchronizer "_outline\.png" "The PNG branch must bind the boss outline resource."
 Assert-Contains $visualSynchronizer "BossNodeSpineResource" "The Spine branch must read the encounter Spine resource."
-foreach ($fieldName in @("_usesSpine", "_spriteContainer", "_spineSprite", "_animController", "_material", "_placeholderImage", "_placeholderOutline")) {
+foreach ($fieldName in @("_bossEncounter", "_usesSpine", "_spriteContainer", "_spineSprite", "_animController", "_material", "_placeholderImage", "_placeholderOutline")) {
     Assert-Contains $visualSynchronizer ([regex]::Escape($fieldName)) "The visual synchronizer is missing the approved NBossMapPoint field contract: $fieldName"
 }
 Assert-Contains $visualSynchronizer "RefreshVisualsInstantly" "Rebound boss nodes must reuse the native immediate visual refresh."
@@ -145,6 +149,8 @@ $requiredLocalizationKeys = @(
     "${localizationPrefix}pages.INITIAL.options.ChooseOblivionisLocked.description",
     "${localizationPrefix}pages.INITIAL.options.ChooseTaki.title",
     "${localizationPrefix}pages.INITIAL.options.ChooseTaki.description",
+    "${localizationPrefix}pages.INITIAL.options.ChooseTakiLocked.title",
+    "${localizationPrefix}pages.INITIAL.options.ChooseTakiLocked.description",
     "${localizationPrefix}pages.NORMAL.description",
     "${localizationPrefix}pages.OBLIVIONIS.description",
     "${localizationPrefix}pages.TAKI.description")

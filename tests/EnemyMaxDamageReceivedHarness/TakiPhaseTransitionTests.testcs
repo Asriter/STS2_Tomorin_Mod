@@ -1,0 +1,190 @@
+using System.Reflection;
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Context;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Monsters;
+using MegaCrit.Sts2.Core.MonsterMoves.Intents;
+using MegaCrit.Sts2.Core.MonsterMoves.MonsterMoveStateMachine;
+using MegaCrit.Sts2.Core.TestSupport;
+using MegaCrit.Sts2.Core.ValueProps;
+using STS2_Tomorin_Mod.Cards;
+using STS2_Tomorin_Mod.Cards.EnemyCards;
+using STS2_Tomorin_Mod.Enemy.Elite;
+using STS2_Tomorin_Mod.Enemy.Ememies;
+using STS2_Tomorin_Mod.Powers;
+using Xunit;
+
+/// <summary>用真实伤害回调与原生状态机验证立希转阶段动作不会被回合推进跳过。</summary>
+public sealed class TakiPhaseTransitionTests : IDisposable
+{
+    private readonly CombatState _combat = new();
+    private readonly ThrowingPlayerChoiceContext _context = new();
+    private readonly Harmony _harmony = new("Tomorin.Tests.TakiPhaseTransition");
+    private readonly ulong? _previousNetId = LocalContext.NetId;
+    private readonly bool _previousTestMode = TestMode.IsOn;
+    private static readonly FieldInfo TurnStateField = AccessTools.Field(typeof(CombatManager), "_turnState");
+    private readonly object? _previousTurnState = TurnStateField.GetValue(CombatManager.Instance);
+
+    /// <summary>仅屏蔽原生动画和气泡，保留伤害、能力及阶段动作的实际逻辑。</summary>
+    public TakiPhaseTransitionTests()
+    {
+        TestMode.IsOn = true;
+        LocalContext.NetId = 1;
+        ModelDb.ResetForTest();
+        // 立希的静态选择卡列表依赖已注册的 canonical 卡牌。
+        ModelDb.Init([
+            typeof(TakiSelectCard), typeof(TakiRandomCard), typeof(TakiAddEnergy), typeof(TakiDrawCard),
+            typeof(TakiGetBlock), typeof(TakiAddDamage), typeof(TakiAtField), typeof(TakiInspiration),
+            typeof(Taki), typeof(TakiElite), typeof(BigDummy), typeof(EnemyMaxDamageReceivedPower),
+            typeof(AtFieldPower), typeof(TakiLockHpPower)
+        ]);
+        _harmony.Patch(AccessTools.Method(typeof(TalkCmd), nameof(TalkCmd.Play)),
+            prefix: new HarmonyMethod(typeof(TakiPhaseTransitionTests), nameof(SkipSpeech)));
+        _harmony.Patch(AccessTools.Method(typeof(CreatureCmd), nameof(CreatureCmd.TriggerAnim)),
+            prefix: new HarmonyMethod(typeof(TakiPhaseTransitionTests), nameof(SkipAnimation)));
+        object turnState = Activator.CreateInstance(TurnStateField.FieldType, [_combat])!;
+        TurnStateField.FieldType.GetProperty("IsInProgress")!.SetValue(turnState, true);
+        TurnStateField.FieldType.GetProperty("IsStarting")!.SetValue(turnState, false);
+        TurnStateField.SetValue(CombatManager.Instance, turnState);
+        CombatManager.Instance.StateTracker.SetState(_combat);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    /// <summary>玩家回合伤害立即展示转阶段意图，执行后才可推进到新阶段攻击。</summary>
+    public async Task PlayerDamageImmediatelySelectsTransition(bool elite, bool phaseThree)
+    {
+        Taki boss = CreateBoss(elite);
+        MoveState transition = phaseThree ? boss.ChangePhaseThree : boss.ChangePhaseTwo;
+        EnemyMaxDamageReceivedPower gate = InstallGate(boss, phaseThree);
+        boss.SetMoveImmediate(boss.MoveStateMachine!.States[phaseThree
+            ? "PHASE_TWO_ATK_STATE" : "PHASE_ONE_SECOND_STATE"] as MoveState ?? throw new InvalidOperationException());
+
+        await CreatureCmd.Damage(_context, boss.Creature, gate.RemainingAllowance,
+            ValueProp.Unpowered | ValueProp.Unblockable, null, null, null);
+
+        Assert.Same(transition, boss.NextMove);
+        Assert.IsType<BuffIntent>(Assert.Single(boss.NextMove.Intents));
+        Assert.False(transition.CanTransitionAway);
+        await ExecuteTransitionAndCheckFollowUp(boss, transition, gate, phaseThree);
+    }
+
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(true, true, true)]
+    /// <summary>敌方行动中首段或末段反伤耗尽额度后，下个玩家回合仍展示同一转阶段意图。</summary>
+    public async Task ReflectedDamageKeepsTransitionThroughNextTurnRoll(bool elite, bool phaseThree, bool lastHit)
+    {
+        Taki boss = CreateBoss(elite);
+        MoveState transition = phaseThree ? boss.ChangePhaseThree : boss.ChangePhaseTwo;
+        EnemyMaxDamageReceivedPower gate = InstallGate(boss, phaseThree);
+        Creature defender = _combat.CreateCreature(ModelDb.Monster<BigDummy>().ToMutable(), CombatSide.Player, null);
+        _combat.AddCreature(defender);
+        AtFieldPower wall = (AtFieldPower)ModelDb.Power<AtFieldPower>().ToMutable();
+        wall.ApplyInternal(defender, gate.Amount);
+        bool attackFinished = false;
+        // 模拟原生 PerformMove 对旧动作的缓存；真实反击会在该动作返回之前替换 NextMove。
+        var oldAttack = new MoveState("TAKI_REFLECTION_PROBE", async _ =>
+        {
+            for (int hit = 0; hit < 3; hit++)
+            {
+                if (hit == (lastHit ? 2 : 0))
+                    await wall.BeforeDamageReceived(_context, defender, 1m, ValueProp.Move, boss.Creature, null);
+                else if (gate.RemainingAllowance <= 0m)
+                    await wall.BeforeDamageReceived(_context, defender, 1m, ValueProp.Move, boss.Creature, null);
+            }
+            attackFinished = true;
+        });
+        boss.SetMoveImmediate(oldAttack, forceTransition: true);
+        await oldAttack.PerformMove(Array.Empty<Creature>());
+        boss.MoveStateMachine!.OnMovePerformed(oldAttack);
+
+        Assert.True(attackFinished);
+        Assert.Equal(0m, gate.RemainingAllowance);
+        Assert.Same(transition, boss.NextMove);
+        boss.Creature.PrepareForNextTurn(Array.Empty<Creature>());
+        Assert.Same(transition, boss.NextMove);
+        Assert.IsType<BuffIntent>(Assert.Single(boss.NextMove.Intents));
+        Assert.False(transition.CanTransitionAway);
+        await ExecuteTransitionAndCheckFollowUp(boss, transition, gate, phaseThree);
+    }
+
+    /// <summary>通过真实战斗创建首领或精英，并生成它的完整状态机。</summary>
+    private Taki CreateBoss(bool elite)
+    {
+        Taki boss = elite ? (Taki)ModelDb.Monster<TakiElite>().ToMutable() : (Taki)ModelDb.Monster<Taki>().ToMutable();
+        Creature creature = _combat.CreateCreature(boss, CombatSide.Enemy, null);
+        _combat.AddCreature(creature);
+        creature.SetMaxHpInternal(boss.MaxInitialHp);
+        creature.SetCurrentHpInternal(creature.MaxHp);
+        boss.SetUpForCombat();
+        return boss;
+    }
+
+    /// <summary>给伤害门接入真实阶段回调，避免入场气泡和选择界面干扰场景准备。</summary>
+    private EnemyMaxDamageReceivedPower InstallGate(Taki boss, bool phaseThree)
+    {
+        var gate = (EnemyMaxDamageReceivedPower)ModelDb.Power<EnemyMaxDamageReceivedPower>().ToMutable();
+        gate.ApplyInternal(boss.Creature, 10);
+        MethodInfo callback = AccessTools.Method(typeof(Taki), phaseThree ? "PhaseTwoClearCallBack" : "PhaseOneClearCallBack");
+        gate.DamageCallBack = callback.CreateDelegate<Action>(boss);
+        return gate;
+    }
+
+    /// <summary>验证原生回合开始移除旧伤害门后，阶段初始化确实执行，且后继攻击正常恢复。</summary>
+    private async Task ExecuteTransitionAndCheckFollowUp(Taki boss, MoveState transition,
+        EnemyMaxDamageReceivedPower oldGate, bool phaseThree)
+    {
+        await oldGate.BeforeSideTurnStart(_context, CombatSide.Enemy, [boss.Creature], _combat);
+        Assert.False(boss.Creature.HasPower<EnemyMaxDamageReceivedPower>());
+        await transition.PerformMove(Array.Empty<Creature>());
+        boss.MoveStateMachine!.OnMovePerformed(transition);
+        Assert.Equal(phaseThree ? "Three" : "Two", AccessTools.Field(typeof(Taki), "_currentPhase").GetValue(boss)!.ToString());
+        if (!phaseThree)
+        {
+            EnemyMaxDamageReceivedPower nextGate = boss.Creature.GetPower<EnemyMaxDamageReceivedPower>()!;
+            Assert.NotNull(nextGate);
+            Assert.NotSame(oldGate, nextGate);
+            Assert.True(nextGate.RemainingAllowance > 0m);
+            Assert.NotNull(nextGate.DamageCallBack);
+        }
+        Assert.True(transition.CanTransitionAway);
+        boss.Creature.PrepareForNextTurn(Array.Empty<Creature>());
+        Assert.Same(transition.FollowUpState, boss.NextMove);
+        Assert.Contains(boss.NextMove.Intents, intent => intent is MultiAttackIntent);
+    }
+
+    /// <summary>测试宿主没有 Godot 窗口，不显示气泡。</summary>
+    private static bool SkipSpeech() => false;
+
+    /// <summary>跳过原生动画等待，不改变动作内的状态和能力结算。</summary>
+    private static bool SkipAnimation(ref Task __result)
+    {
+        __result = Task.CompletedTask;
+        return false;
+    }
+
+    /// <summary>恢复全局战斗环境，避免影响同一 Harness 的其他能力测试。</summary>
+    public void Dispose()
+    {
+        _harmony.UnpatchAll(_harmony.Id);
+        TurnStateField.SetValue(CombatManager.Instance, _previousTurnState);
+        CombatManager.Instance.StateTracker.SetState(null!);
+        LocalContext.NetId = _previousNetId;
+        ModelDb.ResetForTest();
+        TestMode.IsOn = _previousTestMode;
+    }
+}

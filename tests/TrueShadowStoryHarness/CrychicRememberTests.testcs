@@ -1,0 +1,45 @@
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Hooks;
+using MegaCrit.Sts2.Core.Models.Cards;
+using STS2_Tomorin_Mod.Enemy;
+using STS2_Tomorin_Mod.Powers;
+using Xunit;
+
+namespace TrueShadowStoryHarness;
+
+public class CrychicRememberTests
+{
+    [Fact]
+    public async Task OpeningMoveStartsAtZeroAndFirstPlayerTurnUsesStageOne()
+    {
+        using var fixture = new StoryFixture();
+        var player = fixture.AddPlayer();
+        var boss = fixture.AddMonster<CrychicPhatom>();
+        var card = fixture.Combat.CreateCard<Whirlwind>(player);
+
+        await fixture.BeginSide(CombatSide.Enemy);
+        await boss.PerformMove();
+
+        var power = Assert.IsType<CrychicRememberPower>(player.Creature.GetPower<CrychicRememberPower>());
+        Assert.Equal(0, power.DisplayAmount);
+        Assert.Equal(0m, power.DynamicVars["CurStage"].BaseValue);
+
+        await fixture.BeginSide(CombatSide.Player);
+        await Hook.BeforeHandDraw(fixture.Combat, player, fixture.Context);
+        await power.AfterCardDrawn(fixture.Context, card, fromHandDraw: true);
+
+        Assert.Equal(1, power.DisplayAmount);
+        Assert.Equal(1m, power.DynamicVars["CurStage"].BaseValue);
+        Assert.DoesNotContain(CardKeyword.Exhaust, card.Keywords);
+        await power.BeforeSideTurnEnd(fixture.Context, CombatSide.Player, fixture.Combat.PlayerCreatures);
+        Assert.Equal(27, player.Creature.CurrentHp);
+
+        await fixture.BeginSide(CombatSide.Player);
+        await Hook.BeforeHandDraw(fixture.Combat, player, fixture.Context);
+        await power.AfterCardDrawn(fixture.Context, card, fromHandDraw: true);
+
+        Assert.Equal(2, power.DisplayAmount);
+        Assert.Contains(CardKeyword.Exhaust, card.Keywords);
+    }
+}

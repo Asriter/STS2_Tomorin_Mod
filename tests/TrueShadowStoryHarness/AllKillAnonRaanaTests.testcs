@@ -1,0 +1,543 @@
+using HarmonyLib;
+using System.Reflection.Emit;
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Context;
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Entities.Multiplayer;
+using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.Hooks;
+using MegaCrit.Sts2.Core.Localization;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Afflictions;
+using MegaCrit.Sts2.Core.Models.CardPools;
+using MegaCrit.Sts2.Core.Models.Cards;
+using MegaCrit.Sts2.Core.Models.Powers;
+using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Unlocks;
+using MegaCrit.Sts2.Core.ValueProps;
+using STS2_Tomorin_Mod.Afflictions;
+using STS2_Tomorin_Mod.Cards;
+using STS2_Tomorin_Mod.Cards.Status;
+using STS2_Tomorin_Mod.Enemy.AllKill;
+using STS2_Tomorin_Mod.Powers.EnemyPowers.AllKill;
+using STS2_Tomorin_Mod.Relics.AllKill;
+using Xunit;
+using static STS2_Tomorin_Mod.Enemy.AllKill.AllKillBossBalance;
+
+namespace TrueShadowStoryHarness;
+
+/// <summary>通过原生牌堆命令、伤害命令与 Hook 检查皆杀爱音和乐奈的规则。</summary>
+public sealed class AllKillAnonRaanaTests
+{
+    /// <summary>初始手牌不重复选牌，已有原生附着的牌保留原附着。</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(5)]
+    public async Task FocusSelectsOnlyActuallyEligibleHandCards(int eligible)
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer();
+        var boss = f.AddMonster<AllKillAnon>();
+        f.ApplySeed<AllKillAnonPower>(boss.Creature);
+        await f.BeginSide(CombatSide.Player);
+        var bound = Seed<DefendTomorin>(f, player, PileType.Hand);
+        var original = await CardCmd.Afflict<Bound>(bound, 1);
+        Assert.NotNull(original);
+        var cards = Enumerable.Range(0, eligible)
+            .Select(_ => Seed<DefendTomorin>(f, player, PileType.Hand)).ToArray();
+
+        await Hook.AfterPlayerTurnStart(f.Combat, f.Context, player);
+
+        Assert.Same(original, bound.Affliction);
+        Assert.Equal(Math.Min(AnonFocusCards, eligible), cards.Count(card => card.Affliction is FocusAffliction));
+    }
+
+    /// <summary>爱音退场后仍结算聚焦，且原生复制牌不会继承本回合选择资格。</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FocusPlayStillResolvesAfterDeparture(bool depleted)
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer();
+        var anon = f.AddMonster<AllKillAnon>();
+        f.AddMonster<AllKillRaana>();
+        f.ApplySeed<AllKillAnonPower>(anon.Creature);
+        await f.BeginSide(CombatSide.Player);
+        var card = Seed<DefendTomorin>(f, player, PileType.Hand);
+        var top = depleted ? null : Seed<DefendTomorin>(f, player, PileType.Draw);
+        var state = player.PlayerCombatState!;
+        int before = depleted ? 0 : FocusEnergyLoss + 1;
+        state.Energy = before;
+        await Hook.AfterPlayerTurnStart(f.Combat, f.Context, player);
+        Assert.IsType<FocusAffliction>(card.Affliction);
+        f.Combat.RemoveCreature(anon.Creature);
+        var copy = card.CreateClone();
+        await CardPileCmd.Add(copy, PileType.Hand);
+        Assert.Null(copy.Affliction);
+        await CardPileCmd.Add(card, PileType.Play);
+
+        await Hook.AfterCardPlayed(f.Combat, f.Context, Play(card));
+        await Hook.AfterCardPlayed(f.Combat, f.Context, Play(card));
+
+        Assert.Null(card.Affliction);
+        Assert.Equal(Math.Max(0, before - FocusEnergyLoss), state.Energy);
+        Assert.Empty(state.DrawPile.Cards);
+        if (top != null)
+            Assert.Same(top, Assert.Single(state.DiscardPile.Cards));
+    }
+
+    /// <summary>四种牌堆中的未出聚焦牌逐一原位转换，永久卡组不受影响。</summary>
+    [Theory]
+    [InlineData(PileType.Hand)]
+    [InlineData(PileType.Draw)]
+    [InlineData(PileType.Discard)]
+    [InlineData(PileType.Exhaust)]
+    public async Task UnplayedFocusTransformsInItsCurrentCombatPile(PileType destination)
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer();
+        var anon = f.AddMonster<AllKillAnon>();
+        f.AddMonster<AllKillRaana>();
+        f.ApplySeed<AllKillAnonPower>(anon.Creature);
+        await f.BeginSide(CombatSide.Player);
+        var original = ModelDb.Card<DefendTomorin>().ToMutable();
+        original.Owner = player;
+        player.Deck.AddInternal(original, silent: true);
+        var card = f.Combat.CloneCard(original);
+        card.DeckVersion = original;
+        player.PlayerCombatState!.Hand.AddInternal(card, silent: true);
+        await Hook.AfterPlayerTurnStart(f.Combat, f.Context, player);
+        Assert.IsType<FocusAffliction>(card.Affliction);
+        if (destination != PileType.Hand)
+            await CardPileCmd.Add(card, destination);
+        f.Combat.RemoveCreature(anon.Creature);
+
+        await Hook.BeforeFlush(f.Combat, player);
+
+        var isolated = Assert.IsType<Isolated>(Assert.Single(destination.GetPile(player).Cards));
+        Assert.Same(player, isolated.Owner);
+        Assert.Same(original, Assert.Single(player.Deck.Cards));
+        Assert.Null(original.Affliction);
+    }
+
+    /// <summary>孤立只在手中逐张影响初始抽牌；自身消耗后恰好弃掉另一张手牌。</summary>
+    [Fact]
+    public async Task IsolatedReducesOpeningDrawAndDiscardsOnExhaust()
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer();
+        f.AddMonster<AllKillRaana>();
+        var first = Seed<Isolated>(f, player, PileType.Hand);
+        var second = Seed<Isolated>(f, player, PileType.Hand);
+        var other = Seed<DefendTomorin>(f, player, PileType.Hand);
+        Seed<Isolated>(f, player, PileType.Discard);
+        Assert.False(first.CanPlay());
+        Assert.True(first.ShouldRetainThisTurn);
+        int expected = IsolatedDrawReduction * 2;
+        Assert.Equal(1, Hook.ModifyHandDraw(f.Combat, player, expected + 1, out _));
+        Assert.Equal(0, Hook.ModifyHandDraw(f.Combat, player, expected - 1, out _));
+        await CardCmd.Exhaust(f.Context, first, skipVisuals: true);
+        Assert.Same(first, Assert.Single(player.PlayerCombatState!.ExhaustPile.Cards));
+        Assert.Single(player.PlayerCombatState.Hand.Cards);
+        Assert.Single(new CardModel[] { second, other }, card => card.Pile?.Type == PileType.Discard);
+    }
+
+    /// <summary>损坏爱音吉他在原生抽牌和通用入手命令共用同一个容量上限。</summary>
+    [Fact]
+    public async Task BrokenAnonEnforcesCapacityThroughNativeDrawAndAdd()
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer();
+        f.AddMonster<AllKillRaana>();
+        Give<BrokenAnonGuitar>(player);
+        var state = player.PlayerCombatState!;
+        int capacity = CardPile.MaxCardsInHand - BrokenAnonHandReduction;
+        for (int index = 0; index < capacity - 1; index++)
+            Seed<DefendTomorin>(f, player, PileType.Hand);
+        var draw = Seed<DefendTomorin>(f, player, PileType.Draw);
+        var remaining = Seed<DefendTomorin>(f, player, PileType.Draw);
+
+        var harmony = new Harmony("Tomorin.Tests.AllKillCapacity");
+        harmony.Patch(AccessTools.Method(typeof(CardPileCmd), "CheckIfDrawIsPossibleAndShowThoughtBubbleIfNot"),
+            transpiler: new HarmonyMethod(typeof(AllKillAnonRaanaTests), nameof(RedirectThoughtBubble)));
+        try
+        {
+            LocalContext.NetId = 999; // 原生 Add 只为本地玩家生成满手提示。
+            Assert.Same(draw, Assert.Single(await CardPileCmd.Draw(f.Context, 2, player)));
+            Assert.Same(remaining, Assert.Single(state.DrawPile.Cards));
+            Assert.Empty(await CardPileCmd.Draw(f.Context, 1, player));
+            var entering = f.Combat.CreateCard<DefendTomorin>(player);
+            await CardPileCmd.Add(entering, PileType.Hand);
+            Assert.Equal(PileType.Discard, entering.Pile!.Type);
+            Assert.Equal(capacity, state.Hand.Cards.Count);
+        }
+        finally
+        {
+            harmony.UnpatchAll(harmony.Id);
+        }
+    }
+
+    /// <summary>首抽以实际历史为准，普通状态豁免和中途替换均不会把加费顺延。</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task BrokenAnonUsesActualFirstDraw(bool unplayable, bool alreadyDrew)
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer();
+        f.AddMonster<AllKillRaana>();
+        await f.BeginSide(CombatSide.Player);
+        await Hook.BeforeHandDraw(f.Combat, player, f.Context);
+        if (alreadyDrew)
+        {
+            Seed<DefendTomorin>(f, player, PileType.Draw);
+            Assert.NotNull(await CardPileCmd.Draw(f.Context, player));
+        }
+        Give<BrokenAnonGuitar>(player);
+        CardModel first = unplayable ? Seed<Dazed>(f, player, PileType.Draw) : Seed<DefendTomorin>(f, player, PileType.Draw);
+        var next = Seed<DefendTomorin>(f, player, PileType.Draw);
+        first.EnergyCost.AddThisCombat(2);
+        int firstBefore = first.EnergyCost.GetWithModifiers(CostModifiers.All);
+        int nextBefore = next.EnergyCost.GetWithModifiers(CostModifiers.All);
+        await CardPileCmd.Draw(f.Context, 2, player);
+
+        Assert.Equal(firstBefore + (unplayable || alreadyDrew ? 0 : BrokenAnonFirstDrawCost),
+            first.EnergyCost.GetWithModifiers(CostModifiers.All));
+        Assert.Equal(nextBefore, next.EnergyCost.GetWithModifiers(CostModifiers.All));
+        player.PlayerCombatState!.EndOfTurnCleanup();
+        Assert.Equal(firstBefore, first.EnergyCost.GetWithModifiers(CostModifiers.All));
+        player.PlayerCombatState.IncrementTurnNumber();
+        await Hook.BeforeHandDraw(f.Combat, player, f.Context);
+        var extraTurnFirst = Seed<DefendTomorin>(f, player, PileType.Draw);
+        await CardPileCmd.Draw(f.Context, player);
+        Assert.Equal(nextBefore + BrokenAnonFirstDrawCost, extraTurnFirst.EnergyCost.GetWithModifiers(CostModifiers.All));
+    }
+
+    /// <summary>X 费原生忽略局部修饰，且这张牌仍消耗本回合的首抽资格。</summary>
+    [Fact]
+    public async Task BrokenAnonUsesNativeXCostSemantics()
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer();
+        f.AddMonster<AllKillRaana>();
+        Give<BrokenAnonGuitar>(player);
+        await f.BeginSide(CombatSide.Player);
+        await Hook.BeforeHandDraw(f.Combat, player, f.Context);
+        player.PlayerCombatState!.Energy = 4;
+        var x = Seed<Whirlwind>(f, player, PileType.Draw);
+        var next = Seed<DefendTomorin>(f, player, PileType.Draw);
+        int costBefore = next.EnergyCost.GetWithModifiers(CostModifiers.All);
+        await CardPileCmd.Draw(f.Context, 2, player);
+        Assert.True(x.EnergyCost.CostsX);
+        Assert.Equal(player.PlayerCombatState.Energy, x.EnergyCost.GetAmountToSpend());
+        Assert.Equal(costBefore, next.EnergyCost.GetWithModifiers(CostModifiers.All));
+    }
+
+    /// <summary>乐奈依同一玩家回合历史识别攻击和技能，即使相关出牌早于接力登场。</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task RaanaChecksWholePlayerTurnAndDelaysBlock(bool attack, bool skill)
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer();
+        await f.BeginSide(CombatSide.Player);
+        if (attack)
+            CombatManager.Instance.History.CardPlayFinished(f.Combat, Play(Seed<StrikeTomorin>(f, player, PileType.Discard)));
+        if (skill)
+            CombatManager.Instance.History.CardPlayFinished(f.Combat, Play(Seed<DefendTomorin>(f, player, PileType.Discard)));
+        var raana = f.AddMonster<AllKillRaana>();
+        f.ApplySeed<AllKillRaanaTurnEndPower>(raana.Creature);
+        await CardCmd.Exhaust(f.Context, Seed<DefendTomorin>(f, player, PileType.Hand), skipVisuals: true);
+        await CardCmd.Exhaust(f.Context, Seed<StrikeTomorin>(f, player, PileType.Hand), skipVisuals: true);
+        Assert.Equal(0, raana.Creature.Block);
+        Assert.Null(raana.Creature.GetPower<VigorPower>());
+
+        await Hook.AfterSideTurnEnd(f.Combat, CombatSide.Player, f.Combat.PlayerCreatures);
+
+        Assert.Equal(attack ? 0 : RaanaNoAttackVigor, raana.Creature.GetPower<VigorPower>()?.Amount ?? 0);
+        Assert.Equal(0, raana.Creature.Block);
+        await f.BeginSide(CombatSide.Enemy);
+        await Hook.AfterSideTurnStart(f.Combat, CombatSide.Enemy, f.Combat.Enemies);
+        Assert.Equal(skill ? 0 : RaanaNoSkillBlock, raana.Creature.Block);
+        await Hook.AfterSideTurnStart(f.Combat, CombatSide.Enemy, f.Combat.Enemies);
+        Assert.Equal(skill ? 0 : RaanaNoSkillBlock, raana.Creature.Block);
+    }
+
+    /// <summary>额外玩家回合各自检查牌历史，并累积到同一个乐奈回合兑现格挡。</summary>
+    [Fact]
+    public async Task RaanaExtraPlayerTurnsAccumulatePendingBlock()
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer();
+        var raana = f.AddMonster<AllKillRaana>();
+        f.ApplySeed<AllKillRaanaTurnEndPower>(raana.Creature);
+        await f.BeginSide(CombatSide.Player);
+        CombatManager.Instance.History.CardPlayFinished(f.Combat, Play(Seed<StrikeTomorin>(f, player, PileType.Discard)));
+        await Hook.AfterSideTurnEnd(f.Combat, CombatSide.Player, f.Combat.PlayerCreatures);
+        Assert.Null(raana.Creature.GetPower<VigorPower>());
+
+        player.PlayerCombatState!.IncrementTurnNumber();
+        await Hook.AfterSideTurnEnd(f.Combat, CombatSide.Player, f.Combat.PlayerCreatures);
+        Assert.Equal(RaanaNoAttackVigor, raana.Creature.GetPower<VigorPower>()!.Amount);
+        Assert.Equal(0, raana.Creature.Block);
+        await f.BeginSide(CombatSide.Enemy);
+        await Hook.AfterSideTurnStart(f.Combat, CombatSide.Enemy, f.Combat.Enemies);
+        Assert.Equal(2 * RaanaNoSkillBlock, raana.Creature.Block);
+    }
+
+    /// <summary>消耗三类牌通过原生命令触发，随机状态来自已排序的正式规范模型。</summary>
+    [Fact]
+    public async Task RaanaExhaustUsesOrderedNativeStatusPool()
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer();
+        var raana = f.AddMonster<AllKillRaana>();
+        f.ApplySeed<AllKillRaanaPower>(raana.Creature);
+        var candidates = AllKillRaanaPower.GetStatusCandidates();
+        var native = ModelDb.CardPool<StatusCardPool>().AllCards;
+        Assert.Contains(ModelDb.Card<Wound>(), candidates);
+        Assert.DoesNotContain(candidates, card => card is FranticEscape or Sadness or Soot or Isolated or Bored);
+        Assert.Equal(candidates.Select(card => card.Id).OrderBy(id => id), candidates.Select(card => card.Id));
+        Assert.All(candidates, card => Assert.Contains(card, native));
+
+        await f.BeginSide(CombatSide.Player);
+        await CardCmd.Exhaust(f.Context, Seed<DefendTomorin>(f, player, PileType.Hand), skipVisuals: true);
+        Assert.Equal(RaanaExhaustSkillBlock, raana.Creature.Block);
+        await CardCmd.Exhaust(f.Context, Seed<StrikeTomorin>(f, player, PileType.Hand), skipVisuals: true);
+        Assert.Equal(RaanaExhaustAttackVigor, raana.Creature.GetPower<VigorPower>()!.Amount);
+        await CardCmd.Exhaust(f.Context, Seed<Dazed>(f, player, PileType.Hand), skipVisuals: true);
+        var added = Assert.Single(player.PlayerCombatState!.DiscardPile.Cards);
+        Assert.True(added.IsMutable);
+        Assert.Contains(added.CanonicalInstance, candidates);
+
+        await Hook.AfterSideTurnEnd(f.Combat, CombatSide.Player, f.Combat.PlayerCreatures);
+        await f.BeginSide(CombatSide.Enemy);
+        await Hook.AfterSideTurnStart(f.Combat, CombatSide.Enemy, f.Combat.Enemies);
+        Assert.Equal(RaanaExhaustSkillBlock, raana.Creature.Block);
+        Assert.Equal(RaanaExhaustAttackVigor, raana.Creature.GetPower<VigorPower>()!.Amount);
+    }
+
+    /// <summary>相同种子的本体战斗随机流通过相同候选顺序生成相同结果。</summary>
+    [Fact]
+    public async Task RaanaStatusGenerationRepeatsForTheSameSeed()
+    {
+        Assert.Equal(await GenerateStatuses("RAANA"), await GenerateStatuses("RAANA"));
+    }
+
+    /// <summary>使用独立的原生 RunState 随机种子，记录连续消耗生成的规范 ID。</summary>
+    private static async Task<ModelId[]> GenerateStatuses(string seed)
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer();
+        AccessTools.Field(typeof(Player), "<UnlockState>k__BackingField")
+            .SetValue(player, new UnlockState([], [], 0));
+        var catalogs = new Harmony("Tomorin.Tests.RaanaGeneration");
+        catalogs.Patch(AccessTools.PropertyGetter(typeof(ModelDb), nameof(ModelDb.BadgeModels)),
+            prefix: new HarmonyMethod(typeof(AllKillAnonRaanaTests), nameof(EmptyBadgeCatalog)));
+        try
+        {
+            RunState.CreateForTest(players: [player], acts: [], seed: seed);
+        }
+        finally
+        {
+            catalogs.UnpatchAll(catalogs.Id);
+        }
+        var raana = f.AddMonster<AllKillRaana>();
+        f.ApplySeed<AllKillRaanaPower>(raana.Creature);
+        for (int index = 0; index < 4; index++)
+            await CardCmd.Exhaust(f.Context, Seed<Wound>(f, player, PileType.Hand), skipVisuals: true);
+        var generated = player.PlayerCombatState!.DiscardPile.Cards;
+        Assert.Equal(4, generated.Count);
+        return generated.Select(card => card.Id).ToArray();
+    }
+
+    /// <summary>通过首三次原生敌人行动验证爱音循环、移顶、力量、多段和洗牌监听。</summary>
+    [Fact]
+    public async Task AnonMovesAndShuffleListenerUseNativeCommands()
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer(hp: 1000);
+        var anon = f.AddMonster<AllKillAnon>();
+        var observer = f.ApplySeed<StoryObserverPower>(player.Creature);
+        var topCards = Enumerable.Range(0, AnonS1Mill).Select(_ => Seed<DefendTomorin>(f, player, PileType.Draw)).ToArray();
+        var isolated = Seed<Isolated>(f, player, PileType.Hand);
+        Seed<Isolated>(f, player, PileType.Exhaust);
+        await f.BeginSide(CombatSide.Enemy);
+
+        await anon.PerformMove();
+        Assert.Equal(topCards, player.PlayerCombatState!.DiscardPile.Cards);
+        Assert.Empty(player.PlayerCombatState.DrawPile.Cards);
+        Assert.Equal(AnonS1Damage, Assert.Single(observer.Hits).UnblockedDamage);
+        Assert.Equal(0, observer.ShuffleCount);
+        anon.RollMove(f.Combat.PlayerCreatures);
+        await anon.PerformMove();
+        Assert.Equal(AnonS2Block, anon.Creature.Block);
+        Assert.Equal(AnonS2StrengthPerIsolated, anon.Creature.GetPower<StrengthPower>()!.Amount);
+        Assert.Same(isolated, Assert.Single(player.PlayerCombatState.Hand.Cards));
+        anon.RollMove(f.Combat.PlayerCreatures);
+        await anon.PerformMove();
+        Assert.Equal(AnonS3Hits + 1, observer.Hits.Count);
+        Assert.All(observer.Hits.Skip(1), hit => Assert.Equal(AnonS3Damage + AnonS2StrengthPerIsolated, hit.UnblockedDamage));
+        Assert.True(anon.Creature.HasPower<AllKillAnonShufflePower>());
+
+        await Hook.AfterSideTurnEnd(f.Combat, CombatSide.Enemy, f.Combat.Enemies);
+        await f.BeginSide(CombatSide.Player);
+        await CardPileCmd.Shuffle(f.Context, player);
+        Assert.Equal(AnonShuffleVigor, anon.Creature.GetPower<VigorPower>()!.Amount);
+        await Hook.AfterSideTurnEnd(f.Combat, CombatSide.Player, f.Combat.PlayerCreatures);
+        Assert.False(anon.Creature.HasPower<AllKillAnonShufflePower>());
+        await CardPileCmd.Shuffle(f.Context, player);
+        Assert.Equal(AnonShuffleVigor, anon.Creature.GetPower<VigorPower>()!.Amount);
+        anon.RollMove(f.Combat.PlayerCreatures);
+        Assert.Equal("ALL_KILL_ANON_S1", anon.NextMove.Id);
+    }
+
+    /// <summary>乐奈清除按当前数值属于减益的能力，治疗只取真实失血。</summary>
+    [Theory]
+    [InlineData("blocked")]
+    [InlineData("partial")]
+    [InlineData("overkill")]
+    public async Task RaanaCleansesCurrentDebuffsAndHealsActualDamage(string caseName)
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer(hp: 1000);
+        var raana = f.AddMonster<AllKillRaana>();
+        var observer = f.ApplySeed<StoryObserverPower>(player.Creature);
+        await f.BeginSide(CombatSide.Enemy);
+        await raana.PerformMove();
+        Assert.Equal(RaanaS1Damage, Assert.Single(observer.Hits).UnblockedDamage);
+        Assert.Equal(RaanaS1Block, raana.Creature.Block);
+        raana.RollMove(f.Combat.PlayerCreatures);
+        await raana.PerformMove();
+        Assert.Equal(RaanaS2Hits + 1, observer.Hits.Count);
+        Assert.All(observer.Hits.Skip(1), hit => Assert.Equal(RaanaS2Damage, hit.UnblockedDamage));
+        f.ApplySeed<WeakPower>(raana.Creature);
+        f.ApplySeed<DexterityPower>(raana.Creature, -1);
+        var buff = f.ApplySeed<StrengthPower>(raana.Creature);
+        raana.RollMove(f.Combat.PlayerCreatures);
+        await raana.PerformMove();
+        Assert.False(raana.Creature.HasPower<WeakPower>());
+        Assert.False(raana.Creature.HasPower<DexterityPower>());
+        Assert.Same(buff, raana.Creature.GetPower<StrengthPower>());
+        Assert.Equal(RaanaS1Block + RaanaS3Block - 1, raana.Creature.Block);
+
+        int attack = RaanaS4Damage + buff.Amount;
+        if (caseName == "overkill")
+            player.Creature.SetCurrentHpInternal(attack / 3);
+        else
+            await CreatureCmd.GainBlock(player.Creature, caseName == "blocked" ? attack : attack / 2, ValueProp.Unpowered, null);
+        raana.Creature.SetCurrentHpInternal(raana.Creature.MaxHp - attack * 2);
+        int playerBefore = player.Creature.CurrentHp;
+        int raanaBefore = raana.Creature.CurrentHp;
+        raana.RollMove(f.Combat.PlayerCreatures);
+        await raana.PerformMove();
+
+        // 玩家死亡会停用其 Power 的伤害 Hook，攻击命令仍保留最后一击的完整结果。
+        var hit = Assert.Single(observer.Attacks.Last().Results.SelectMany(results => results));
+        int hpLost = playerBefore - player.Creature.CurrentHp;
+        Assert.Equal(hpLost, hit.UnblockedDamage);
+        Assert.Equal(hpLost, raana.Creature.CurrentHp - raanaBefore);
+        if (caseName == "overkill")
+            Assert.True(hit.OverkillDamage > 0);
+    }
+
+    /// <summary>损坏乐奈吉他无视格挡，转换的无趣只在当次原生弃牌阶段保留。</summary>
+    [Fact]
+    public async Task BrokenRaanaLosesHpAndBoredRetainsOnlyOnce()
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer();
+        f.AddMonster<AllKillAnon>();
+        Give<BrokenRaanaGuitar>(player);
+        await f.BeginSide(CombatSide.Player);
+        await CreatureCmd.GainBlock(player.Creature, 10, ValueProp.Unpowered, null);
+        int hp = player.Creature.CurrentHp;
+        int block = player.Creature.Block;
+        await CardCmd.Exhaust(f.Context, Seed<DefendTomorin>(f, player, PileType.Hand), skipVisuals: true);
+        Assert.Equal(hp - BrokenRaanaExhaustHpLoss, player.Creature.CurrentHp);
+        Assert.Equal(block, player.Creature.Block);
+        Seed<Wound>(f, player, PileType.Hand);
+        Seed<Bored>(f, player, PileType.Hand);
+        await Hook.BeforeFlush(f.Combat, player);
+        var hand = player.PlayerCombatState!.Hand;
+        var converted = Assert.Single(hand.Cards, card => card.ShouldRetainThisTurn);
+        Assert.IsType<Bored>(converted);
+        Assert.False(converted.CanPlay());
+        await FlushHand(player);
+        Assert.Same(converted, Assert.Single(hand.Cards));
+        await Hook.BeforeFlush(f.Combat, player);
+        Assert.False(converted.ShouldRetainThisTurn);
+        await FlushHand(player);
+        Assert.Empty(hand.Cards);
+        Assert.Contains(converted, player.PlayerCombatState.DiscardPile.Cards);
+    }
+
+    /// <summary>使用本体同一个弃牌和牌面临时状态清理入口，省略整回合循环。</summary>
+    private static Task FlushHand(Player player)
+    {
+        var manager = CombatManager.Instance;
+        object turn = AccessTools.Field(typeof(CombatManager), "_turnState").GetValue(manager)!;
+        var context = new HookPlayerChoiceContext(player, player.NetId, GameActionType.CombatPlayPhaseOnly);
+        return (Task)AccessTools.Method(typeof(CombatManager), "FlushPlayerHand").Invoke(manager, [turn, player, context])!;
+    }
+
+    /// <summary>用原生规范模型初始化一个战斗副本。</summary>
+    private static T Seed<T>(StoryFixture f, Player player, PileType pile) where T : CardModel
+    {
+        var card = f.Combat.CreateCard<T>(player);
+        pile.GetPile(player).AddInternal(card, silent: true);
+        return card;
+    }
+
+    /// <summary>用原生规范模型初始化一件持有遗物。</summary>
+    private static void Give<T>(Player player) where T : RelicModel =>
+        player.AddRelicInternal(ModelDb.Relic<T>().ToMutable(), silent: true);
+
+    /// <summary>测试宿主只跳过原生提示的本地化和画面调用，保留容量判断分支。</summary>
+    private static IEnumerable<CodeInstruction> RedirectThoughtBubble(IEnumerable<CodeInstruction> instructions)
+    {
+        var constructor = AccessTools.Constructor(typeof(LocString), [typeof(string), typeof(string)]);
+        var skip = AccessTools.Method(typeof(ThinkCmd), nameof(ThinkCmd.Play));
+        foreach (var instruction in instructions)
+        {
+            if (instruction.opcode == OpCodes.Newobj && Equals(instruction.operand, constructor))
+            {
+                instruction.opcode = OpCodes.Call;
+                instruction.operand = AccessTools.Method(typeof(AllKillAnonRaanaTests), nameof(BlankThought));
+            }
+            else if (instruction.Calls(skip))
+                instruction.operand = AccessTools.Method(typeof(AllKillAnonRaanaTests), nameof(SkipThoughtBubble));
+            yield return instruction;
+        }
+    }
+
+    /// <summary>只在无本地化服务的测试宿主中提供占位提示。</summary>
+    private static LocString? BlankThought(string table, string key) => null;
+
+    /// <summary>测试宿主不创建原生提示节点。</summary>
+    private static void SkipThoughtBubble(LocString? line, Creature speaker, double duration) { }
+
+    /// <summary>测试宿主跳过无关徽章目录，保留本体 RNG 和正式状态池。</summary>
+    private static bool EmptyBadgeCatalog(ref IReadOnlyList<BadgeModel> __result)
+    {
+        __result = [];
+        return false;
+    }
+
+    /// <summary>构造给原生 Hook 和战斗历史入口使用的出牌事件。</summary>
+    private static CardPlay Play(CardModel card) => new()
+    {
+        Card = card, Player = card.Owner, Target = null, ResultPile = PileType.Discard,
+        Resources = new ResourceInfo { EnergySpent = 0, EnergyValue = 0, StarsSpent = 0, StarValue = 0 },
+        PlayIndex = 0, PlayCount = 1, IsAutoPlay = false
+    };
+}

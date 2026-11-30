@@ -3,6 +3,7 @@ using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Models.Powers;
+using MegaCrit.Sts2.Core.Nodes.Rooms;
 
 namespace STS2_Tomorin_Mod.Encounters;
 
@@ -23,6 +24,17 @@ internal static class BandSurroundedCoordinator
 
         if (enemy.SlotName == BandMemberEncounter.LeftMember)
         {
+            if (NCombatRoom.Instance?.GetCreatureNode(enemy)?.Body is { } body)
+            {
+                // 四名精英的默认姿势都沿本地 X 轴镜像。设置基向量可保留缩放和位置，并避免重复翻转。
+                var transform = body.Transform;
+                if (transform.Determinant() < 0f)
+                {
+                    transform.X = -transform.X;
+                    body.Transform = transform;
+                }
+            }
+
             if (!enemy.HasPower<BackAttackLeftPower>())
             {
                 await PowerCmd.Apply<BackAttackLeftPower>(context, enemy, 1m, enemy, null);
@@ -69,7 +81,7 @@ internal static class BandSurroundedCoordinator
             var surrounded = player.Creature.GetPower<SurroundedPower>();
             if (surrounded != null)
             {
-                await surrounded.AfterDeath(new ThrowingPlayerChoiceContext(), escapedEnemy, false, 0f);
+                await surrounded.AfterDeath(new ThrowingPlayerChoiceContext(), escapedEnemy, null, false, 0f);
             }
         }
     }

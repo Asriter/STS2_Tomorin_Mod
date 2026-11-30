@@ -157,7 +157,7 @@ public class CenterPositionManagerPower : BasePowerModel
 
     #region Death Handling
 
-    public override async Task AfterDeath(PlayerChoiceContext choiceContext, Creature creature,
+    public override async Task AfterDeath(PlayerChoiceContext choiceContext, Creature creature, CardModel? source,
         bool wasRemovalPrevented, float deathAnimLength)
     {
         var data = GetInternalData<Data>();
@@ -218,7 +218,7 @@ public class CenterPositionManagerPower : BasePowerModel
     private async Task ReduceOblivionisMaxHp(decimal amount)
     {
         await CreatureCmd.LoseMaxHp(
-            new ThrowingPlayerChoiceContext(), base.Owner, amount, false);
+            new ThrowingPlayerChoiceContext(), base.Owner, amount, null);
     }
 
     private async Task ApplyKillBuffToAllPlayers(Creature deadSubBoss)

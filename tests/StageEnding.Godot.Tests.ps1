@@ -17,7 +17,7 @@ function Write-Source([string]$path, [string]$source) {
 $game = Property 'Sts2DataDir'
 if (-not $GodotPath) { $GodotPath = Property 'GodotPath' }
 Write-Source (Join-Path $stage '.gdignore') ''
-foreach ($asset in @('scenes/events/custom/sts2_tomorin_mod-stage_ending.tscn', 'STS2_Tomorin_Mod/videos/stage_ending.ogv')) {
+foreach ($asset in @('scenes/events/custom/sts2_tomorin_mod-stage_ending.tscn', 'STS2_Tomorin_Mod/videos/stage_ending.ogv', 'STS2_Tomorin_Mod/videos/stage_ending_all_kill.ogv')) {
     if ($PackPath) { continue }
     $destination = Join-Path $stage $asset
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null

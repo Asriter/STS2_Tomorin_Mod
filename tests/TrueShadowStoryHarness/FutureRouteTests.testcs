@@ -1,21 +1,126 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Acts;
+using MegaCrit.Sts2.Core.Models.Characters;
+using MegaCrit.Sts2.Core.Random;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Runs.History;
+using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Saves.Runs;
+using MegaCrit.Sts2.Core.Unlocks;
 using STS2_Tomorin_Mod.Encounters;
 using STS2_Tomorin_Mod.Enemy;
+using STS2_Tomorin_Mod.Events;
 using STS2_Tomorin_Mod.Stage;
 using Xunit;
+using StageAct = STS2_Tomorin_Mod.Acts.Stage;
 
 namespace TrueShadowStoryHarness;
 
 /// <summary>运行真实主 Boss 路由、SavedActMap 恢复和遭遇生成器。</summary>
 public sealed class FutureRouteTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NativeRoomGenerationStartsWithNormalBossAfterDiscovery(bool multiplayer)
+    {
+        var harmony = new Harmony("Tomorin.Tests.StageDefaultBossGeneration");
+        try
+        {
+            StubCatalog(harmony, nameof(ModelDb.AllSharedEvents), nameof(EmptySharedEvents));
+            StubCatalog(harmony, nameof(ModelDb.AllEncounters), nameof(EmptyEncounterCatalog));
+            ApplyModPatch(harmony, "StageDefaultBossGenerationPatch");
+            var unlocks = new UnlockState([], [ModelDb.GetId<ShadowTomorinBoss>()], 1);
+
+            for (ulong seed = 0; seed < 12; seed++)
+            {
+                var act = ModelDb.Act<StageAct>().ToMutable();
+                act.GenerateRooms(new Rng(seed), unlocks, multiplayer);
+                act.ApplyDiscoveryOrderModifications(unlocks);
+
+                Assert.IsType<ShadowTomorinBoss>(act.BossEncounter);
+                Assert.Contains(act.AllBossEncounters, encounter => encounter is TrueShadowTomorinBoss);
+                Assert.Contains(act.AllBossEncounters, encounter => encounter is BandAllKillBoss);
+            }
+        }
+        finally
+        {
+            harmony.UnpatchAll(harmony.Id);
+        }
+    }
+
+    [Theory]
+    [InlineData(true, false, false, typeof(BandAllKillBoss), typeof(ShadowTomorinBoss))]
+    [InlineData(false, false, false, typeof(BandAllKillBoss), typeof(ShadowTomorinBoss))]
+    [InlineData(false, true, false, typeof(TrueShadowTomorinBoss), typeof(TrueShadowTomorinBoss))]
+    [InlineData(false, false, true, typeof(BandAllKillBoss), typeof(BandAllKillBoss))]
+    public void NativeSaveRestorationPreservesOnlyChosenRoutes(
+        bool beforeStage, bool choiceRecorded, bool pastEvent, Type savedBoss, Type expectedBoss)
+    {
+        var harmony = new Harmony("Tomorin.Tests.StageDefaultBossSave");
+        try
+        {
+            StubCatalog(harmony, nameof(ModelDb.AllEncounters), nameof(EmptyEncounterCatalog));
+            StubCatalog(harmony, nameof(ModelDb.BadgeModels), nameof(EmptyBadgeCatalog));
+            ApplyModPatch(harmony, "StageDefaultBossSavePatch");
+
+            var createPlayer = typeof(Player).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single();
+            var player = (Player)createPlayer.Invoke([ModelDb.Character<Ironclad>(), 1UL,
+                50, 50, 3, 0, 0, 0, new RelicGrabBag(), UnlockState.none, null, null, null, null, null]);
+            var run = RunState.CreateForTest([player], [ModelDb.Act<Glory>(), ModelDb.Act<StageAct>()], seed: "STAGE");
+            var gloryBoss = ModelDb.Encounter<OblivionisBoss>();
+            run.Acts[0].SetBossEncounter(gloryBoss);
+            run.Acts[1].SetBossEncounter(ModelDb.GetById<EncounterModel>(ModelDb.GetId(savedBoss)));
+            run.CurrentActIndex = beforeStage ? 0 : 1;
+            if (!beforeStage)
+            {
+                int fateRow = StageRouteDefinition.Nodes.ToList().FindIndex(node => node.Kind == StageRouteNodeKind.FateGuidance);
+                run.AddVisitedMapCoord(new MapCoord(3, pastEvent ? fateRow + 1 : fateRow));
+                if (choiceRecorded)
+                {
+                    run.AppendToMapPointHistory(MapPointType.Unknown, RoomType.Event, ModelDb.GetId<FateGuidance>());
+                    run.CurrentMapPointHistoryEntry!.GetEntry(player.NetId).EventChoices.Add(new());
+                }
+            }
+
+            var save = new SerializableRun
+            {
+                Acts = run.Acts.Select(act => act.ToSave()).ToList(),
+                CurrentActIndex = run.CurrentActIndex,
+                Players = [player.ToSerializable()],
+                SerializableRng = run.Rng.ToSerializable(),
+                SerializableOdds = run.Odds.ToSerializable(),
+                SerializableSharedRelicGrabBag = run.SharedRelicGrabBag.ToSerializable(),
+                VisitedMapCoords = run.VisitedMapCoords.ToList(),
+                MapPointHistory = run.MapPointHistory.Select(points => points.ToList()).ToList(),
+            };
+
+            RunState restored = RunState.FromSerializable(save);
+
+            Assert.Equal(gloryBoss.Id, restored.Acts[0].BossEncounter.Id);
+            Assert.IsType(expectedBoss, restored.Acts[1].BossEncounter);
+        }
+        finally
+        {
+            harmony.UnpatchAll(harmony.Id);
+        }
+    }
+
+    [Fact]
+    public void BossMapReflectionContractMatchesInstalledGame()
+    {
+        Type synchronizer = typeof(TrueShadowTomorin).Assembly.GetType(
+            "STS2_Tomorin_Mod.Services.BossMapVisualSynchronizer", true)!;
+        Assert.NotNull(synchronizer.GetMethod("CreateReflectionContract",
+            BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, null));
+    }
+
     /// <summary>选择未来分支后仅主 Boss 改变，活地图与存档地图均恢复完整前置遭遇。</summary>
     [Theory]
     [InlineData(false, false)]
@@ -65,4 +170,30 @@ public sealed class FutureRouteTests
     /// <summary>只初始化原生 RunState 的持久化字段，不复制路由算法。</summary>
     private static void Set(object owner, string name, object value) => typeof(RunState)
         .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(owner, value);
+
+    private static void ApplyModPatch(Harmony harmony, string patchName) => harmony.CreateClassProcessor(
+        typeof(StageAct).Assembly.GetType($"STS2_Tomorin_Mod.Patch.{patchName}", throwOnError: true)!).Patch();
+
+    // The partial ModelDb fixture omits unrelated game-wide catalogs. Stage's own encounters remain real.
+    private static void StubCatalog(Harmony harmony, string propertyName, string stubName) => harmony.Patch(
+        AccessTools.PropertyGetter(typeof(ModelDb), propertyName),
+        prefix: new HarmonyMethod(typeof(FutureRouteTests), stubName));
+
+    private static bool EmptySharedEvents(ref IEnumerable<EventModel> __result)
+    {
+        __result = [];
+        return false;
+    }
+
+    private static bool EmptyEncounterCatalog(ref IEnumerable<EncounterModel> __result)
+    {
+        __result = [];
+        return false;
+    }
+
+    private static bool EmptyBadgeCatalog(ref IReadOnlyList<BadgeModel> __result)
+    {
+        __result = [];
+        return false;
+    }
 }

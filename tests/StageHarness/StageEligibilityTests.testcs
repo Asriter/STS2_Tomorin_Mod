@@ -1,3 +1,15 @@
+using System.Runtime.CompilerServices;
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Acts;
+using MegaCrit.Sts2.Core.Models.Characters;
+using MegaCrit.Sts2.Core.Multiplayer.Serialization;
+using MegaCrit.Sts2.Core.Rooms;
+using MegaCrit.Sts2.Core.Runs;
+using STS2_Tomorin_Mod.Encounters;
+using STS2_Tomorin_Mod.Events;
+using STS2_Tomorin_Mod.Relics;
 using STS2_Tomorin_Mod.Stage;
 using Xunit;
 
@@ -14,6 +26,124 @@ public sealed class StageEligibilityTests
     };
 
     private static readonly string[] CandidatePair = ["Anon", "Taki"];
+
+    [Fact]
+    public void NonTomorinPartyCanRegisterAndEnterStageWithTheExistingRequirements()
+    {
+        ModelDb.ResetForTest();
+        ModelDb.Init([
+            typeof(Glory), typeof(Acts.Stage), typeof(GiraffeAncient), typeof(StageRunProgressModifier),
+            typeof(Ironclad), typeof(AnonGuitar), typeof(RaanaGuitar), typeof(SoyoBase), typeof(TakiDrum),
+        ]);
+
+        var firstRelics = new List<RelicModel> { ModelDb.Relic<AnonGuitar>() };
+        var secondRelics = new List<RelicModel> { ModelDb.Relic<TakiDrum>() };
+        Player[] players = [CreateIronclad(firstRelics), CreateIronclad(secondRelics)];
+        ActModel[] initialActs = [ModelDb.Act<Glory>()];
+        var patch = typeof(StageEligibility).Assembly.GetType("STS2_Tomorin_Mod.Patch.StageRunRegistrationPatch", true)!;
+        var register = AccessTools.Method(patch, "Prefix");
+
+        object[] daily = [players, initialActs, Array.Empty<ModifierModel>(), GameMode.Daily];
+        register.Invoke(null, daily);
+        Assert.Same(initialActs, daily[1]);
+        Assert.Empty((IReadOnlyList<ModifierModel>)daily[2]);
+
+        object[] standard = [players, initialActs, Array.Empty<ModifierModel>(), GameMode.Standard];
+        register.Invoke(null, standard);
+        var acts = (IReadOnlyList<ActModel>)standard[1];
+        Assert.Equal(2, acts.Count);
+        Assert.Same(initialActs[0], acts[0]);
+        var stage = Assert.IsType<Acts.Stage>(acts[1]);
+        var modifiers = (IReadOnlyList<ModifierModel>)standard[2];
+        var progress = Assert.IsType<StageRunProgressModifier>(Assert.Single(modifiers));
+
+        var run = (RunState)RuntimeHelpers.GetUninitializedObject(typeof(RunState));
+        AccessTools.Field(typeof(RunState), "_players").SetValue(run, players.ToList());
+        AccessTools.Field(typeof(RunState), "<Acts>k__BackingField").SetValue(run, acts);
+        AccessTools.Field(typeof(RunState), "<Modifiers>k__BackingField").SetValue(run, modifiers);
+        AccessTools.Field(typeof(RunState), "<GameMode>k__BackingField").SetValue(run, GameMode.Standard);
+
+        firstRelics.Add(secondRelics[0]);
+        Assert.False(StageEligibility.IsEligible(run));
+        Assert.True(progress.MarkFullPowerOblivionisDefeated());
+        Assert.True(StageEligibility.IsEligible(run));
+        firstRelics.RemoveAt(1);
+        Assert.False(StageEligibility.IsEligible(run));
+
+        AccessTools.Field(typeof(RunState), "_currentActIndex").SetValue(run, 1);
+        var giraffe = ModelDb.AncientEvent<GiraffeAncient>();
+        Assert.True(giraffe.IsValidForAct(stage));
+        Assert.True(giraffe.IsAllowed(run));
+    }
+
+    private static Player CreateIronclad(List<RelicModel> relics)
+    {
+        var player = (Player)RuntimeHelpers.GetUninitializedObject(typeof(Player));
+        AccessTools.Field(typeof(Player), "<Character>k__BackingField").SetValue(player, ModelDb.Character<Ironclad>());
+        AccessTools.Field(typeof(Player), "_relics").SetValue(player, relics);
+        return player;
+    }
+
+    [Theory]
+    [InlineData(GameMode.Standard, true)]
+    [InlineData(GameMode.Standard, false)]
+    [InlineData(GameMode.Daily, false)]
+    public void DebugUnlockBypassesGloryRequirementsAndSurvivesModifierSerialization(
+        GameMode mode, bool hasStageCandidate)
+    {
+        ModelDb.ResetForTest();
+        ModelDb.Init([typeof(Glory), typeof(Acts.Stage), typeof(StageRunProgressModifier), typeof(Ironclad),
+            typeof(GiraffeAncient), typeof(ShadowTomorinBoss)]);
+        var run = (RunState)RuntimeHelpers.GetUninitializedObject(typeof(RunState));
+        var glory = ModelDb.Act<Glory>().ToMutable();
+        var candidate = ModelDb.Act<Acts.Stage>().ToMutable();
+        candidate.SetBossEncounter(ModelDb.Encounter<ShadowTomorinBoss>().ToMutable());
+        AccessTools.Field(typeof(RunState), "_currentRooms").SetValue(run, new List<AbstractRoom>());
+        AccessTools.Field(typeof(RunState), "_players").SetValue(run, new List<Player> { CreateIronclad([]) });
+        AccessTools.Field(typeof(RunState), "<Acts>k__BackingField").SetValue(
+            run, hasStageCandidate ? new[] { glory, candidate } : new[] { glory });
+        AccessTools.Field(typeof(RunState), "<Modifiers>k__BackingField").SetValue(
+            run, new List<ModifierModel>());
+        AccessTools.Field(typeof(RunState), "<GameMode>k__BackingField").SetValue(run, mode);
+
+        Assert.False(StageEligibility.IsEligible(run));
+        var debugUnlock = typeof(StageEligibility).Assembly.GetType("STS2_Tomorin_Mod.Stage.StageDebugUnlock", true)!;
+        var unlock = AccessTools.Method(debugUnlock, "TryUnlock");
+        Assert.True((bool)unlock.Invoke(null, [run, null])!);
+        Assert.True((bool)unlock.Invoke(null, [run, null])!);
+        Assert.True(StageEligibility.IsEligible(run));
+        Assert.Collection(run.Acts, actual => Assert.Same(glory, actual), actual =>
+        {
+            Assert.IsType<Acts.Stage>(actual);
+            Assert.IsType<ShadowTomorinBoss>(actual.BossEncounter);
+            if (hasStageCandidate)
+                Assert.Same(candidate, actual);
+            else
+                Assert.IsType<GiraffeAncient>(actual.Ancient);
+        });
+        var progress = Assert.IsType<StageRunProgressModifier>(Assert.Single(run.Modifiers));
+        Assert.False(progress.HasDefeatedFullPowerOblivionis);
+
+        ModelIdSerializationCache.CacheSavedPropertiesForTypeDebug(typeof(StageRunProgressModifier));
+        var initialized = AccessTools.Field(typeof(ModelIdSerializationCache), "_initialized");
+        object? previous = initialized.GetValue(null);
+        try
+        {
+            initialized.SetValue(null, true);
+            var reloaded = Assert.IsType<StageRunProgressModifier>(
+                ModifierModel.FromSerializable(progress.ToSerializable()));
+            Assert.True(reloaded.IsDebugUnlockEnabled);
+            Assert.False(reloaded.HasDefeatedFullPowerOblivionis);
+        }
+        finally
+        {
+            initialized.SetValue(null, previous);
+        }
+
+        AccessTools.Field(typeof(RunState), "<Modifiers>k__BackingField").SetValue(
+            run, new List<ModifierModel> { ModelDb.Modifier<StageRunProgressModifier>().ToMutable() });
+        Assert.False(StageEligibility.IsEligible(run));
+    }
 
     [Fact]
     public void AnyCandidatePairMeetsTheMinimumRequirement()

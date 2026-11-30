@@ -94,7 +94,7 @@ public sealed class StageSupplyEvent : CustomEventModel
             return;
         }
 
-        RelicModel relic = RelicFactory.PullNextRelicFromFront(Owner).ToMutable();
+        RelicModel relic = RelicFactory.PullNextRelicFromFront(Owner, Rng).ToMutable();
         await RelicCmd.Obtain(relic, Owner);
         SetEventFinished(PageDescription(RelicPage));
     }

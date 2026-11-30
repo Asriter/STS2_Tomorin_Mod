@@ -1,4 +1,6 @@
 {
+  "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.options.ChooseTakiLocked.title": "Massacre them all.",
+  "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.options.ChooseTakiLocked.description": "Play solo as Tomori Takamatsu, collect all four intact instruments, and complete Reunite the Band in a previous run.",
   "STS2_TOMORIN_MOD-STAGE_ENDING.title": "Curtain Call",
   "STS2_TOMORIN_MOD-STAGE_ENDING.pages.INITIAL.description": "The stage curtain slowly falls.",
   "FEED_THE_CAT.title": "The Stray Cat at the Cafe",
@@ -86,7 +88,7 @@
   "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.options.ChooseOblivionis.title": "Face the future.",
   "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.options.ChooseOblivionis.description": "I don't need an audition or a star crown. I'll move toward the future with my friends, by my own strength!",
   "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.options.ChooseOblivionisLocked.title": "Face the future.",
-  "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.options.ChooseOblivionisLocked.description": "Only after entering the cycle once and gathering every bond can you set out alone toward the future.",
+  "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.options.ChooseOblivionisLocked.description": "Play solo as Tomori Takamatsu, collect all four intact instruments, and complete Reunite the Band in a previous run.",
   "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.options.ChooseTaki.title": "Massacre them all.",
   "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.options.ChooseTaki.description": "The band is just a burden. I'm the only Star!",
   "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.NORMAL.description": "Very well.\n\nIt shines because it lies beyond reach.\n\n[I know.]",

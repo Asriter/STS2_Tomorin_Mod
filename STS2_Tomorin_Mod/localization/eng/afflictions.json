@@ -1,4 +1,7 @@
 {
+  "STS2_TOMORIN_MOD-FOCUS_AFFLICTION.title": "Focus",
+  "STS2_TOMORIN_MOD-FOCUS_AFFLICTION.extraCardText": "Focus",
+  "STS2_TOMORIN_MOD-FOCUS_AFFLICTION.description": "After playing this card, lose 1 remaining Energy and move the top card of your draw pile to your discard pile. If this card is unplayed at the end of the turn, it becomes Isolated.",
   "STS2_TOMORIN_MOD-CRYCHIC_DISCARD_CURSE.title": "Memory Vortex",
   "STS2_TOMORIN_MOD-CRYCHIC_DISCARD_CURSE.extraCardText": "Memory Vortex",
   "STS2_TOMORIN_MOD-CRYCHIC_DISCARD_CURSE.description": "After you play this card, discard 2 additional cards from your hand.",

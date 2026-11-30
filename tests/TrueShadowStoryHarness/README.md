@@ -1,6 +1,6 @@
 # 真影灯剧情与转场测试
 
-`TrueShadowStoryHarness.csproj` 引用真实 `sts2.dll` 和生产项目。它运行真实 `PowerCmd`、`CreatureCmd`、`DamageCmd`、战斗 Hook、MoveState、Stage 路由与 SavedActMap 恢复；不复制生产战斗算法。Harmony 只隔离存档读取、窗口动画和两处日志原生 I/O，并在指定用例启用实际 CardIntent 玩家侧协调补丁。原生攻击的 `AttackCommand.Results` 用于核对被保护抵消后的真实命中次数。
+`TrueShadowStoryHarness.csproj` 引用真实 `sts2.dll` 和生产项目。它运行真实 `PowerCmd`、`CreatureCmd`、`DamageCmd`、战斗 Hook、MoveState、Stage 路由与 SavedActMap 恢复；不复制生产战斗算法。Harmony 只隔离存档读取、窗口动画、两处日志原生 I/O 和 v0.113.0 新增的抽牌音频单例读取，并在指定用例启用实际 CardIntent 玩家侧协调补丁。原生攻击的 `AttackCommand.Results` 用于核对被保护抵消后的真实命中次数。
 
 新增断言基于注入配置、配置关系和状态不变量，不锁定当前生产数值。`StoryFixture.BeginSide` 按真实顺序先更新 `CurrentSide`，再运行玩家/敌人边界 Hook。
 

@@ -3,7 +3,6 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Acts;
 using MegaCrit.Sts2.Core.Runs;
 using STS2_Tomorin_Mod.Acts;
-using STS2_Tomorin_Mod.Characters;
 using STS2_Tomorin_Mod.Relics;
 
 namespace STS2_Tomorin_Mod.Stage;
@@ -26,17 +25,17 @@ public static class StageEligibility
     /// <returns>只有所有已确认条件同时成立时才返回 <see langword="true"/>。</returns>
     public static bool IsEligible(IRunState runState)
     {
-        if (runState.GameMode == GameMode.Daily || runState.Act is not Glory)
+        if (runState.Act is not Glory || !HasAdjacentUniqueStageCandidate(runState))
         {
             return false;
         }
 
-        if (!runState.Players.Any(player => player.Character is Tomorin))
+        if (StageDebugUnlock.IsEnabled(runState))
         {
-            return false;
+            return true;
         }
 
-        if (!HasAdjacentUniqueStageCandidate(runState) ||
+        if (runState.GameMode == GameMode.Daily ||
             StageRunProgressModifier.Find(runState)?.HasDefeatedFullPowerOblivionis != true)
         {
             return false;

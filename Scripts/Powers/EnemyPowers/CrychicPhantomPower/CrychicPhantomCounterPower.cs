@@ -50,7 +50,8 @@ public class CrychicPhantomCounterPower : BasePowerModel
                 }
                 else
                 {
-                    await PowerCmd.Apply<CrychicRememberPower>(choiceContext, Owner, 1, null, null, false);
+                    await PowerCmd.Apply<CrychicRememberPower>(
+                        choiceContext, Owner, CrychicRememberPower.InitialAmount + 1, null, null, false);
                 }
                 
                 await PowerCmd.ModifyAmount(choiceContext, this, 1-Amount, null, null, false);

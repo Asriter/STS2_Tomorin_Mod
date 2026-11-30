@@ -18,6 +18,7 @@ public partial class NStageEnding : Control, ICustomEventNode
     private VideoStreamPlayer _video = null!;
     private TextureRect _lastFrame = null!;
     private ColorRect _black = null!;
+    private string _videoPath = StageEnding.VideoPath;
     private ulong _fadeStartedAt;
     private bool _initialized, _started, _finishing, _completed;
     private readonly List<(Control Node, bool WasVisible)> _hiddenHud = [];
@@ -28,8 +29,9 @@ public partial class NStageEnding : Control, ICustomEventNode
 
     public void Initialize(EventModel eventModel)
     {
-        if (eventModel is not StageEnding)
+        if (eventModel is not StageEnding ending)
             throw new ArgumentException("Stage ending scene requires StageEnding.", nameof(eventModel));
+        _videoPath = ending.ResolveVideoPath();
         _initialized = true;
         Completed += () => RunManager.Instance.EventSynchronizer.ChooseLocalOption(0);
     }
@@ -70,9 +72,11 @@ public partial class NStageEnding : Control, ICustomEventNode
         _started = true;
         CustomAudioController.StopMusic();
         NRunMusicController.Instance?.StopMusic();
+        if (_video.Stream?.ResourcePath != _videoPath)
+            _video.Stream = GD.Load<VideoStream>(_videoPath);
         if (_video.Stream == null)
         {
-            Log.Error("[StageEnding] Ending video missing; continuing to victory settlement.");
+            Log.Error($"[StageEnding] Ending video missing at {_videoPath}; continuing to victory settlement.");
             OnVideoFinished();
             return;
         }

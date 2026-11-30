@@ -1,4 +1,8 @@
 {
+  "STS2_TOMORIN_MOD-ISOLATED.title": "Isolated",
+  "STS2_TOMORIN_MOD-ISOLATED.description": "While this is in your hand, draw {DrawReduction} fewer cards at the start of your turn. When Exhausted, discard another random card from your hand.",
+  "STS2_TOMORIN_MOD-BORED.title": "Bored",
+  "STS2_TOMORIN_MOD-BORED.description": "",
   "STS2_TOMORIN_MOD-UTAKOTOBA_ANCIENT.title": "Utakotoba",
   "STS2_TOMORIN_MOD-UTAKOTOBA_ANCIENT.description": "[blue]Even if we're lost, we'll keep moving forward![/blue]",
   "STS2_TOMORIN_MOD-CANNOT_BEING_HUMAN.enemyDescription": "Gain [blue]1[/blue] [gold]Dexterity[/gold] and [blue]10[/blue] [gold]Heart Wall[/gold].",

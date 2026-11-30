@@ -1,0 +1,414 @@
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Entities.Relics;
+using MegaCrit.Sts2.Core.Hooks;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Cards;
+using MegaCrit.Sts2.Core.Models.Monsters;
+using MegaCrit.Sts2.Core.Models.Powers;
+using MegaCrit.Sts2.Core.MonsterMoves.Intents;
+using MegaCrit.Sts2.Core.ValueProps;
+using STS2_Tomorin_Mod.Encounters;
+using STS2_Tomorin_Mod.Enemy.AllKill;
+using STS2_Tomorin_Mod.Powers;
+using STS2_Tomorin_Mod.Powers.EnemyPowers.AllKill;
+using STS2_Tomorin_Mod.Relics;
+using STS2_Tomorin_Mod.Relics.AllKill;
+using Xunit;
+using static STS2_Tomorin_Mod.Enemy.AllKill.AllKillBossBalance;
+
+namespace AllKillRhythmHarness;
+
+/// <summary>用原生行动、回合和出牌钩子验证素世、立希与其遗物。</summary>
+public sealed class AllKillRhythmTests
+{
+    /// <summary>验证素世开场不占意图，S1 攻击结算后才读取改变过的弃牌堆。</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SoyoOpensThenUsesDiscardCountAfterS1Hits(bool deadly)
+    {
+        using var f = new RhythmFixture(BandMemberKind.Soyo, deadly);
+        var boss = await f.AddMonster<AllKillSoyo>(runEntry: true);
+        var player = f.Player.Creature;
+        Assert.Equal("SOYO_S1", boss.NextMove.Id);
+        Assert.Equal(deadly ? SoyoDeadlyOpeningBlock : SoyoOpeningBlock, boss.Creature.Block);
+        Assert.Equal(SoyoOpeningAtField, Amount<AtFieldPower>(boss.Creature));
+        Assert.Equal(SoyoOpeningConstrict, Amount<CustomConstrictPower>(player));
+
+        var probe = (await PowerCmd.Apply<RhythmProbePower>(f.Context, player, 1, player, null))!;
+        var discard = f.Player.PlayerCombatState!.DiscardPile;
+        discard.AddInternal(f.Combat.CreateCard<DefendIronclad>(f.Player), silent: true);
+        int beforeHit = discard.Cards.Count;
+        var hitVigor = new List<int>();
+        probe.OnHit = (dealer, _) =>
+        {
+            if (dealer != boss.Creature) return;
+            hitVigor.Add(Amount<VigorPower>(boss.Creature));
+            discard.AddInternal(f.Combat.CreateCard<DefendIronclad>(f.Player), silent: true);
+        };
+
+        f.Combat.CurrentSide = CombatSide.Enemy;
+        int playerHp = player.CurrentHp;
+        await boss.PerformMove();
+        Assert.Equal(deadly ? SoyoDeadlyS1Damage : SoyoS1Damage, playerHp - player.CurrentHp);
+        Assert.Equal(0, Assert.Single(hitVigor));
+        Assert.True(discard.Cards.Count > beforeHit);
+        Assert.Equal(discard.Cards.Count, Amount<VigorPower>(boss.Creature));
+
+        boss.RollMove(f.Combat.PlayerCreatures);
+        Assert.Equal("SOYO_S2", boss.NextMove.Id);
+        int s2ShownDamage = Assert.IsType<SingleAttackIntent>(boss.NextMove.Intents[0])
+            .GetTotalDamage(f.Combat.PlayerCreatures, boss.Creature);
+        playerHp = player.CurrentHp;
+        await boss.PerformMove();
+        Assert.Equal(s2ShownDamage, playerHp - player.CurrentHp);
+        Assert.Equal(0, Amount<VigorPower>(boss.Creature));
+        Assert.Equal(SoyoS2Weak, Amount<WeakPower>(player));
+
+        boss.RollMove(f.Combat.PlayerCreatures);
+        Assert.Equal("SOYO_S3", boss.NextMove.Id);
+        int previousBlock = boss.Creature.Block;
+        await boss.PerformMove();
+        Assert.Equal(deadly ? SoyoDeadlyS3Block : SoyoS3Block, boss.Creature.Block - previousBlock);
+        Assert.Equal(SoyoOpeningAtField + SoyoS3AtField, Amount<AtFieldPower>(boss.Creature));
+        Assert.Equal(SoyoOpeningConstrict + SoyoS3Constrict, Amount<CustomConstrictPower>(player));
+        boss.RollMove(f.Combat.PlayerCreatures);
+        Assert.Equal("SOYO_S1", boss.NextMove.Id);
+    }
+
+    /// <summary>以修改、阻止、向下取整和封顶的原生授予验证素世只镜像真实正增量。</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SoyoMirrorsOnlyActualPlayerGains(bool capped)
+    {
+        using var f = new RhythmFixture(BandMemberKind.Soyo);
+        var player = f.Player.Creature;
+        if (capped)
+        {
+            player.GainBlockInternal(int.MaxValue);
+            player.LoseBlockInternal(2);
+            await PowerCmd.Apply<AtFieldPower>(f.Context, player, int.MaxValue, player, null);
+            await PowerCmd.ModifyAmount(f.Context, player.GetPower<AtFieldPower>()!, -2, null, null);
+        }
+        var boss = await f.AddMonster<AllKillSoyo>(runEntry: true);
+        var probe = (await PowerCmd.Apply<RhythmProbePower>(f.Context, player, 1, player, null))!;
+        probe.BlockMultiplier = 0.5m;
+        probe.ReceivedWallGain = 4.5m;
+
+        int playerBlock = player.Block;
+        int bossBlock = boss.Creature.Block;
+        await CreatureCmd.GainBlock(player, 9, ValueProp.Move, null);
+        Assert.True(player.Block > playerBlock);
+        Assert.Equal(player.Block - playerBlock, boss.Creature.Block - bossBlock);
+
+        int playerWall = Amount<AtFieldPower>(player);
+        int bossWall = Amount<AtFieldPower>(boss.Creature);
+        await PowerCmd.Apply<AtFieldPower>(f.Context, player, 9, player, null);
+        Assert.True(Amount<AtFieldPower>(player) > playerWall);
+        Assert.Equal(Amount<AtFieldPower>(player) - playerWall, Amount<AtFieldPower>(boss.Creature) - bossWall);
+
+        bossBlock = boss.Creature.Block;
+        bossWall = Amount<AtFieldPower>(boss.Creature);
+        probe.BlockMultiplier = 0;
+        probe.ReceivedWallGain = 0;
+        await CreatureCmd.GainBlock(player, 7, ValueProp.Move, null);
+        await PowerCmd.Apply<AtFieldPower>(f.Context, player, 7, player, null);
+        await PowerCmd.ModifyAmount(f.Context, player.GetPower<AtFieldPower>()!, -1, null, null);
+        Assert.Equal(bossBlock, boss.Creature.Block);
+        Assert.Equal(bossWall, Amount<AtFieldPower>(boss.Creature));
+
+        await CreatureCmd.GainBlock(boss.Creature, 3, ValueProp.Unpowered, null);
+        await PowerCmd.Apply<AtFieldPower>(f.Context, boss.Creature, 3, boss.Creature, null);
+        Assert.Equal(3, boss.Creature.Block - bossBlock);
+        Assert.Equal(3, Amount<AtFieldPower>(boss.Creature) - bossWall);
+    }
+
+    /// <summary>损坏贝斯依赖自然减半的实际差值，豁免、驱散和受伤独立结算。</summary>
+    [Fact]
+    public async Task BrokenBassMirrorsOnlyNaturalHeartWallLoss()
+    {
+        using var f = new RhythmFixture();
+        f.Give<BrokenSoyoBass>();
+        var player = f.Player.Creature;
+        var firstEnemy = (await f.AddMonster<BigDummy>()).Creature;
+        var secondEnemy = (await f.AddMonster<BigDummy>()).Creature;
+        var fallen = (await f.AddMonster<BigDummy>()).Creature;
+        fallen.SetCurrentHpInternal(0);
+
+        await Hook.AfterShuffle(f.Combat, f.Context, f.Player);
+        Assert.Equal(BrokenSoyoBassShuffleWeak, Amount<WeakPower>(player));
+        Assert.Equal(BrokenSoyoBassShuffleVulnerable, Amount<VulnerablePower>(player));
+
+        var wall = (await PowerCmd.Apply<AtFieldPower>(f.Context, player, 9, player, null))!;
+        await PowerCmd.ModifyAmount(f.Context, wall, -2, null, null);
+        int beforeDamage = wall.Amount;
+        await CreatureCmd.Damage(f.Context, player, 1, ValueProp.Unpowered, null, null, null);
+        Assert.True(wall.Amount < beforeDamage);
+        await PowerCmd.Remove(wall);
+        Assert.Equal(0, Amount<AtFieldPower>(firstEnemy));
+        Assert.Equal(0, Amount<AtFieldPower>(secondEnemy));
+
+        wall = (await PowerCmd.Apply<AtFieldPower>(f.Context, player, 9, player, null))!;
+        var onceHome = (await PowerCmd.Apply<OnceHomePower>(f.Context, player, 1, player, null))!;
+        int original = wall.Amount;
+        await f.BeginSide(CombatSide.Player);
+        Assert.Equal(original, wall.Amount);
+        await PowerCmd.Remove(onceHome);
+        var takiWall = (await PowerCmd.Apply<TakiAtFieldPower>(f.Context, player, 1, player, null))!;
+        await f.BeginSide(CombatSide.Player);
+        Assert.Equal(original, wall.Amount);
+        await PowerCmd.Remove(takiWall);
+        Assert.Equal(0, Amount<AtFieldPower>(firstEnemy));
+        Assert.Equal(0, Amount<AtFieldPower>(secondEnemy));
+
+        var probe = (await PowerCmd.Apply<RhythmProbePower>(f.Context, player, 1, player, null))!;
+        probe.ReceivedWallLoss = -1;
+        await f.BeginSide(CombatSide.Player);
+        int actualLoss = original - wall.Amount;
+        Assert.True(actualLoss > 0);
+        Assert.NotEqual(original - original / 2, actualLoss);
+        Assert.Equal(actualLoss, Amount<AtFieldPower>(firstEnemy));
+        Assert.Equal(actualLoss, Amount<AtFieldPower>(secondEnemy));
+        Assert.Equal(0, Amount<AtFieldPower>(fallen));
+    }
+
+    /// <summary>手动重放计两次，自动重放忽略，第二次打断插入 EX 并恢复被替换意图。</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TakiInterruptsOnManualReplaysAndResumesExactIntent(bool deadly)
+    {
+        using var f = new RhythmFixture(BandMemberKind.Soyo, deadly);
+        var boss = await f.AddMonster<AllKillTaki>(runEntry: true, position: 1);
+        var player = f.Player.Creature;
+        var rhythm = boss.Creature.GetPower<AllKillTakiPower>()!;
+        int hpAtS1Start = player.CurrentHp;
+        await boss.PerformMove();
+        int s1BaseDamage = deadly ? TakiDeadlyS1Damage : TakiS1Damage;
+        Assert.Equal((int)(s1BaseDamage * DamageMultiplier(boss.RelayPosition)), hpAtS1Start - player.CurrentHp);
+        Assert.Equal(TakiS1Vulnerable, Amount<VulnerablePower>(player));
+        boss.RollMove(f.Combat.PlayerCreatures);
+        var resumed = boss.NextMove;
+        Assert.Equal("TAKI_S2", resumed.Id);
+        Assert.Equal(TakiS2HitCount, Assert.IsType<MultiAttackIntent>(resumed.Intents[0]).Repeats);
+
+        await PowerCmd.Apply<WeakPower>(f.Context, boss.Creature, 2, player, null);
+        await PowerCmd.Apply<DexterityPower>(f.Context, boss.Creature, -2, player, null);
+        await PowerCmd.Apply<StrengthPower>(f.Context, boss.Creature, 3, boss.Creature, null);
+        await CreatureCmd.GainBlock(player, 2, ValueProp.Move, null);
+        int block = player.Block;
+        int shownInterrupt = new SingleAttackIntent(TakiInterruptDamage)
+            .GetTotalDamage(f.Combat.PlayerCreatures, boss.Creature);
+        var probe = (await PowerCmd.Apply<RhythmProbePower>(f.Context, player, 1, player, null))!;
+        var strengthDuringHit = new List<int>();
+        var beatsDuringHit = new List<int>();
+        probe.OnHit = (dealer, _) =>
+        {
+            if (dealer != boss.Creature) return;
+            strengthDuringHit.Add(Amount<StrengthPower>(boss.Creature));
+            beatsDuringHit.Add(rhythm.DisplayAmount);
+        };
+
+        await f.FinishPlays(TakiBeatThreshold - 2);
+        await f.FinishPlays(1, auto: true, replay: 2);
+        Assert.Equal(TakiBeatThreshold - 2, rhythm.DisplayAmount);
+        int hp = player.CurrentHp;
+        int strengthBeforeAttack = Amount<StrengthPower>(boss.Creature);
+        await f.FinishPlays(1, replay: 2);
+        Assert.Equal(shownInterrupt - block, hp - player.CurrentHp);
+        Assert.Equal(strengthBeforeAttack, Assert.Single(strengthDuringHit));
+        Assert.Equal(TakiBeatThreshold - 1, Assert.Single(beatsDuringHit));
+        Assert.Equal(strengthBeforeAttack + TakiInterruptStrength, Amount<StrengthPower>(boss.Creature));
+        Assert.Equal(0, rhythm.DisplayAmount);
+        Assert.Same(resumed, boss.NextMove);
+
+        await f.FinishPlays(TakiBeatThreshold * (TakiInterruptsPerEx - 1));
+        var ex = boss.NextMove;
+        var multi = Assert.IsType<MultiAttackIntent>(ex.Intents[0]);
+        Assert.Equal("TAKI_EX", ex.Id);
+        Assert.Equal(deadly ? TakiDeadlyExHitCount : TakiExHitCount, multi.Repeats);
+        Assert.Same(resumed, ex.FollowUpState);
+        boss.RollMove(f.Combat.PlayerCreatures);
+        Assert.Same(ex, boss.NextMove);
+
+        int hitsBeforeEx = strengthDuringHit.Count;
+        int strengthBeforeEx = Amount<StrengthPower>(boss.Creature);
+        int shownExDamage = multi.GetTotalDamage(f.Combat.PlayerCreatures, boss.Creature);
+        hp = player.CurrentHp;
+        await boss.PerformMove();
+        Assert.Equal(multi.Repeats, strengthDuringHit.Count - hitsBeforeEx);
+        Assert.Equal(shownExDamage, hp - player.CurrentHp);
+        Assert.Equal(0, Amount<WeakPower>(boss.Creature));
+        Assert.Equal(0, Amount<DexterityPower>(boss.Creature));
+        Assert.Equal(strengthBeforeEx, Amount<StrengthPower>(boss.Creature));
+        boss.RollMove(f.Combat.PlayerCreatures);
+        Assert.Same(resumed, boss.NextMove);
+        boss.RollMove(f.Combat.PlayerCreatures);
+        Assert.Same(resumed, boss.NextMove);
+        int hitsBeforeS2 = strengthDuringHit.Count;
+        await boss.PerformMove();
+        Assert.Equal(TakiS2HitCount, strengthDuringHit.Count - hitsBeforeS2);
+        boss.RollMove(f.Combat.PlayerCreatures);
+        Assert.Equal("TAKI_S3", boss.NextMove.Id);
+        int blockBeforeS3 = boss.Creature.Block;
+        int shownS3Damage = Assert.IsType<SingleAttackIntent>(boss.NextMove.Intents[0])
+            .GetTotalDamage(f.Combat.PlayerCreatures, boss.Creature);
+        hp = player.CurrentHp;
+        await boss.PerformMove();
+        Assert.Equal(shownS3Damage, hp - player.CurrentHp);
+        Assert.Equal(deadly ? TakiDeadlyS3DamageAndBlock : TakiS3DamageAndBlock, boss.Creature.Block - blockBeforeS3);
+        boss.RollMove(f.Combat.PlayerCreatures);
+        Assert.Equal("TAKI_S1", boss.NextMove.Id);
+    }
+
+    /// <summary>玩家开始回合只重置打断数；未满的节拍延续，下一次打断不会因上一回合提早插入 EX。</summary>
+    [Fact]
+    public async Task TakiCarriesBeatAcrossPlayerTurnsButResetsInterruptCount()
+    {
+        using var f = new RhythmFixture(BandMemberKind.Taki);
+        var boss = await f.AddMonster<AllKillTaki>(runEntry: true);
+        var ordinary = boss.NextMove;
+        var rhythm = boss.Creature.GetPower<AllKillTakiPower>()!;
+        await f.FinishPlays(TakiBeatThreshold * (TakiInterruptsPerEx - 1) + TakiBeatThreshold - 2);
+        Assert.Equal(TakiBeatThreshold - 2, rhythm.DisplayAmount);
+        await f.BeginSide(CombatSide.Enemy);
+        await f.BeginSide(CombatSide.Player);
+        Assert.Equal(TakiBeatThreshold - 2, rhythm.DisplayAmount);
+        await f.FinishPlays(1, replay: 2);
+        Assert.Equal(0, rhythm.DisplayAmount);
+        Assert.Same(ordinary, boss.NextMove);
+    }
+
+    /// <summary>损坏鼓使用同一手动重放判定，跨多组重复触发并在零能量时正常给予活力。</summary>
+    [Fact]
+    public async Task BrokenDrumTicksEveryGroupOfManualPlaysAndResetsForPlayerOnly()
+    {
+        using var f = new RhythmFixture();
+        var drum = f.Give<BrokenTakiDrum>();
+        var displayUpdates = new List<int>();
+        drum.DisplayAmountChanged += () => displayUpdates.Add(drum.DisplayAmount);
+        Assert.True(drum.ShowCounter);
+        Assert.Equal(0, drum.DisplayAmount);
+        var firstEnemy = (await f.AddMonster<BigDummy>()).Creature;
+        var secondEnemy = (await f.AddMonster<BigDummy>()).Creature;
+        var combatPlayer = f.Player.PlayerCombatState!;
+        combatPlayer.Energy = BrokenTakiDrumEnergyLoss;
+
+        await f.FinishPlays(BrokenTakiDrumPlayThreshold - 2);
+        await f.FinishPlays(1, auto: true, replay: 2);
+        Assert.Equal(BrokenTakiDrumPlayThreshold - 2, drum.DisplayAmount);
+        Assert.Equal(BrokenTakiDrumEnergyLoss, combatPlayer.Energy);
+        await f.FinishPlays(1, replay: 2);
+        Assert.Equal(0, drum.DisplayAmount);
+        Assert.Equal(Enumerable.Range(1, BrokenTakiDrumPlayThreshold - 1).Append(0), displayUpdates);
+        Assert.Equal(0, combatPlayer.Energy);
+        Assert.Equal(BrokenTakiDrumVigor, Amount<VigorPower>(firstEnemy));
+        Assert.Equal(BrokenTakiDrumVigor, Amount<VigorPower>(secondEnemy));
+
+        await f.FinishPlays(BrokenTakiDrumPlayThreshold - 1);
+        await f.BeginSide(CombatSide.Enemy);
+        Assert.Equal(BrokenTakiDrumPlayThreshold - 1, drum.DisplayAmount);
+        await f.FinishPlays(1);
+        Assert.Equal(0, drum.DisplayAmount);
+        Assert.Equal(0, combatPlayer.Energy);
+        Assert.Equal(BrokenTakiDrumVigor * 2, Amount<VigorPower>(firstEnemy));
+        Assert.Equal(BrokenTakiDrumVigor * 2, Amount<VigorPower>(secondEnemy));
+
+        await f.FinishPlays(BrokenTakiDrumPlayThreshold - 1);
+        await f.BeginSide(CombatSide.Player);
+        Assert.Equal(0, drum.DisplayAmount);
+        Assert.Equal(0, displayUpdates[^1]);
+        await f.FinishPlays(1);
+        Assert.Equal(1, drum.DisplayAmount);
+        Assert.Equal(1, displayUpdates[^1]);
+        Assert.Equal(BrokenTakiDrumVigor * 2, Amount<VigorPower>(firstEnemy));
+    }
+
+    /// <summary>普通鼓在第五次手动结算后变暗并停在 5，下一场战斗恢复计数。</summary>
+    [Fact]
+    public async Task RegularDrumFreezesItsCounterAfterTheFifthPlay()
+    {
+        using var f = new RhythmFixture();
+        var drum = f.Give<TakiDrum>();
+        var displayUpdates = new List<int>();
+        drum.DisplayAmountChanged += () => displayUpdates.Add(drum.DisplayAmount);
+        int flashes = 0;
+        drum.Flashed += (_, _) => flashes++;
+
+        Assert.True(drum.ShowCounter);
+        Assert.Equal(0, drum.DisplayAmount);
+        await f.FinishPlays(4);
+        Assert.Equal(4, drum.DisplayAmount);
+        Assert.Equal(RelicStatus.Active, drum.Status);
+
+        var card = f.Combat.CreateCard<StrikeIronclad>(f.Player);
+        int playCount = drum.ModifyCardPlayCount(card, null, 1);
+        Assert.Equal(2, playCount);
+        await f.FinishPlays(1, replay: playCount);
+        Assert.Equal(5, drum.DisplayAmount);
+        Assert.Equal(RelicStatus.Disabled, drum.Status);
+
+        await f.BeginSide(CombatSide.Player);
+        await f.FinishPlays(3);
+        Assert.Equal(5, drum.DisplayAmount);
+        Assert.Equal(RelicStatus.Disabled, drum.Status);
+        Assert.Equal(1, drum.ModifyCardPlayCount(card, null, 1));
+        Assert.Equal(1, flashes);
+        Assert.Equal(new[] { 1, 2, 3, 4, 5 }, displayUpdates);
+
+        await drum.BeforeCombatStart();
+        Assert.Equal(0, drum.DisplayAmount);
+        Assert.Equal(0, displayUpdates[^1]);
+        Assert.Equal(RelicStatus.Normal, drum.Status);
+    }
+
+    /// <summary>普通鼓在同一战斗保留已有手动累计和重放规则，立希入场后封印重放收益和显示。</summary>
+    [Fact]
+    public async Task RegularDrumKeepsItsExistingThresholdAndSealsBothHooks()
+    {
+        using var f = new RhythmFixture(BandMemberKind.Taki);
+        var drum = f.Player.GetRelic<TakiDrum>()!;
+        var displayUpdates = new List<int>();
+        drum.DisplayAmountChanged += () => displayUpdates.Add(drum.DisplayAmount);
+        CardModel card = f.Combat.CreateCard<StrikeIronclad>(f.Player);
+        await f.FinishPlays(1, auto: true, replay: 2);
+        Assert.Equal(0, drum.DisplayAmount);
+        Assert.Equal(RelicStatus.Normal, drum.Status);
+        await f.FinishPlays(2, replay: 2);
+        Assert.Equal(RelicStatus.Active, drum.Status);
+        Assert.Equal(2, drum.ModifyCardPlayCount(card, null, 1));
+
+        await f.AddMonster<AllKillTaki>(runEntry: true);
+        Assert.Equal(RelicStatus.Disabled, drum.Status);
+        Assert.Equal(1, drum.ModifyCardPlayCount(card, null, 1));
+        await f.FinishPlays(1);
+        Assert.Equal(4, drum.DisplayAmount);
+        Assert.Equal(4, displayUpdates[^1]);
+        await drum.BeforeCombatStart();
+        Assert.Equal(0, drum.DisplayAmount);
+        Assert.Equal(0, displayUpdates[^1]);
+        Assert.Equal(RelicStatus.Disabled, drum.Status);
+    }
+
+    /// <summary>普通贝斯在相同的真实出牌钩子上只于素世登场后停止发放心之壁。</summary>
+    [Fact]
+    public async Task RegularBassStopsGrantingHeartWallWhileSoyoLives()
+    {
+        using var f = new RhythmFixture(BandMemberKind.Soyo);
+        await f.AddMonster<BigDummy>();
+        await f.FinishPlays(3, skill: true);
+        int initial = Amount<AtFieldPower>(f.Player.Creature);
+        Assert.True(initial > 0);
+
+        await f.AddMonster<AllKillSoyo>(runEntry: true);
+        Assert.Equal(RelicStatus.Disabled, f.Player.GetRelic<SoyoBase>()!.Status);
+        await f.FinishPlays(6, skill: true);
+        Assert.Equal(initial, Amount<AtFieldPower>(f.Player.Creature));
+    }
+
+    /// <summary>从真实角色能力列表读取当前层数，无该能力时返回零。</summary>
+    private static int Amount<T>(Creature creature) where T : PowerModel => creature.GetPower<T>()?.Amount ?? 0;
+}

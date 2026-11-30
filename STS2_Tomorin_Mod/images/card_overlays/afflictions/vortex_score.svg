@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="672" height="916" viewBox="-168 -234 336 458">
+  <defs>
+    <linearGradient id="lower-paper" gradientUnits="userSpaceOnUse" x1="-163" y1="162" x2="-47" y2="205">
+      <stop stop-color="#aaa0ad"/>
+      <stop offset=".22" stop-color="#fae6c7"/>
+      <stop offset=".64" stop-color="#e8cda9"/>
+      <stop offset="1" stop-color="#745b7f"/>
+    </linearGradient>
+    <linearGradient id="upper-paper" gradientUnits="userSpaceOnUse" x1="62" y1="27" x2="149" y2="-176">
+      <stop stop-color="#937899"/>
+      <stop offset=".24" stop-color="#edcfaf"/>
+      <stop offset=".51" stop-color="#ffedcc"/>
+      <stop offset=".81" stop-color="#e4c5b4"/>
+      <stop offset="1" stop-color="#9882a5"/>
+    </linearGradient>
+    <linearGradient id="fold" x1="0" x2="1" y1="0" y2="1">
+      <stop stop-color="#1a152b"/>
+      <stop offset=".43" stop-color="#514056"/>
+      <stop offset=".77" stop-color="#9d7e8a"/>
+      <stop offset="1" stop-color="#30213e"/>
+    </linearGradient>
+    <linearGradient id="entry" gradientUnits="userSpaceOnUse" x1="-160" y1="103" x2="-94" y2="38">
+      <stop stop-color="#a18a9f"/>
+      <stop offset=".41" stop-color="#ffe6bd"/>
+      <stop offset=".7" stop-color="#e5c8ab"/>
+      <stop offset="1" stop-color="#95788e"/>
+    </linearGradient>
+    <clipPath id="upper-face">
+      <path d="M140-186 C133-174 136-168 143-160 C157-145 164-125 164-105 C168-77 121-67 120-37 C107-51 109-67 122-80 C136-93 156-100 154-121 C152-133 143-146 132-159 C122-171 130-183 140-186Z"/>
+    </clipPath>
+    <clipPath id="right-face">
+      <path d="M43 26 L52 22 L57 14 C76 4 99 8 117-3 C128-11 135-22 137-29 C142-20 142-8 136 1 C128 17 109 22 89 22 C76 23 70 26 59 27 L54 25 L46 31Z"/>
+    </clipPath>
+    <clipPath id="lower-face">
+      <path d="M-154 114 C-156 131-140 147-122 157 C-109 165-100 169-90 176 L-83 175 L-77 184 C-69 196-63 202-43 204 C-52 210-61 207-72 208 L-84 204 L-88 207 C-98 194-104 190-115 187 C-143 175-154 160-157 142 C-159 132-158 121-154 114Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Back of the staff, where it curls away from the right portrait border. -->
+  <path d="M140-189 C122-174 125-164 135-153 C148-143 158-130 156-117 C155-97 134-86 129-71 C125-57 148-45 143-29 C139-11 110-6 107 7 L91 13 C95-4 125-17 127-30 C129-44 105-55 110-73 C114-91 138-101 140-117 C143-131 129-145 123-159 C118-172 127-187 140-189Z" fill="url(#fold)" stroke="#21182e" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M132-151 C154-131 152-115 143-103 M116-65 C113-55 137-41 135-31 C133-24 130-20 124-16" fill="none" stroke="#c09baf" stroke-width="1.05" opacity=".46"/>
+  <path d="M142-103 C134-92 119-78 120-70 C120-64 124-58 128-53 M120-19 C114-14 105-8 100 0" fill="none" stroke="#8b6c8b" stroke-width=".9" opacity=".68"/>
+
+  <!-- The returned face and its five ruled lines. -->
+  <path d="M140-186 C133-174 136-168 143-160 C157-145 164-125 164-105 C168-77 121-67 120-37 C107-51 109-67 122-80 C136-93 156-100 154-121 C152-133 143-146 132-159 C122-171 130-183 140-186Z" fill="url(#upper-paper)" stroke="#20172c" stroke-width="2.2" stroke-linejoin="round"/>
+  <g fill="none" stroke="#5b4454" stroke-width=".78" opacity=".86" clip-path="url(#upper-face)">
+    <path d="M132-180 C121-166 145-152 153-127 C169-93 124-86 116-61 C115-57 115-52 117-46"/>
+    <path d="M134-181 C123-166 147-151 155-126 C171-91 126-83 117-59 C116-55 116-50 117-45"/>
+    <path d="M136-182 C125-166 149-150 157-125 C172-89 127-81 118-57 C117-53 117-49 118-44"/>
+    <path d="M138-183 C127-166 151-149 159-124 C173-87 129-78 119-56 C118-52 118-48 119-42"/>
+    <path d="M140-184 C129-166 153-148 160-123 C175-85 130-75 120-54 C119-50 119-46 119-40"/>
+  </g>
+  <path d="M144-85 L151-74 L148-69 L145-79Z" fill="#ad8693" opacity=".57"/>
+  <g fill="#392b3e">
+    <path d="M128-63 L124-73 L137-84 L142-74 L140.6-73.3 L136.5-81 L126-72.4 L130-62Z"/>
+    <ellipse cx="126.6" cy="-62.9" rx="4.1" ry="2.65" transform="rotate(-38 126.6 -62.9)"/>
+    <ellipse cx="138.9" cy="-74.15" rx="4.1" ry="2.5" transform="rotate(-38 138.9 -74.15)"/>
+  </g>
+  <path d="M43 26 L52 22 L57 14 C76 4 99 8 117-3 C128-11 135-22 137-29 C142-20 142-8 136 1 C128 17 109 22 89 22 C76 23 70 26 59 27 L54 25 L46 31Z" fill="url(#upper-paper)" stroke="#20172c" stroke-width="2.35" stroke-linejoin="round"/>
+  <g fill="none" stroke="#5b4454" stroke-width=".87" opacity=".8" clip-path="url(#right-face)">
+    <path d="M53 22 C77 8 120 19 137-17"/>
+    <path d="M53 24 C78 10 121 21 138-14"/>
+    <path d="M53 26 C79 13 122 23 139-11"/>
+    <path d="M53 27 C80 15 123 25 139-8"/>
+    <path d="M53 29 C81 17 124 27 138-5"/>
+  </g>
+  <path d="M54 18 L65 15 L61 22 L53 26 M128 7 Q136 4 138-6 L136-1 L130 11 L121 17Z" fill="#8b6b86" opacity=".57"/>
+  <path d="M56 15 C71 6 96 9 115-1" fill="none" stroke="#fff1d3" stroke-width="1.05" opacity=".8"/>
+  <g fill="#392b3e">
+    <path d="M83 16 L85 1 L99-1 L98 14 L96.4 14 L97.2 2 L86.4 4 L84.6 16Z"/>
+    <ellipse cx="81.6" cy="16" rx="3.75" ry="2.45" transform="rotate(-26 81.6 16)"/>
+    <ellipse cx="95.2" cy="14" rx="3.85" ry="2.45" transform="rotate(-26 95.2 14)"/>
+  </g>
+
+  <!-- Left edge: folded return followed by a longer descending score. -->
+  <path d="M-77 25 C-109 34-119 53-129 80 C-139 103-155 117-146 145 C-139 163-111 180-90 190 L-104 207 C-127 196-148 172-156 151 C-165 127-160 104-150 75 C-144 55-126 35-106 28 C-95 24-85 24-77 25Z" fill="url(#fold)" stroke="#21182e" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M-151 91 C-157 108-157 126-151 142 C-144 160-131 170-128 173 M-147 78 C-139 55-121 40-105 34" fill="none" stroke="#c9aabc" stroke-width="1.15" opacity=".48"/>
+  <path d="M-145 90 C-148 103-151 117-149 126 M-146 142 C-138 163-132 167-114 180" fill="none" stroke="#866b8d" stroke-width=".95" opacity=".75"/>
+  <path d="M-60 23 C-68 22-77 24-82 27 C-95 24-117 32-130 43 C-146 54-159 72-160 94 C-159 101-158 105-154 110 C-151 94-139 81-129 75 C-131 63-121 42-106 34 C-92 26-75 29-60 23Z" fill="url(#entry)" stroke="#241a30" stroke-width="2.35" stroke-linejoin="round"/>
+  <path d="M-117 36 C-135 43-146 57-152 73 M-124 42 C-135 50-148 62-155 79 M-127 49 C-141 58-149 69-157 85 M-129 55 C-142 64-152 77-158 91 M-130 62 C-145 71-154 84-158 97" fill="none" stroke="#59414f" stroke-width=".88" opacity=".84"/>
+  <path d="M-119 39 C-126 48-134 63-132 77 L-129 75 C-131 63-121 42-106 34 C-110 34-116 36-119 39Z" fill="#49384b" opacity=".56"/>
+  <path d="M-159 90 C-160 101-155 109-152 111 L-154 101 L-153 96Z" fill="#fff0cd" opacity=".67"/>
+  <path d="M-154 114 C-156 131-140 147-122 157 C-109 165-100 169-90 176 L-83 175 L-77 184 C-69 196-63 202-43 204 C-52 210-61 207-72 208 L-84 204 L-88 207 C-98 194-104 190-115 187 C-143 175-154 160-157 142 C-159 132-158 121-154 114Z" fill="url(#lower-paper)" stroke="#20172c" stroke-width="2.45" stroke-linejoin="round"/>
+  <g fill="none" stroke="#5b4454" stroke-width=".9" opacity=".85" clip-path="url(#lower-face)">
+    <path d="M-154 125 C-148 159-105 166-87 185 C-74 197-67 202-54 204"/>
+    <path d="M-154 130 C-147 163-106 170-87 188 C-75 200-68 204-55 205"/>
+    <path d="M-154 135 C-146 167-106 173-88 191 C-76 202-69 205-57 206"/>
+    <path d="M-154 140 C-145 171-107 176-89 194 C-77 204-70 206-59 207"/>
+    <path d="M-153 145 C-144 175-107 179-89 197 C-77 206-71 208-61 208"/>
+  </g>
+  <path d="M-91 177 L-86 188 L-85 198 L-78 205 L-74 207 L-84 204 L-88 207 L-93 200 L-92 190 L-96 179Z" fill="#8f748d" opacity=".55"/>
+  <path d="M-154 124 C-146 143-139 149-125 156 M-86 179 C-81 183-79 187-77 191 M-76 204 C-65 206-56 207-48 205" fill="none" stroke="#fff0ce" stroke-width="1.12" opacity=".76"/>
+  <g fill="#382a40">
+    <path d="M-120 172 L-116 153 L-101 159 L-105 179 L-107 178.4 L-104 161 L-115 157 L-118 173Z"/>
+    <path d="M-116 158 L-103 163 L-103.5 165 L-116.5 160Z"/>
+    <ellipse cx="-122" cy="172" rx="4.7" ry="3.15" transform="rotate(-16 -122 172)"/>
+    <ellipse cx="-109" cy="178.6" rx="4.55" ry="3.1" transform="rotate(-16 -109 178.6)"/>
+  </g>
+
+  <g stroke="#231a31" stroke-width="1.65" stroke-linejoin="round">
+    <path d="M63-15 Q78-20 83-30 L91-32 Q85-20 75-16Z" fill="#f6d7b7"/>
+    <path d="M-121 26 L-118 16 L-110 12 Q-108 17-103 17 L-108 24Z" fill="#efd4b7"/>
+    <path d="M-152 158 Q-160 150-165 143 L-165 151 L-160 159 L-157 165Z" fill="#d4b4ad"/>
+    <path d="M-57 184 L-49 183 Q-42 187-34 186 L-39 191 Q-49 190-57 184Z" fill="#e8cdb2"/>
+  </g>
+  <path d="M-122 25 L-114 20 M67-17 L78-21 M-55 184 L-44 188" fill="none" stroke="#fff1d4" stroke-width=".9" opacity=".8"/>
+</svg>

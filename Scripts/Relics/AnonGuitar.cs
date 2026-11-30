@@ -12,6 +12,8 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.CardPools;
 using MegaCrit.Sts2.Core.Models.RelicPools;
 using STS2_Tomorin_Mod.CardPools;
+using STS2_Tomorin_Mod.Encounters;
+using STS2_Tomorin_Mod.Relics.AllKill;
 
 namespace STS2_Tomorin_Mod.Relics;
 
@@ -25,10 +27,11 @@ public class AnonGuitar : BaseRelicModel
     public override RelicRarity Rarity => RelicRarity.Event;
 
     /// <summary>
-    /// 战斗第一回合开始时，随机将一张收集品加入手牌
+    /// 战斗第一回合开始时，随机将一张收集品加入手牌。皆杀爱音存活期间封印此效果。
     /// </summary>
     public override async Task AfterSideTurnStart(CombatSide side, IReadOnlyList<Creature> participants, ICombatState combatState)
     {
+        if (AllKillRelicLifecycle.IsSuppressed(Owner, BandMemberKind.Anon)) return;
         if (side == Owner.Creature.Side && combatState.RoundNumber == 1)
         {
             var collectionsCards = ModelDb.CardPool<CollectionsCardPool>().AllCards.ToList();

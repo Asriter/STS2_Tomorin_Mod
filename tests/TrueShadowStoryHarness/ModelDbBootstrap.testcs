@@ -9,8 +9,11 @@ using System.Reflection;
 using MegaCrit.Sts2.Core.Models.Characters;
 using MegaCrit.Sts2.Core.Models.Powers;
 using STS2_Tomorin_Mod.Enemy;
+using STS2_Tomorin_Mod.Enemy.AllKill;
+using STS2_Tomorin_Mod.Enemy.Ememies;
 using STS2_Tomorin_Mod.Encounters;
 using STS2_Tomorin_Mod.Powers;
+using STS2_Tomorin_Mod.Relics.AllKill;
 namespace TrueShadowStoryHarness;
 
 /// <summary>一次初始化真实模型库，使静态卡牌目录始终引用同一组规范模型。</summary>
@@ -68,10 +71,28 @@ internal static class ModelDbBootstrap
             typeof(MidnightCoffee),
             typeof(StarStone), typeof(Ironclad), typeof(ShadowTomorin), typeof(TrueShadowTomorin),
             typeof(ShadowTomorinBoss), typeof(TrueShadowTomorinBoss), typeof(OblivionisBoss), typeof(TakiBoss),
+            typeof(CrychicPhatom),
+            typeof(BandAllKillBoss), typeof(AllKillSoyo), typeof(AllKillAnon), typeof(AllKillTaki), typeof(AllKillRaana),
+            typeof(Anon), typeof(Taki), typeof(Soyo), typeof(Raana), typeof(MultiplayerScalingModel),
+            typeof(BrokenSoyoBass), typeof(BrokenAnonGuitar), typeof(BrokenTakiDrum), typeof(BrokenRaanaGuitar),
             typeof(STS2_Tomorin_Mod.Acts.Stage), typeof(STS2_Tomorin_Mod.Encounters.BandMemberEncounter),
+            typeof(MegaCrit.Sts2.Core.Models.Acts.Glory), typeof(STS2_Tomorin_Mod.Events.GiraffeAncient),
             typeof(DoomPower), typeof(BufferPower), typeof(WeakPower), typeof(IntangiblePower), typeof(StoryObserverPower),
-            typeof(StrengthPower), typeof(DexterityPower), typeof(ConstrictPower), typeof(VulnerablePower)
+            typeof(StrengthPower), typeof(DexterityPower), typeof(ConstrictPower), typeof(VulnerablePower), typeof(VigorPower),
+            typeof(STS2_Tomorin_Mod.Cards.Status.Isolated), typeof(STS2_Tomorin_Mod.Cards.Status.Bored),
+            typeof(STS2_Tomorin_Mod.Afflictions.FocusAffliction), typeof(MegaCrit.Sts2.Core.Models.Afflictions.Bound)
         ];
+        // 登记本体状态池全部规范模型，以真实池验证正式候选和生成。
+        types.AddRange([
+            typeof(MegaCrit.Sts2.Core.Models.CardPools.StatusCardPool),
+            typeof(MegaCrit.Sts2.Core.Models.Cards.Beckon), typeof(MegaCrit.Sts2.Core.Models.Cards.Burn),
+            typeof(MegaCrit.Sts2.Core.Models.Cards.Dazed), typeof(MegaCrit.Sts2.Core.Models.Cards.Debris),
+            typeof(MegaCrit.Sts2.Core.Models.Cards.FranticEscape), typeof(MegaCrit.Sts2.Core.Models.Cards.Infection),
+            typeof(MegaCrit.Sts2.Core.Models.Cards.Wither), typeof(MegaCrit.Sts2.Core.Models.Cards.Sadness),
+            typeof(MegaCrit.Sts2.Core.Models.Cards.Slimed), typeof(MegaCrit.Sts2.Core.Models.Cards.Soot),
+            typeof(MegaCrit.Sts2.Core.Models.Cards.Toxic), typeof(MegaCrit.Sts2.Core.Models.Cards.Void),
+            typeof(MegaCrit.Sts2.Core.Models.Cards.Wound), typeof(MegaCrit.Sts2.Core.Models.Cards.Whirlwind)
+        ]);
         types.AddRange(typeof(TrueShadowTomorin).Assembly.GetTypes().Where(type => !type.IsAbstract &&
             typeof(PowerModel).IsAssignableFrom(type) && type.GetConstructor(Type.EmptyTypes) is not null));
         types.AddRange(typeof(TrueShadowTomorin).Assembly.GetTypes().Where(type => !type.IsAbstract &&
@@ -84,6 +105,10 @@ internal static class ModelDbBootstrap
         types.AddRange([typeof(STS2_Tomorin_Mod.Relics.AnonGuitar), typeof(STS2_Tomorin_Mod.Relics.TakiDrum),
             typeof(STS2_Tomorin_Mod.Relics.RaanaGuitar), typeof(STS2_Tomorin_Mod.Relics.SoyoBase),
             typeof(STS2_Tomorin_Mod.Relics.NormalPencil)]);
+        // 此引导也由 Godot 探针复用，各宿主只初始化实际编译入其程序集的测试能力。
+        types.AddRange(typeof(ModelDbBootstrap).Assembly.GetTypes().Where(type =>
+            !type.IsAbstract && typeof(PowerModel).IsAssignableFrom(type) &&
+            type.GetConstructor(Type.EmptyTypes) is not null));
         ModelDb.Init(types.Distinct().ToArray());
         foreach (var type in new[] { typeof(UtakotobaAncient), typeof(Mayoiuta), typeof(OnceHome) })
             BaseLib.Patches.Content.CustomContentDictionary.AddModel(type);

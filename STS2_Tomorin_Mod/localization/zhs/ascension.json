@@ -1,0 +1,8 @@
+{
+  "DREAD.STS2_TOMORIN_MOD-ANON.description": "每名玩家在战斗的第一回合少抽[blue]1[/blue]张手牌。",
+  "DREAD.STS2_TOMORIN_MOD-TAKI.description": "所有玩家和敌人进入战斗时获得[blue]3[/blue]点[gold]力量[/gold]。",
+  "DREAD.STS2_TOMORIN_MOD-SOYO.description": "所有敌人受到的伤害减少[blue]25%[/blue]。",
+  "DREAD.STS2_TOMORIN_MOD-RAANA.description": "每名玩家在每回合打出第[blue]8[/blue]张牌时失去[blue]10[/blue]金币。金币会变成负数。",
+  "DREAD.STS2_TOMORIN_MOD-CRYCHIC.description": "每个敌方回合开始时，所有敌人获得[blue]5[/blue]层[gold]心之壁[/gold]。",
+  "DREAD.STS2_TOMORIN_MOD-OBLIVIONIS.description": "每个敌人进入战斗时随机获得一项削弱版的乐队成员能力。"
+}

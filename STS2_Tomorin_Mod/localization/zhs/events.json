@@ -1,4 +1,6 @@
 {
+  "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.options.ChooseTakiLocked.title": "皆杀。",
+  "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.options.ChooseTakiLocked.description": "仅限单人使用高松灯。本局集齐四件未损坏的乐器，并曾完成「重组乐队」后解锁。",
   "STS2_TOMORIN_MOD-STAGE_ENDING.title": "落幕",
   "STS2_TOMORIN_MOD-STAGE_ENDING.pages.INITIAL.description": "舞台的帷幕缓缓落下。",
   "STS2_TOMORIN_MOD-FEED_THE_CAT.title": "咖啡厅的野猫",
@@ -58,9 +60,11 @@
   "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.options.ChooseOblivionis.title": "直面未来。",
   "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.options.ChooseOblivionis.description": "不需要选拔，不需要星冠，我会用自己的力量和朋友们走向未来！",
   "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.options.ChooseOblivionisLocked.title": "直面未来。",
-  "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.options.ChooseOblivionisLocked.description": "一度踏入轮回且齐聚所有羁绊，方可独自一人踏上未来。",
+  "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.options.ChooseOblivionisLocked.description": "仅限单人使用高松灯。本局集齐四件乐器，并曾完成「重组乐队」后解锁。",
   "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.options.ChooseTaki.title": "皆杀。",
   "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.options.ChooseTaki.description": "乐队只是累赘，只有我才是唯一的Star！",
+  "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.options.ChooseTakiLocked.title": "皆杀。",
+  "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.INITIAL.options.ChooseTakiLocked.description": "仅限单人使用高松灯。本局集齐四件乐器，并曾完成「重组乐队」后解锁。",
   "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.NORMAL.description": "好吧。\n\n无法触及，因而闪耀。\n\n[我知道的。]",
   "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.OBLIVIONIS.description": "我想看的就是这个！\n\n无法预测的命运舞台！",
   "STS2_TOMORIN_MOD-FATE_GUIDANCE.pages.TAKI.description": "好吧。\n\n那便将众人的闪耀作为燃料，摘下Top Star的星冠————\n\n成为超越时间一直闪耀的永恒主角吧！\n\n[我知道的。]"

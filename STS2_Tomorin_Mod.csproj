@@ -87,7 +87,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Alchyr.Sts2.BaseLib" Version="*" PrivateAssets="All" />
+    <PackageReference Include="Alchyr.Sts2.BaseLib" Version="3.4.8" PrivateAssets="All" GeneratePathProperty="true" />
     <PackageReference Include="Alchyr.Sts2.ModAnalyzers" Version="*" />
     <AdditionalFiles Include="STS2_Tomorin_Mod/localization/**/*.json" />
   </ItemGroup>
@@ -132,15 +132,27 @@
     <Error Text=" Godot not found at path '$(GodotPath)'" Condition="'$(GodotPath)' == '' or !Exists('$(GodotPath)')" />
   </Target>
 
+  <!-- BaseLib 3.4.8 ships its required compatibility mod only in the GitHub release. -->
+  <Target Name="RestoreBaseLibCompatibilityHelper" BeforeTargets="CopyToModsFolderOnBuild">
+    <PropertyGroup>
+      <BaseLibCompatibilityHelperDir>$(NuGetPackageRoot)/baselib-compatibility-helper/3.4.8</BaseLibCompatibilityHelperDir>
+      <BaseLibReleaseUrl>https://github.com/Alchyr/BaseLib-StS2/releases/download/v3.4.8</BaseLibReleaseUrl>
+    </PropertyGroup>
+    <MakeDir Directories="$(BaseLibCompatibilityHelperDir)" />
+    <DownloadFile SourceUrl="$(BaseLibReleaseUrl)/BaseLibCompatibilityHelper.dll" DestinationFolder="$(BaseLibCompatibilityHelperDir)" Condition="!Exists('$(BaseLibCompatibilityHelperDir)/BaseLibCompatibilityHelper.dll')" />
+    <DownloadFile SourceUrl="$(BaseLibReleaseUrl)/BaseLibCompatibilityHelper.json" DestinationFolder="$(BaseLibCompatibilityHelperDir)" Condition="!Exists('$(BaseLibCompatibilityHelperDir)/BaseLibCompatibilityHelper.json')" />
+  </Target>
+
   <Target Name="CopyToModsFolderOnBuild" AfterTargets="PostBuildEvent">
     <Message Text="Copying .dll and manifest to mods folder." Importance="high" />
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(ModsPath)$(MSBuildProjectName)/" />
     <Copy SourceFiles="STS2_Tomorin_Mod.json" DestinationFolder="$(ModsPath)$(MSBuildProjectName)/" />
     <Message Text="Copying BaseLib to mods folder." Importance="high" />
     <ItemGroup>
-      <BaseLibFiles Include="$(NuGetPackageRoot)/alchyr.sts2.baselib/**/lib/**/BaseLib.dll;$(NuGetPackageRoot)/alchyr.sts2.baselib/**/Content/BaseLib.pck;$(NuGetPackageRoot)/alchyr.sts2.baselib/**/Content/BaseLib.json;" />
+      <BaseLibFiles Include="$(PkgAlchyr_Sts2_BaseLib)/lib/$(TargetFramework)/BaseLib.dll;$(PkgAlchyr_Sts2_BaseLib)/Content/BaseLib.pck;$(PkgAlchyr_Sts2_BaseLib)/Content/BaseLib.json" />
     </ItemGroup>
     <Copy SourceFiles="@(BaseLibFiles)" DestinationFolder="$(ModsPath)BaseLib/" />
+    <Copy SourceFiles="$(BaseLibCompatibilityHelperDir)/BaseLibCompatibilityHelper.dll;$(BaseLibCompatibilityHelperDir)/BaseLibCompatibilityHelper.json" DestinationFolder="$(ModsPath)BaseLibCompatibilityHelper/" />
   </Target>
 
   <Target Name="GodotPublish" AfterTargets="Publish" Condition="'$(GodotPath)' != '' and Exists('$(GodotPath)') and '$(IsInnerGodotExport)' != 'true'">

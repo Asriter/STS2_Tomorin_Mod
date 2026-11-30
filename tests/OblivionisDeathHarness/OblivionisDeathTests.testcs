@@ -74,7 +74,7 @@ public sealed class OblivionisDeathTests : IDisposable
         Assert.False(_boss.ShouldAllowHitting(_creature));
         Assert.False(_boss.ShouldDisappearFromDoom);
 
-        await _manager.AfterDeath(new ThrowingPlayerChoiceContext(), _creature, false, 0);
+        await _manager.AfterDeath(new ThrowingPlayerChoiceContext(), _creature, null, false, 0);
         Assert.False(_boss.TryBeginPhase2Revival());
         Assert.False(_boss.TryBeginHiddenDeath());
         Assert.Same(_boss.WaitRelive, _boss.NextMove);
@@ -113,7 +113,7 @@ public sealed class OblivionisDeathTests : IDisposable
     public async Task PreventedDeathDoesNotConsumeThePhaseTransition()
     {
         RecordPriorSubBossKill();
-        await _manager.AfterDeath(new ThrowingPlayerChoiceContext(), _creature, true, 0);
+        await _manager.AfterDeath(new ThrowingPlayerChoiceContext(), _creature, null, true, 0);
         Assert.True(_boss.CanStartDeathTransition);
         Assert.False(_boss.IsWaitingForRevival);
         Assert.False(_boss.ShouldDisappearFromDoom);

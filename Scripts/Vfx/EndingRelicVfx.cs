@@ -1,4 +1,5 @@
 using Godot;
+using MegaCrit.Sts2.Core.Nodes;
 
 namespace STS2_Tomorin_Mod.Vfx;
 
@@ -98,6 +99,14 @@ internal sealed partial class EndingRelicVfx : Node2D
 
     public override void _Process(double delta)
     {
+        // 首位成员在地图切入战斗时登场，等房间揭开再推进碎裂动画。
+        if (_breaking && _progress == 0 && _icon.IsVisibleInTree() &&
+            NGame.Instance?.Transition?.InTransition == true)
+        {
+            _start = Time.GetTicksUsec();
+            return;
+        }
+
         double elapsed = (Time.GetTicksUsec() - _start) / 1_000_000.0;
         _progress = (float)Math.Min(1.0, elapsed / (_breaking ? BreakSeconds : SweepSeconds));
         if (_progress >= 1 || !_icon.IsVisibleInTree())

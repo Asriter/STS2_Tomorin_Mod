@@ -326,7 +326,8 @@ public sealed class DoomObserverPower : PowerModel
     }
 
     public override decimal ModifyHpLostBeforeOstyLate(Creature target, decimal amount, ValueProp props,
-        Creature? dealer, CardModel? cardSource) => PreventDamage && target == Owner ? 0m : amount;
+        Creature? dealer, CardModel? cardSource, DamagePreviewTiming timing) =>
+        PreventDamage && target == Owner ? 0m : amount;
 
     public override async Task AfterCurrentHpChanged(Creature creature, decimal delta)
     {

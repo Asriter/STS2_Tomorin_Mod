@@ -17,7 +17,7 @@ using STS2_Tomorin_Mod.Localization.DynamicVars;
 namespace STS2_Tomorin_Mod.Cards;
 
 [Pool(typeof(TomorinCardPool))]
-public class UtakotobaToken : BaseCardModel
+public class UtakotobaToken : BaseCardModel, IComposeToken
 {
     public UtakotobaToken() : base(3, CardType.Attack, CardRarity.Token, TargetType.AllEnemies)
     {

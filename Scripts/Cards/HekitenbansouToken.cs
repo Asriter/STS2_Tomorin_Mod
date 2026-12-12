@@ -17,7 +17,7 @@ namespace STS2_Tomorin_Mod.Cards;
 /// 对一名敌人造成20->25点伤害 保留
 /// </summary>
 [Pool(typeof(TomorinCardPool))]
-public class HekitenbansouToken : BaseCardModel
+public class HekitenbansouToken : BaseCardModel, IComposeToken
 {
     protected override IEnumerable<DynamicVar> CanonicalVars =>
         new List<DynamicVar>()

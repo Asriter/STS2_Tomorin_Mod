@@ -13,7 +13,7 @@ using STS2_Tomorin_Mod.Localization.CustomEnums;
 namespace STS2_Tomorin_Mod.Cards;
 
 [Pool(typeof(TomorinCardPool))]
-public class MayoiutaToken : BaseCardModel
+public class MayoiutaToken : BaseCardModel, IComposeToken
 {
     protected override IEnumerable<DynamicVar> CanonicalVars =>
         new List<DynamicVar>()

@@ -216,7 +216,7 @@ public sealed class TrueShadowTomorin : BaseCardIntentMonsterModel
 
     /// <summary>剧情期对本实例所有正常生命损失免伤，保留可选中和普通减益接收能力。</summary>
     public override decimal ModifyHpLostAfterOstyLate(Creature target, decimal amount, ValueProp props,
-        Creature? dealer, CardModel? cardSource) =>
+        Creature? dealer, CardModel? cardSource, DamagePreviewTiming timing) =>
         (IsStoryProtected || IsAwaitingFinale) && ReferenceEquals(target, Creature) && amount > 0m ? 0m : amount;
 
     /// <summary>截断剧情期本实例的灾厄首次施加及正向加层；其他 Power 和负向变化保持原生规则。</summary>

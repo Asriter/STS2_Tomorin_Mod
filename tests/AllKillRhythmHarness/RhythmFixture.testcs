@@ -56,7 +56,7 @@ internal sealed class RhythmFixture : IDisposable
             typeof(SoyoBase), typeof(TakiDrum), typeof(AnonGuitar), typeof(RaanaGuitar),
             typeof(BrokenSoyoBass), typeof(BrokenTakiDrum), typeof(BrokenAnonGuitar), typeof(BrokenRaanaGuitar),
             typeof(AllKillSoyoPower), typeof(AllKillTakiPower), typeof(AllKillOrderDamagePower),
-            typeof(AllKillRelayPower), typeof(AllKillFinalRelicPower), typeof(AtFieldPower), typeof(OnceHomePower),
+            typeof(AllKillRelayPower), typeof(AtFieldPower), typeof(OnceHomePower),
             typeof(TakiAtFieldPower), typeof(CustomConstrictPower), typeof(WeakPower), typeof(VulnerablePower),
             typeof(VigorPower), typeof(StrengthPower), typeof(DexterityPower), typeof(IntangiblePower),
             typeof(RhythmProbePower)
@@ -122,7 +122,20 @@ internal sealed class RhythmFixture : IDisposable
         Combat.AddCreature(creature);
         monster.SetUpForCombat();
         monster.RollMove(Combat.PlayerCreatures);
-        if (runEntry) await monster.AfterAddedToRoom();
+        if (runEntry)
+        {
+            // 保留真实遗物替换，避开本地玩家才会调用的原生音频和存档界面。
+            ulong? localNetId = LocalContext.NetId;
+            try
+            {
+                LocalContext.NetId = null;
+                await monster.AfterAddedToRoom();
+            }
+            finally
+            {
+                LocalContext.NetId = localNetId;
+            }
+        }
         return monster;
     }
 

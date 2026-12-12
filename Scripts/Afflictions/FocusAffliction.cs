@@ -52,16 +52,16 @@ public sealed class FocusAffliction : BaseAfflictionModel
         await AllKillAnonPower.MoveDrawTopToDiscard(player, FocusMill);
     }
 
-    /// <summary>在原生弃置手牌前，从所在战斗牌堆将未打出的牌换为孤立。</summary>
+    /// <summary>回合末仅将仍在手中的聚焦牌换为孤立，并清除所有位置的本回合聚焦。</summary>
     public override async Task BeforeFlush(PlayerChoiceContext choiceContext, Player player)
     {
-        if (!_appliedByCommand || !HasCard ||
-            Card.Pile?.Type is not (PileType.Hand or PileType.Draw or PileType.Discard or PileType.Exhaust) ||
-            Card.Owner != player)
+        if (!_appliedByCommand || !HasCard || Card.Owner != player)
             return;
 
         var card = Card;
+        bool isInHand = card.Pile?.Type == PileType.Hand;
         CardCmd.ClearAffliction(card);
-        await CardCmd.TransformTo<Isolated>(card);
+        if (isInHand)
+            await CardCmd.TransformTo<Isolated>(card);
     }
 }

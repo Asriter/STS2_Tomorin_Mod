@@ -15,7 +15,7 @@ namespace STS2_Tomorin_Mod.Cards;
 /// 1费 白卡 技能 选择一张收集品加入手牌。如果此卡被消耗，重新将此卡加入手牌。
 /// </summary>
 [Pool(typeof(TomorinCardPool))]
-public class OrdinaryAndNaturally() : BaseCardModel(1, CardType.Skill, CardRarity.Token, TargetType.None)
+public class OrdinaryAndNaturally() : BaseCardModel(1, CardType.Skill, CardRarity.Token, TargetType.None), IComposeToken
 {
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {

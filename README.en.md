@@ -1,14 +1,14 @@
 # STS2_Tomorin_Mod
 
-[简体中文](README.md) · [Deck and boss guide](%E7%81%AFmod.en.md) · [v0.5.0 notes](docs/releases/v0.5.0.en.md)
+[简体中文](README.md) · [Deck and boss guide](%E7%81%AFmod.en.md) · [v1.0.3 release](https://github.com/Asriter/STS2_Tomorin_Mod/releases/tag/v1.0.3)
 
 “Will you climb the Spire with me for the rest of our lives?”
 
 This *Slay the Spire 2* mod adds Tomori Takamatsu (Tomorin) as a playable character. Her **Compose** mechanic Exhausts cards of specific types from her hand to create song tokens or give existing tokens Replay. The mod also adds boss encounters and Stage, a hidden fourth act with three endings. It uses .NET 9, Godot 4.5.1, HarmonyLib, and BaseLib.
 
 - `STS2_Tomorin_Mod` is both the mod ID and the namespace.
-- The source version is `v0.5.0`.
-- The manifest requires game version `0.114.0` or later.
+- Mod version `1.0.3` supports *Slay the Spire 2* `0.115.0`.
+- The manifest requires game version `0.115.0` or later.
 - The build uses BaseLib `3.4.8`.
 
 ## 1. Project layout
@@ -19,7 +19,7 @@ This *Slay the Spire 2* mod adds Tomori Takamatsu (Tomorin) as a playable charac
 
 ## 2. Installation
 
-1. Close the game and download `STS2_Tomorin_Mod_v0.5.0.zip`. [GitHub release](https://github.com/Asriter/STS2_Tomorin_Mod/releases/tag/v0.5.0)
+1. Close the game and download `STS2_Tomorin_Mod_v1.0.3.zip`. [GitHub release](https://github.com/Asriter/STS2_Tomorin_Mod/releases/tag/v1.0.3)
 2. Extract `STS2_Tomorin_Mod`, `BaseLib`, and `BaseLibCompatibilityHelper` into the game's `mods` directory. The archive includes BaseLib 3.4.8 and its compatibility helper.
 3. Start the game and enable the mod on the Mods management screen.
 

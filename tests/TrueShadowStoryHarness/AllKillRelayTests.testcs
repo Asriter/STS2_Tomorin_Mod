@@ -8,6 +8,7 @@ using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.Powers;
 using MegaCrit.Sts2.Core.Entities.Relics;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Characters;
@@ -54,14 +55,17 @@ public sealed class AllKillRelayTests : IDisposable
         SerializationInitialized.SetValue(null, true);
     }
 
-    /// <summary>两种遗物顺序分别覆盖玩家侧、敌人侧接力以及所有家族的原位替换。</summary>
+    /// <summary>覆盖两侧接力、所有家族的入场原位替换，以及已损坏的首件乐器。</summary>
     [Theory]
-    [InlineData(false, CombatSide.Player)]
-    [InlineData(true, CombatSide.Enemy)]
-    public async Task RelayKeepsSlotAndFirstIntentAndBreaksEachRelic(bool reverse, CombatSide side)
+    [InlineData(false, CombatSide.Player, false)]
+    [InlineData(true, CombatSide.Enemy, false)]
+    [InlineData(false, CombatSide.Player, true)]
+    public async Task RelayBreaksEachRelicOnEntranceAndKeepsSlotAndFirstIntent(
+        bool reverse, CombatSide side, bool firstAlreadyBroken)
     {
-        var run = CreateOrderedRun(reverse);
+        var run = CreateOrderedRun(reverse, firstAlreadyBroken);
         Player player = Assert.Single(run.Players);
+        RelicModel firstInstrument = player.Relics[0];
         var firstSave = player.ToSerializable();
         ModelId otherRelicId = ModelDb.Relic<NormalPencil>().Id;
         BandMemberKind[] expected = reverse
@@ -105,14 +109,28 @@ public sealed class AllKillRelayTests : IDisposable
                     player.Creature, unpoweredDamage, ValueProp.Unpowered, boss, null, null));
 
                 int relicIndex = position == 0 ? 0 : position + 1;
-                Assert.Equal(RelicStatus.Disabled, player.Relics[relicIndex].Status);
-                Assert.True(AllKillRelicLifecycle.IsSuppressed(player, member.Kind));
-                Assert.False(AllKillRelicLifecycle.IsSuppressed(player, expected[(position + 1) % expected.Length]));
+                RelicModel broken = player.Relics[relicIndex];
+                Assert.Equal(BrokenId(member.Kind), broken.Id);
+                Assert.Equal(RelicStatus.Normal, broken.Status);
+                Assert.Contains(broken, story.Combat.IterateHookListeners());
+                Assert.Equal(broken.Id, observer.Additions[position].InstrumentId);
+                Assert.Equal(firstSave.Relics.Skip(relicIndex + 1).Select(relic => relic.Id),
+                    player.Relics.Skip(relicIndex + 1).Select(relic => relic.Id));
+
+                if (member.Kind == BandMemberKind.Soyo)
+                {
+                    int weakBefore = player.Creature.GetPower<WeakPower>()?.Amount ?? 0;
+                    int vulnerableBefore = player.Creature.GetPower<VulnerablePower>()?.Amount ?? 0;
+                    await Hook.AfterShuffle(story.Combat, story.Context, player);
+                    Assert.Equal(weakBefore + AllKillBossBalance.BrokenSoyoBassShuffleWeak,
+                        player.Creature.GetPower<WeakPower>()?.Amount);
+                    Assert.Equal(vulnerableBefore + AllKillBossBalance.BrokenSoyoBassShuffleVulnerable,
+                        player.Creature.GetPower<VulnerablePower>()?.Amount);
+                }
 
                 if (position > 0)
                 {
                     var observation = observer.Additions[position];
-                    Assert.Equal(BrokenId(expected[position - 1]), observation.LastBroken);
                     Assert.True(observation.HadIntangible);
                     Assert.NotNull(observation.NextMove);
                     if (side == CombatSide.Enemy)
@@ -125,6 +143,7 @@ public sealed class AllKillRelayTests : IDisposable
                 else
                 {
                     Assert.False(boss.HasPower<IntangiblePower>());
+                    Assert.Equal(firstAlreadyBroken, ReferenceEquals(firstInstrument, broken));
                 }
 
                 story.Combat.CurrentSide = side;
@@ -134,7 +153,7 @@ public sealed class AllKillRelayTests : IDisposable
                     Assert.True(relay.ShouldStopCombatFromEnding());
                     await relay.AfterDeath(story.Context, boss, null, wasRemovalPrevented: true, 0f);
                     Assert.Single(story.Combat.Enemies, enemy => enemy.IsAlive);
-                    Assert.Equal(firstSave.Relics[relicIndex].Id, player.Relics[relicIndex].Id);
+                    Assert.Same(broken, player.Relics[relicIndex]);
                     await CreatureCmd.Kill(boss);
                     await relay.AfterDeath(story.Context, boss, null, wasRemovalPrevented: false, 0f);
                     Assert.False(relay.ShouldStopCombatFromEnding());
@@ -144,14 +163,12 @@ public sealed class AllKillRelayTests : IDisposable
                 else
                 {
                     Assert.False(boss.HasPower<AllKillRelayPower>());
-                    var final = Assert.IsType<AllKillFinalRelicPower>(boss.GetPower<AllKillFinalRelicPower>());
                     await CreatureCmd.Kill(boss);
-                    await final.AfterDeath(story.Context, boss, null, wasRemovalPrevented: false, 0f);
                     Assert.True(CombatManager.Instance.IsEnding);
                     Assert.DoesNotContain(story.Combat.Enemies, enemy => enemy.IsAlive);
                 }
                 Assert.Equal(otherRelicId, player.Relics[1].Id);
-                Assert.Equal(BrokenId(member.Kind), player.Relics[relicIndex].Id);
+                Assert.Same(broken, player.Relics[relicIndex]);
             }
 
             Assert.Equal(expected.Length, observer.Additions.Count);
@@ -379,7 +396,7 @@ public sealed class AllKillRelayTests : IDisposable
 
         var secondSuccessor = Assert.Single(story.Combat.Enemies, enemy => enemy.IsAlive);
         Assert.IsType<AllKillTaki>(secondSuccessor.Monster);
-        Assert.Equal(BrokenId(BandMemberKind.Anon), observer.Additions.Last().LastBroken);
+        Assert.Equal(BrokenId(BandMemberKind.Taki), observer.Additions.Last().InstrumentId);
         Assert.Empty(attacks.Attacks);
         Assert.False(CombatManager.Instance.IsEnding);
     }
@@ -398,14 +415,16 @@ public sealed class AllKillRelayTests : IDisposable
             yield return [values[i], .. remainder];
     }
 
-    /// <summary>按指定顺序放入四件普通乐器，并在中间插入无关遗物。</summary>
-    private static RunState CreateOrderedRun(bool reverse)
+    /// <summary>按指定顺序放入四件乐器，并在中间插入无关遗物。</summary>
+    private static RunState CreateOrderedRun(bool reverse, bool firstAlreadyBroken = false)
     {
         var player = CreatePlayer(2);
         RelicModel[] instruments = [ModelDb.Relic<SoyoBase>(), ModelDb.Relic<AnonGuitar>(),
             ModelDb.Relic<TakiDrum>(), ModelDb.Relic<RaanaGuitar>()];
         if (reverse)
             Array.Reverse(instruments);
+        if (firstAlreadyBroken)
+            instruments[0] = reverse ? ModelDb.Relic<BrokenRaanaGuitar>() : ModelDb.Relic<BrokenSoyoBass>();
         player.AddRelicInternal(instruments[0].ToMutable(), silent: true);
         player.AddRelicInternal(ModelDb.Relic<NormalPencil>().ToMutable(), silent: true);
         foreach (var relic in instruments.Skip(1))
@@ -434,7 +453,7 @@ public sealed class AllKillRelayTests : IDisposable
         return new CombatRoom(new CombatState(encounter, run));
     }
 
-    /// <summary>获取每个成员死亡后预期出现的损坏遗物身份。</summary>
+    /// <summary>获取每个成员入场后预期出现的损坏遗物身份。</summary>
     private static ModelId BrokenId(BandMemberKind kind) => kind switch
     {
         BandMemberKind.Soyo => ModelDb.Relic<BrokenSoyoBass>().Id,
@@ -466,12 +485,12 @@ public sealed class AllKillRelayTests : IDisposable
     }
 }
 
-/// <summary>从原生入场后钩子观察当时的保护、意图和前一件遗物替换结果。</summary>
+/// <summary>从原生入场后钩子观察当时的保护、意图和本次遗物替换结果。</summary>
 public sealed class AllKillRelayObserverPower : PowerModel
 {
     public override PowerType Type => PowerType.None;
     public override PowerStackType StackType => PowerStackType.Single;
-    public List<(ModelId Id, bool HadIntangible, object? NextMove, ModelId? LastBroken)> Additions { get; private set; } = [];
+    public List<(ModelId Id, bool HadIntangible, object? NextMove, ModelId InstrumentId)> Additions { get; private set; } = [];
 
     /// <summary>让不同战斗拥有各自的观察记录。</summary>
     protected override void DeepCloneFields()
@@ -485,10 +504,9 @@ public sealed class AllKillRelayObserverPower : PowerModel
     {
         if (creature.Monster is AllKillBandMemberMonster member)
         {
-            ModelId? broken = member.RelayPosition > 0
-                ? Owner.Player!.Relics[member.RelayPosition == 1 ? 0 : member.RelayPosition].Id
-                : null;
-            Additions.Add((member.Id, creature.HasPower<IntangiblePower>(), member.NextMove, broken));
+            int relicIndex = member.RelayPosition == 0 ? 0 : member.RelayPosition + 1;
+            ModelId instrumentId = Owner.Player!.Relics[relicIndex].Id;
+            Additions.Add((member.Id, creature.HasPower<IntangiblePower>(), member.NextMove, instrumentId));
         }
         return Task.CompletedTask;
     }

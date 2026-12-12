@@ -20,7 +20,7 @@ public class SoyoMaskedDamageReductionPower : BasePowerModel
     public override PowerStackType StackType => PowerStackType.Counter;
 
     public override decimal ModifyHpLostBeforeOstyLate(Creature target, decimal amount, ValueProp props,
-        Creature? dealer, CardModel? cardSource)
+        Creature? dealer, CardModel? cardSource, DamagePreviewTiming timing)
     {
         if (target != base.Owner) return amount;
         if (Amount <= 0 || amount <= 0m) return amount;

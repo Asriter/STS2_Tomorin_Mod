@@ -14,7 +14,7 @@ namespace STS2_Tomorin_Mod.Cards;
 /// 每当你融合时，将那张融合牌放入弃牌堆
 /// </summary>
 [Pool(typeof(TomorinCardPool))]
-public class SilhouetteDanceToken : BaseCardModel
+public class SilhouetteDanceToken : BaseCardModel, IComposeToken
 {
     public SilhouetteDanceToken() :
         base(1, CardType.Power, CardRarity.Token, TargetType.Self)

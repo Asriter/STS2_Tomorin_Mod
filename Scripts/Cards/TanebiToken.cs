@@ -16,7 +16,7 @@ namespace STS2_Tomorin_Mod.Cards;
 /// 0费 金卡 技能卡 选择1->2张被消耗的卡加入手牌
 /// </summary>
 [Pool(typeof(TomorinCardPool))]
-public class TanebiToken : BaseCardModel
+public class TanebiToken : BaseCardModel, IComposeToken
 {
     protected override IEnumerable<DynamicVar> CanonicalVars =>
         [new DisExhaustVar(1m)];

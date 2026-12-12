@@ -19,6 +19,8 @@ public sealed class UtakotobaAncient() : BaseCardModel(0, CardType.Attack, CardR
     public override bool CanGetInBattleOrShop => false;
     public override bool CanBeGeneratedInCombat => false;
 
+    public override bool IsInspiration => true;
+
     protected override Task OnPlay(PlayerChoiceContext ctx, CardPlay play) =>
         CombatState is { } combat
             ? CreatureCmd.Kill(combat.Enemies.Where(enemy => enemy.IsAlive).ToArray(), force: true)

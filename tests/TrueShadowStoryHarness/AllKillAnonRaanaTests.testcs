@@ -91,13 +91,13 @@ public sealed class AllKillAnonRaanaTests
             Assert.Same(top, Assert.Single(state.DiscardPile.Cards));
     }
 
-    /// <summary>四种牌堆中的未出聚焦牌逐一原位转换，永久卡组不受影响。</summary>
+    /// <summary>聚焦在回合末只转换仍在手中的牌，其他牌堆仅清除效果，永久卡组不受影响。</summary>
     [Theory]
     [InlineData(PileType.Hand)]
     [InlineData(PileType.Draw)]
     [InlineData(PileType.Discard)]
     [InlineData(PileType.Exhaust)]
-    public async Task UnplayedFocusTransformsInItsCurrentCombatPile(PileType destination)
+    public async Task UnplayedFocusTransformsOnlyInHandAndAlwaysExpires(PileType destination)
     {
         using var f = new StoryFixture();
         var player = f.AddPlayer();
@@ -113,16 +113,34 @@ public sealed class AllKillAnonRaanaTests
         player.PlayerCombatState!.Hand.AddInternal(card, silent: true);
         await Hook.AfterPlayerTurnStart(f.Combat, f.Context, player);
         Assert.IsType<FocusAffliction>(card.Affliction);
-        if (destination != PileType.Hand)
+        if (destination == PileType.Exhaust)
+            await CardCmd.Exhaust(f.Context, card, skipVisuals: true);
+        else if (destination != PileType.Hand)
             await CardPileCmd.Add(card, destination);
+        Assert.Same(card, Assert.Single(destination.GetPile(player).Cards));
+        Assert.IsType<FocusAffliction>(card.Affliction);
         f.Combat.RemoveCreature(anon.Creature);
 
         await Hook.BeforeFlush(f.Combat, player);
 
-        var isolated = Assert.IsType<Isolated>(Assert.Single(destination.GetPile(player).Cards));
-        Assert.Same(player, isolated.Owner);
+        var remaining = Assert.Single(destination.GetPile(player).Cards);
+        if (destination == PileType.Hand)
+            Assert.IsType<Isolated>(remaining);
+        else
+            Assert.Same(card, remaining);
+        Assert.Same(player, remaining.Owner);
+        Assert.Null(remaining.Affliction);
+        Assert.Null(card.Affliction);
         Assert.Same(original, Assert.Single(player.Deck.Cards));
         Assert.Null(original.Affliction);
+
+        if (destination != PileType.Hand)
+        {
+            await CardPileCmd.Add(card, PileType.Hand);
+            await Hook.BeforeFlush(f.Combat, player);
+            Assert.Same(card, Assert.Single(player.PlayerCombatState!.Hand.Cards));
+            Assert.Null(card.Affliction);
+        }
     }
 
     /// <summary>孤立只在手中逐张影响初始抽牌；自身消耗后恰好弃掉另一张手牌。</summary>

@@ -38,7 +38,7 @@ public sealed class StoryLockHpPower : BasePowerModel
 
     /// <summary>所有阵营均保留下限；格挡与宠物重定向按原生顺序先行结算。</summary>
     public override decimal ModifyHpLostAfterOstyLate(Creature target, decimal amount, ValueProp props,
-        Creature? dealer, CardModel? cardSource) => ReferenceEquals(target, Owner) && amount > 0m
+        Creature? dealer, CardModel? cardSource, DamagePreviewTiming timing) => ReferenceEquals(target, Owner) && amount > 0m
         ? Math.Min(amount, Math.Max(0m, Owner.CurrentHp - MinimumHp))
         : amount;
 

@@ -24,7 +24,7 @@ public class AmorisPassivePower : BasePowerModel
     protected override IEnumerable<DynamicVar> CanonicalVars => [new IntVar("MaxDamage", 10), new EnergyVar(1)];
 
     public override decimal ModifyHpLostBeforeOstyLate(Creature target, decimal amount, ValueProp props,
-        Creature? dealer, CardModel? cardSource)
+        Creature? dealer, CardModel? cardSource, DamagePreviewTiming timing)
     {
         if (target != base.Owner) return amount;
         if (props.HasFlag(ValueProp.Unpowered))

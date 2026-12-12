@@ -15,7 +15,7 @@ namespace STS2_Tomorin_Mod.Cards;
 /// 白卡 Token 能力 1费 每当获得心之壁时，额外获得1层心之壁，升级后0费并获得1层心之壁
 /// </summary>
 [Pool(typeof(TomorinCardPool))]
-public class LonelyLotToken : BaseCardModel
+public class LonelyLotToken : BaseCardModel, IComposeToken
 {
     protected override IEnumerable<DynamicVar> CanonicalVars =>
     [

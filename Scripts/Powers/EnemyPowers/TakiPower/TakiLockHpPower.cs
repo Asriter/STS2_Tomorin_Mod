@@ -21,7 +21,7 @@ public class TakiLockHpPower : BasePowerModel
     public override PowerStackType StackType => PowerStackType.Single;
 
     public override decimal ModifyHpLostAfterOsty(Creature target, decimal amount, ValueProp props, Creature? dealer,
-        CardModel? cardSource)
+        CardModel? cardSource, DamagePreviewTiming timing)
     {
         if (!CombatManager.Instance.IsInProgress)
         {

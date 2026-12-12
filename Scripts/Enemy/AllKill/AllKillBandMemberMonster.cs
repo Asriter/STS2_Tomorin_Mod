@@ -14,7 +14,7 @@ using STS2_Tomorin_Mod.Relics.AllKill;
 
 namespace STS2_Tomorin_Mod.Enemy.AllKill;
 
-/// <summary>处理四个独立成员的站位、顺位数值、遗物封印和接力入场。</summary>
+/// <summary>处理四个独立成员的站位、顺位数值、入场损坏乐器和接力。</summary>
 public abstract class AllKillBandMemberMonster : CustomMonsterModel
 {
     /// <summary>提供当前模型的稳定成员身份。</summary>
@@ -69,14 +69,13 @@ public abstract class AllKillBandMemberMonster : CustomMonsterModel
         var player = BandAllKillBoss.RequireSinglePlayer(CombatState.Players);
         var choice = new ThrowingPlayerChoiceContext();
 
+        await AllKillRelicLifecycle.Break(player, Kind);
+
         if (RelayPosition > 0)
             await PowerCmd.Apply<IntangiblePower>(choice, Creature, 1, Creature, null);
 
-        AllKillRelicLifecycle.Seal(player, Kind);
         if (encounter.NextMember(RelayPosition).HasValue)
             await PowerCmd.Apply<AllKillRelayPower>(choice, Creature, 1, Creature, null, silent: true);
-        else
-            await PowerCmd.Apply<AllKillFinalRelicPower>(choice, Creature, 1, Creature, null, silent: true);
 
         await PowerCmd.Apply<AllKillOrderDamagePower>(choice, Creature, 1, Creature, null, silent: true);
         await OnMemberAddedToRoom();

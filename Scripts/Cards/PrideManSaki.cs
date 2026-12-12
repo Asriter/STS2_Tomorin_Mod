@@ -17,7 +17,7 @@ namespace STS2_Tomorin_Mod.Cards;
 /// 1费 金卡 攻击 常驻消耗 对所有敌人造成5-10点伤害*10次
 /// </summary>
 [Pool(typeof(TomorinCardPool))]
-public class PrideManSaki : BaseCardModel
+public class PrideManSaki : BaseCardModel, IComposeToken
 {
     private const int HitCount = 10;
 

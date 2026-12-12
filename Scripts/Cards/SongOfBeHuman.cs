@@ -5,6 +5,7 @@ using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Localization.DynamicVars;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.CardPools;
 using STS2_Tomorin_Mod.CardPools;
 using STS2_Tomorin_Mod.Cards.Base;
 using STS2_Tomorin_Mod.Commands;
@@ -16,9 +17,17 @@ namespace STS2_Tomorin_Mod.Cards;
 /// 人类颂歌
 /// 1费 金卡 技能 常驻滞留 创作 技能*1 抽3->4张牌，将一张Haruhikage加入手牌
 /// </summary>
-[Pool(typeof(TomorinCardPool))]
+[Pool(typeof(TokenCardPool))]
 public class SongOfBeHuman : BaseCardModel
 {
+    public override CardPoolModel VisualCardPool => ModelDb.CardPool<TomorinCardPool>();
+
+    public override string CustomBannerMaterialPath => "res://materials/cards/banners/card_banner_rare_mat.tres";
+
+    public override bool CanGetInBattleOrShop => false;
+    public override bool CanBeGeneratedInCombat => false;
+    public override bool CanBeGeneratedByModifiers => false;
+
     protected override IEnumerable<DynamicVar> CanonicalVars =>
         new List<DynamicVar>()
         {

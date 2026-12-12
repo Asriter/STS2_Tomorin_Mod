@@ -13,7 +13,7 @@ using STS2_Tomorin_Mod.Powers;
 namespace STS2_Tomorin_Mod.Cards;
 
 [Pool(typeof(TomorinCardPool))]
-public class WantBeYourGodToken : BaseCardModel
+public class WantBeYourGodToken : BaseCardModel, IComposeToken
 {
     public override CardMultiplayerConstraint MultiplayerConstraint => CardMultiplayerConstraint.MultiplayerOnly;
 

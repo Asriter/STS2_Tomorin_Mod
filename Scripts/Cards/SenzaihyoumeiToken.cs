@@ -11,7 +11,7 @@ using STS2_Tomorin_Mod.Cards.Base;
 namespace STS2_Tomorin_Mod.Cards;
 
 [Pool(typeof(TomorinCardPool))]
-public class SenzaihyoumeiToken() : BaseCardModel(0, CardType.Attack, CardRarity.Token, TargetType.AnyEnemy)
+public class SenzaihyoumeiToken() : BaseCardModel(0, CardType.Attack, CardRarity.Token, TargetType.AnyEnemy), IComposeToken
 {
 	protected override bool HasEnergyCostX => true;
     

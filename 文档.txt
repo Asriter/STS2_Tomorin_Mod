@@ -677,7 +677,7 @@ NCompanion新增PlayAttackAnimation()，播放attack并排队idle_loop。修复�
 单人持有素世贝斯、爱音吉他、立希鼓、乐奈吉他四件普通乐器，且历史中已有普通 Stage 胜利时，在命运指引选择「皆杀。」。地图的第一 Boss 和本局遭遇历史使用 BandAllKillBoss。四人共用一个 Boss 房和一个 Boss 槽位。
 
 出场、替换与存档
-BandAllKillBoss.InitializeOrder(IRunState runState) 按 Player.Relics 的当前列表顺序过滤四个家族，普通和损坏乐器映射到同一成员。当前战斗冻结排序。缺少家族、重复家族或多名玩家会抛出异常。AllKillBandMemberMonster.OnMemberAddedToRoom() 是成员的开场入口。成员入场时对应普通乐器变灰并停止生效。前三人死亡后，先等待 RelicCmd.Replace 将原物原位换成损坏乐器，再等待 CreatureCmd.Add 将下一名加入同槽。接替者亮出首招，获得一层原版无实体，在原生敌方回合末递减。高段数攻击可能在其首攻前击杀接替者。第四件乐器替换完毕后由本体结算胜利。
+BandAllKillBoss.InitializeOrder(IRunState runState) 按 Player.Relics 的当前列表顺序过滤四个家族，普通和损坏乐器映射到同一成员。当前战斗冻结排序。缺少家族、重复家族或多名玩家会抛出异常。每位成员入场时，AllKillBandMemberMonster.AfterAddedToRoom() 通过 RelicCmd.Replace 将对应乐器原位换成损坏版，并播放碎裂特效。损坏遗物立即参与战斗结算。前三人死亡后，CreatureCmd.Add 将下一名成员加入同槽。接替者亮出首招，获得一层原版无实体，在原生敌方回合末递减。高段数攻击可能在其首攻前击杀接替者。第四名成员死亡后由本体结算胜利。
 未完成房读档时从战前 Run 的普通乐器列表和首名 Boss 重开。完成房依原槽位的损坏乐器恢复展示。排序、聚焦、节拍和待发格挡只存于当前战斗。
 
 成员与损坏乐器

@@ -77,7 +77,7 @@ public sealed class DreadTimorisPower : DominionPower
     protected override string IconName => nameof(TimorisPassivePower);
 
     public override decimal ModifyHpLostAfterOsty(Creature target, decimal amount, ValueProp props,
-        Creature? dealer, CardModel? cardSource)
+        Creature? dealer, CardModel? cardSource, DamagePreviewTiming timing)
     {
         if (target != Owner || amount < 1m)
             return amount;
@@ -97,7 +97,7 @@ public sealed class DreadAmorisPower : DominionPower
     protected override string IconName => nameof(AmorisPassivePower);
 
     public override decimal ModifyHpLostAfterOsty(Creature target, decimal amount, ValueProp props,
-        Creature? dealer, CardModel? cardSource) =>
+        Creature? dealer, CardModel? cardSource, DamagePreviewTiming timing) =>
         target == Owner ? Math.Min(Amount, amount) : amount;
 }
 

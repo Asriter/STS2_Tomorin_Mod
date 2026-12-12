@@ -163,7 +163,7 @@ When you hit the current damage cap, the revealed enemy actions finish before it
 
 ### Band Relay
 
-**“Massacre them all.”** sends all four band members into the same boss room, one after another. Their order follows the instruments in your relic bar when the fight begins. Each member disables their own instrument on entry. On defeat, that instrument breaks in place and the next member takes the same enemy slot. The incoming member reveals their first move and gains 1 Intangible, which ticks down at the end of the enemy turn. A multi-hit attack can defeat the incoming member before their first move. The fight ends after the fourth instrument breaks, leading to the **Eternal Star** ending.
+**“Massacre them all.”** sends all four band members into the same boss room, one after another. Their order follows the instruments in your relic bar when the fight begins. Each member's instrument shatters in place as they arrive, and its broken effects apply immediately. When a member is defeated, the next member takes the same enemy slot, reveals their first move, and gains 1 Intangible, which ticks down at the end of the enemy turn. A multi-hit attack can defeat the incoming member before their first move. Defeating the fourth member leads to the **Eternal Star** ending.
 
 | Band member | Fight mechanic | Broken instrument |
 | --- | --- | --- |

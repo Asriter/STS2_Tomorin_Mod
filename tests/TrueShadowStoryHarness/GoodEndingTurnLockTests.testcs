@@ -37,6 +37,7 @@ public sealed class GoodEndingTurnLockTests
             player.RelicObtained += _ => Assert.True(GoodEndingCompanionTurnLockPower.BlocksEndTurn(player));
         f.Combat.RoundNumber = 77;
         await f.BeginSide(CombatSide.Player);
+        await f.EnterPlayerAutoPrePlay(first);
         var turnLock = first.Creature.GetPower<GoodEndingCompanionTurnLockPower>()!;
         Assert.Equal(15, turnLock.Amount);
         Assert.False(turnLock.IsVisible);
@@ -99,6 +100,7 @@ public sealed class GoodEndingTurnLockTests
             harmony.CreateClassProcessor(typeof(TrueShadowNativeHandCapacityPatch)).Patch();
             f.Combat.RoundNumber = 77;
             await f.BeginSide(CombatSide.Player);
+            await f.EnterPlayerAutoPrePlay(player);
             var companions = player.PlayerCombatState.Hand.Cards.OfType<GoodEndingCompanionCard>().ToArray();
             Assert.Equal(4, companions.Length);
             Assert.Equal(originalCount + 4, player.PlayerCombatState.Hand.Cards.Count);
@@ -125,6 +127,7 @@ public sealed class GoodEndingTurnLockTests
         player.AddRelicInternal(ModelDb.Relic<GoodEndingAnonGuitar>().ToMutable(), silent: true);
         f.Combat.RoundNumber = 77;
         await f.BeginSide(CombatSide.Player);
+        await f.EnterPlayerAutoPrePlay(player);
         var turnLock = player.Creature.GetPower<GoodEndingCompanionTurnLockPower>()!;
         Assert.Equal(14, turnLock.Amount);
         foreach (var card in player.PlayerCombatState!.Hand.Cards.ToArray())

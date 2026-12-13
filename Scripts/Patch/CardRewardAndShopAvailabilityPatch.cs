@@ -1,8 +1,10 @@
 using HarmonyLib;
+using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Runs;
 using STS2_Tomorin_Mod.Cards.Base;
+using STS2_Tomorin_Mod.Modifiers;
 
 namespace STS2_Tomorin_Mod.Patch;
 
@@ -19,9 +21,11 @@ internal static class CardRewardAndShopAvailability
 internal static class CardRewardAvailabilityPatch
 {
     [HarmonyPostfix]
-    private static void Postfix(ref IEnumerable<CardModel> __result)
+    private static void Postfix(Player player, ref IEnumerable<CardModel> __result)
     {
-        __result = CardRewardAndShopAvailability.Filter(__result);
+        __result = TomorinRecruitmentModifier.IsActive(player)
+            ? TomorinRecruitmentModifier.GetAllowedCards()
+            : CardRewardAndShopAvailability.Filter(__result);
     }
 }
 

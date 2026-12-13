@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using BaseLib.Abstracts;
+using Godot;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Ascension;
@@ -18,6 +19,7 @@ using MegaCrit.Sts2.Core.MonsterMoves.MonsterMoveStateMachine;
 using MegaCrit.Sts2.Core.Nodes.Vfx;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.ValueProps;
+using STS2_Tomorin_Mod.Audio;
 using STS2_Tomorin_Mod.Encounters;
 using STS2_Tomorin_Mod.Powers;
 using STS2_Tomorin_Mod.Relics;
@@ -76,7 +78,10 @@ public class Soyo : CustomMonsterModel
 
     #region 文本相关
 
-    private VfxColor _soyoColor = VfxColor.Orange;
+    private Queue<(LocString Line, AudioStream Stream)>? _queuedVoiceLines;
+    private NSpeechBubbleVfx? _speechBubble;
+    private AudioStreamPlayer? _speechVoice;
+    private LocString? _deferredUnvoicedLine;
 
     private static readonly LocString _initSpeak = new LocString("monsters", "STS2_TOMORIN_MOD-SOYO.moves.enter");
 
@@ -92,20 +97,90 @@ public class Soyo : CustomMonsterModel
     private static readonly LocString _forEndingSpeak =
         new LocString("monsters", "STS2_TOMORIN_MOD-SOYO.moves.forEnding");
 
-    //外部调用接口
-    public void WhyPlayHaru()
+    public void WhyPlayHaru() => SpeakWithVoice(_whyPlayHaruSpeak, "soyo-WhyPlayHaru");
+
+    public void DoEverything() => SpeakWithVoice(_doEverythingSpeak, "soyo-DoEverything");
+
+    public void ForEnding() => SpeakWithVoice(_forEndingSpeak, "soyo-ForEnding");
+
+    private void SpeakWithVoice(LocString line, string voiceId)
     {
-        TalkCmd.Play(_whyPlayHaruSpeak, base.Creature, _soyoColor);
+        if (NonInteractiveMode.IsActive || Creature.IsDead) return;
+
+        var stream = CustomAudioController.LoadSfx(voiceId);
+        if (stream is null)
+        {
+            SpeakWithoutVoice(line);
+            return;
+        }
+
+        if (GodotObject.IsInstanceValid(_speechVoice))
+        {
+            (_queuedVoiceLines ??= new()).Enqueue((line, stream));
+            return;
+        }
+
+        PlayVoiceLine(line, stream);
     }
-    
-    public void DoEverything()
+
+    private void PlayVoiceLine(LocString line, AudioStream stream)
     {
-        TalkCmd.Play(_doEverythingSpeak, base.Creature, _soyoColor);
+        var bubble = ShowSpeechBubble(line, VfxDuration.Forever);
+        if (bubble is null) return;
+
+        // 语音随气泡和战斗房间释放，其他音效不会中断它。
+        var voice = new AudioStreamPlayer
+        {
+            Bus = CustomAudioController.SfxBus,
+            Stream = stream,
+            Autoplay = true
+        };
+        _speechVoice = voice;
+        voice.Finished += () => FinishVoiceLine(bubble);
+        bubble.AddChild(voice);
     }
-    
-    public void ForEnding()
+
+    private void FinishVoiceLine(NSpeechBubbleVfx bubble)
     {
-        TalkCmd.Play(_forEndingSpeak, base.Creature, _soyoColor);
+        _speechVoice = null;
+        if (Creature.IsAlive && _queuedVoiceLines?.TryDequeue(out var next) == true)
+        {
+            PlayVoiceLine(next.Line, next.Stream);
+            return;
+        }
+
+        if (Creature.IsAlive && _deferredUnvoicedLine is { } line)
+        {
+            _deferredUnvoicedLine = null;
+            SpeakWithoutVoice(line);
+            return;
+        }
+
+        TaskHelper.RunSafely(bubble.AnimOut());
+    }
+
+    private void SpeakWithoutVoice(LocString line)
+    {
+        // 彩蛋可能直接触发变身，等语音结束后再显示变身台词。
+        if (GodotObject.IsInstanceValid(_speechVoice))
+            _deferredUnvoicedLine = line;
+        else
+            ShowSpeechBubble(line, VfxDuration.Custom);
+    }
+
+    private NSpeechBubbleVfx? ShowSpeechBubble(LocString line, VfxDuration duration)
+    {
+        var container = Creature.GetVfxContainer();
+        if (!GodotObject.IsInstanceValid(container) || container!.IsQueuedForDeletion()) return null;
+
+        if (GodotObject.IsInstanceValid(_speechBubble))
+        {
+            _speechBubble!.Hide();
+            _speechBubble.QueueFree();
+        }
+
+        _speechBubble = TalkCmd.Play(line, Creature, VfxColor.Orange, duration);
+        return _speechBubble;
     }
     #endregion
 
@@ -123,7 +198,7 @@ public class Soyo : CustomMonsterModel
         await PowerCmd.Apply<SoyoPhaseControllerPower>(context, Creature, 1, Creature, null);
         await SoyoTaskPower.ApplyRandomTask(context, Creature);
 
-        TalkCmd.Play(_initSpeak, base.Creature, _soyoColor);
+        SpeakWithoutVoice(_initSpeak);
         _isFirstChangeState = true;
     }
 
@@ -179,11 +254,10 @@ public class Soyo : CustomMonsterModel
     {
         if (Phase == SoyoPhase.True) return;
 
-        //如果是第一次切换则播放语音；
         if (_isFirstChangeState)
         {
             _isFirstChangeState = false;
-            TalkCmd.Play(_changePhaseSpeak, base.Creature, _soyoColor);
+            SpeakWithoutVoice(_changePhaseSpeak);
         }
 
         Phase = SoyoPhase.True;

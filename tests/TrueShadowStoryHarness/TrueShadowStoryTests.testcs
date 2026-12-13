@@ -158,6 +158,7 @@ public sealed class TrueShadowStoryTests
                 await f.BeginSide(CombatSide.Player);
                 if (turn == 5)
                 {
+                    await f.EnterPlayerAutoPrePlay(players[0]);
                     foreach (var player in players)
                     {
                         var companions = player.PlayerCombatState!.Hand.Cards.OfType<GoodEndingCompanionCard>().ToArray();

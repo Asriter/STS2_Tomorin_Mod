@@ -8,7 +8,6 @@ using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Powers;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Models.Powers;
-using STS2_Tomorin_Mod.Audio;
 using STS2_Tomorin_Mod.Cards;
 using STS2_Tomorin_Mod.Enemy;
 
@@ -60,14 +59,12 @@ public class SoyoPhaseControllerPower : BasePowerModel
         {
             case PrideManSaki when !_prideTriggered:
                 _prideTriggered = true;
-                CustomAudioController.PlaySfx("soyo-WhyPlayHaru");
                 soyo.WhyPlayHaru();
                 await SoyoEstrangementPower.SetAmount(choiceContext, Owner, 7, this);
                 await soyo.StunOneTurn();
                 break;
             case DoEverything when !_doEverythingTriggered:
                 _doEverythingTriggered = true;
-                CustomAudioController.PlaySfx("soyo-DoEverything");
                 soyo.DoEverything();
                 await PowerCmd.Apply<WeakPower>(choiceContext, Owner, 2, player.Creature, cardPlay.Card);
                 await PowerCmd.Apply<VulnerablePower>(choiceContext, Owner, 2, player.Creature, cardPlay.Card);
@@ -75,7 +72,6 @@ public class SoyoPhaseControllerPower : BasePowerModel
                 break;
             case UtakotobaToken when !_utakotobaTriggered:
                 _utakotobaTriggered = true;
-                CustomAudioController.PlaySfx("soyo-ForEnding");
                 soyo.ForEnding();
                 await SoyoEstrangementPower.Clear(choiceContext, Owner, this);
                 foreach (var maskPower in Owner.Powers.OfType<SoyoMaskedDamageReductionPower>().ToList())

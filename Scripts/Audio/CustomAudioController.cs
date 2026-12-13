@@ -7,6 +7,7 @@ namespace STS2_Tomorin_Mod.Audio;
 
 public static class CustomAudioController
 {
+    internal const string SfxBus = "SFX";
     internal enum BgmOwner { None, Encounter, CharacterPlaylist }
     internal static BgmOwner Owner { get; private set; }
     private static Action? _finished;
@@ -48,11 +49,11 @@ public static class CustomAudioController
                 tree?.Root.AddChild(_customSfxPlayer);
             
                 // 分类音量由游戏的 SFX 总线控制，不能在播放器上重复衰减。
-                if (AudioServer.GetBusIndex("SFX") < 0)
+                if (AudioServer.GetBusIndex(SfxBus) < 0)
                 {
                     Log.Warn("[CustomAudioController] SFX audio bus is missing; Godot will fall back to Master and SFX volume settings will not apply.");
                 }
-                _customSfxPlayer.Bus = "SFX";
+                _customSfxPlayer.Bus = SfxBus;
                 _customSfxPlayer.VolumeLinear = 1f;
             }
             
@@ -143,24 +144,25 @@ public static class CustomAudioController
     /// <summary>播放存在的音效；支持带扩展名的语音路径，旧编号仍默认使用 MP3。</summary>
     public static bool TryPlaySfx(string path)
     {
-        if (!_sfxDict.TryGetValue(path, out var sfxStream))
-        {
-            string resourcePath = GetSfxPath(path);
-            if (!ResourceLoader.Exists(resourcePath))
-                return false;
-            sfxStream = GD.Load<AudioStream>(resourcePath);
-            if (sfxStream == null)
-                return false;
+        var stream = LoadSfx(path);
+        if (stream is null) return false;
 
-            _sfxDict[path] = sfxStream;
-        }
-        
         var player = CustomSfxPlayer;
-        player.Stream = sfxStream;
-
-        // 6. 开始播放
+        player.Stream = stream;
         player.Play();
         return true;
+    }
+
+    internal static AudioStream? LoadSfx(string path)
+    {
+        if (_sfxDict.TryGetValue(path, out var stream)) return stream;
+
+        string resourcePath = GetSfxPath(path);
+        if (!ResourceLoader.Exists(resourcePath)) return null;
+
+        stream = GD.Load<AudioStream>(resourcePath);
+        if (stream is not null) _sfxDict[path] = stream;
+        return stream;
     }
 
     private static string GetSfxPath(string path)

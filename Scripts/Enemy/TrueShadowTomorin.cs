@@ -136,20 +136,23 @@ public sealed class TrueShadowTomorin : BaseCardIntentMonsterModel
             node.Visuals.Visible = false;
     }
 
-    /// <summary>演出第六个玩家回合先发遗物；第六次敌方行动完成后才进入正式战斗。</summary>
+    /// <summary>第六次敌方演出完成后，在下一次玩家回合开始时进入正式战斗。</summary>
     public override async Task BeforeSideTurnStart(PlayerChoiceContext choiceContext, CombatSide side,
         IReadOnlyList<Creature> participants, ICombatState combatState)
     {
         if (!IsStoryProtected || !Creature.IsAlive || _storyStates.Length == 0 ||
             side != CombatSide.Player || !ReferenceEquals(Creature.CombatState, combatState)) return;
-        // 首个演出回合从转场后的第一招开始；五次敌方行动结束即进入第六个玩家回合。
-        if (StoryCompletedActionCount == 5)
-        {
-            _storyRelicGrantTask ??= GrantStoryRelicsAsync(choiceContext);
-            await _storyRelicGrantTask;
-        }
-        else if (StoryCompletedActionCount == _storyStates.Length)
+        if (StoryCompletedActionCount == _storyStates.Length)
             await BeginNormalCombatAsync();
+    }
+
+    /// <summary>演出第六个玩家回合在回合开始效果结算后、进入出牌阶段前发放遗物和召唤牌。</summary>
+    public override Task AfterAutoPrePlayPhaseEnteredLate(PlayerChoiceContext choiceContext, Player player)
+    {
+        if (!IsStoryProtected || !Creature.IsAlive || !player.Creature.IsAlive || StoryCompletedActionCount != 5 ||
+            !ReferenceEquals(Creature.CombatState, player.Creature.CombatState)) return Task.CompletedTask;
+
+        return _storyRelicGrantTask ??= GrantStoryRelicsAsync(choiceContext);
     }
 
     /// <summary>先为所有存活玩家安装限制，再逐件等待获得、闪光与对应召唤牌入手。</summary>

@@ -1,7 +1,11 @@
+using HarmonyLib;
 using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Relics;
 using STS2_Tomorin_Mod.Cards;
 using STS2_Tomorin_Mod.Enemy;
 using STS2_Tomorin_Mod.Powers;
@@ -79,6 +83,7 @@ public sealed class ShadowTomorinRelicSequenceTests
         for (int action = 0; action < 5; action++)
         {
             await f.BeginSide(CombatSide.Player);
+            await f.EnterPlayerAutoPrePlay(players[0]);
             Assert.Empty(obtained);
             Assert.All(players, player => Assert.False(GoodEndingCompanionTurnLockPower.BlocksEndTurn(player)));
             await f.BeginSide(CombatSide.Enemy);
@@ -89,6 +94,8 @@ public sealed class ShadowTomorinRelicSequenceTests
         Assert.Equal(TrueShadowTomorin.StoryAttackAnimationStateId, boss.NextMove.Id);
         Assert.Empty(obtained);
         await f.BeginSide(CombatSide.Player);
+        Assert.Empty(obtained);
+        await f.EnterPlayerAutoPrePlay(players[0]);
 
         Type[] relicTypes = [typeof(GoodEndingAnonGuitar), typeof(GoodEndingTakiDrum),
             typeof(GoodEndingRaanaGuitar), typeof(GoodEndingSoyoBass)];
@@ -105,9 +112,10 @@ public sealed class ShadowTomorinRelicSequenceTests
             Assert.All(player.PlayerCombatState.Hand.Cards, card => Assert.Same(player, card.Owner));
             Assert.Empty(player.Deck.Cards);
         }
-        await f.BeginSide(CombatSide.Player);
+        await f.EnterPlayerAutoPrePlay(players[0]);
         f.Combat.RoundNumber++;
         await f.BeginSide(CombatSide.Player);
+        await f.EnterPlayerAutoPrePlay(players[0]);
         Assert.Equal(8, obtained.Count);
         Assert.Equal(16, flashed.Count);
 
@@ -135,6 +143,47 @@ public sealed class ShadowTomorinRelicSequenceTests
     }
 
     [Fact]
+    public async Task ToastyMittensExhaustsBeforeTheCompanionCardsAreDealt()
+    {
+        using var f = new StoryFixture();
+        var player = f.AddPlayer();
+        LocalContext.NetId = 999;
+        await f.PrepareSixthStoryPlayerTurn();
+        Give<ToastyMittens>(player);
+        var state = player.PlayerCombatState!;
+        CardModel ordinary = f.Combat.CreateCard<DefendTomorin>(player);
+        state.Hand.AddInternal(ordinary, silent: true);
+
+        var harmony = new Harmony("Tomorin.Tests.ToastyMittensChoice");
+        try
+        {
+            harmony.Patch(AccessTools.Method(typeof(CardSelectCmd), nameof(CardSelectCmd.FromHand)),
+                prefix: new HarmonyMethod(typeof(ShadowTomorinRelicSequenceTests), nameof(SelectMittensCard)));
+            await f.BeginSide(CombatSide.Player);
+            await Hook.AfterPlayerTurnStart(f.Combat, f.Context, player);
+            Assert.Same(ordinary, Assert.Single(state.ExhaustPile.Cards));
+            Assert.Empty(state.Hand.Cards);
+            Assert.Empty(player.Relics.OfType<GoodEndingRelic>());
+
+            await f.EnterPlayerAutoPrePlay(player);
+            Assert.Equal(4, state.Hand.Cards.OfType<GoodEndingCompanionCard>().Count());
+            Assert.Same(ordinary, Assert.Single(state.ExhaustPile.Cards));
+            Assert.True(GoodEndingCompanionTurnLockPower.BlocksEndTurn(player));
+        }
+        finally { harmony.UnpatchAll(harmony.Id); }
+    }
+
+    // 模拟玩家在原生选牌界面优先点队友牌，其余消耗流程使用烘焙手套的实际实现。
+    private static bool SelectMittensCard(Player player, AbstractModel source, ref Task<IEnumerable<CardModel>> __result)
+    {
+        if (source is not ToastyMittens) return true;
+        var hand = player.PlayerCombatState!.Hand.Cards;
+        CardModel selected = hand.FirstOrDefault(card => card is GoodEndingCompanionCard) ?? hand.Single();
+        __result = Task.FromResult<IEnumerable<CardModel>>([selected]);
+        return false;
+    }
+
+    [Fact]
     public async Task MissingOrdinaryRelicsAndExistingAncientRelicRemainSafeInStorySequence()
     {
         using var f = new StoryFixture();
@@ -144,6 +193,7 @@ public sealed class ShadowTomorinRelicSequenceTests
         await f.PrepareSixthStoryPlayerTurn();
         Assert.Same(existing, Assert.Single(player.Relics));
         await f.BeginSide(CombatSide.Player);
+        await f.EnterPlayerAutoPrePlay(player);
         Assert.Same(existing, player.Relics[0]);
         Assert.Equal(4, player.Relics.Count);
         Assert.Equal(3, player.PlayerCombatState!.Hand.Cards.Count);

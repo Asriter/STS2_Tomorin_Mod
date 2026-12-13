@@ -8,6 +8,7 @@ using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Commands.Builders;
 using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Entities.Multiplayer;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.Powers;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
@@ -128,6 +129,13 @@ public sealed class StoryFixture : IDisposable
     {
         Combat.CurrentSide = side;
         return Hook.BeforeSideTurnStart(Combat, side, side == CombatSide.Player ? Combat.PlayerCreatures : Combat.Enemies);
+    }
+
+    public Task EnterPlayerAutoPrePlay(Player player)
+    {
+        player.PlayerCombatState!.Phase = PlayerTurnPhase.AutoPrePlay;
+        var context = new HookPlayerChoiceContext(player, LocalContext.NetId!.Value, GameActionType.CombatPlayPhaseOnly);
+        return Hook.AfterAutoPrePlayPhaseEntered(context, Combat, player);
     }
 
     /// <summary>只禁用存档原生 I/O，不改变玩家或战斗模型。</summary>

@@ -9,7 +9,7 @@
 1. `dotnet publish`，然后启动或重启游戏以加载新的 DLL 与资源包。
 2. 在主菜单或战斗中按反引号键（`` ` ``）打开原版控制台。
 3. 输入 `tomorin_screenbreak` 并回车。控制台自动收起，随后只截取一帧。
-4. 检查刀光经过 UI 时的错位、裂纹与碎片边界、全黑一秒，以及恢复后 UI 可正常操作。
+4. 确认斩击声随刀光从左向右扫过，碎裂声与画面散开同步，黑屏前收尾。检查 UI 错位、裂纹与碎片边界、全黑一秒，以及恢复后 UI 可正常操作。
 
 按 Esc 随时取消。演出结束后可重复执行命令；`tomorin_screenbreak status` 查看状态，`tomorin_screenbreak cancel` 可通过代码调用控制台时取消。测试命令是本地视觉效果，不改动卡牌、血量、战斗随机数、存档或其他客户端。
 
@@ -36,7 +36,7 @@ await ScreenBreakFx.PlayAsync(NRun.Instance!, cancellationToken);
 
 刀光 0.16 秒、裂纹 0.50 秒、碎裂 0.72 秒、完全黑屏至少 1.00 秒、恢复 0.28 秒。使用单调真实时间，不受游戏快进或 Engine.TimeScale 影响。底层 SceneTree 不暂停；调用方等待演出 Task 来控制自己的行动时序。恢复阶段显示当时的真实画面。
 
-程序生成节点，无额外图片或音效依赖。Shader 是 Godot 资源，修改后需要 `dotnet publish`。
+`STS2_Tomorin_Mod/sound/sfx/screen_break.wav` 是一条 1.35 秒的立体声音效，进入 `Slash` 时播放一次，约 0.66 秒时响起碎裂声。播放器挂在特效节点下，使用游戏的 SFX 总线，取消演出时停止。缺少音效的旧资源包仍能完成转场。修改音效或 Shader 后需运行 `dotnet publish`。
 
 ## 验证
 

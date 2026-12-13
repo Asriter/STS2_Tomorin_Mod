@@ -30,8 +30,10 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'TrueShadowTransitionProbe.cs.te
 $shaderDir = Join-Path $stage 'STS2_Tomorin_Mod/shaders'
 New-Item -ItemType Directory -Force -Path $shaderDir | Out-Null
 Copy-Item -LiteralPath (Join-Path $repo 'STS2_Tomorin_Mod/shaders/screen_break.gdshader') -Destination $shaderDir
-# 使用实际遭遇背景和两张纹理，让黑屏换景也经过生产场景配置。
+# 使用实际破屏音效、遭遇背景和两张纹理。
 foreach ($relative in @(
+    'STS2_Tomorin_Mod/sound/sfx/screen_break.wav',
+    'STS2_Tomorin_Mod/sound/sfx/screen_break.wav.import',
     'scenes/backgrounds/sts2_tomorin_mod-true_shadow_tomorin_boss/sts2_tomorin_mod-true_shadow_tomorin_boss_background.tscn',
     'STS2_Tomorin_Mod/images/rooms/ShadowTomorinRoom.png',
     'STS2_Tomorin_Mod/images/rooms/ShadowTomorinRoom.png.import',

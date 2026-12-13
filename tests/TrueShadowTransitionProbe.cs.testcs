@@ -33,6 +33,12 @@ public partial class TrueShadowTransitionProbe : Control
         _active = this;
         try
         {
+            // 隔离工程默认只有 Master，总线缺失时 Godot 会回退到 Master。
+            if (AudioServer.GetBusIndex("SFX") < 0)
+            {
+                AudioServer.AddBus();
+                AudioServer.SetBusName(AudioServer.BusCount - 1, "SFX");
+            }
             PatchBoundary(AccessTools.PropertyGetter(typeof(NCombatRoom), nameof(NCombatRoom.Instance)), nameof(GetRoom));
             PatchBoundary(AccessTools.Method(typeof(NCombatRoom), nameof(NCombatRoom._Ready)), nameof(SkipRoomLifecycle));
             PatchBoundary(AccessTools.Method(typeof(NCombatRoom), nameof(NCombatRoom._ExitTree)), nameof(SkipRoomLifecycle));
@@ -109,8 +115,14 @@ public partial class TrueShadowTransitionProbe : Control
         var (boss, transition) = await ResetScenario();
         Task run = boss.PerformMove();
         await Until(() => transition.Effect?.Phase == ScreenBreakFx.PlaybackPhase.Slash);
+        var sound = transition.Effect!.GetChildren().OfType<AudioStreamPlayer>().Single();
+        Check(sound.Playing && sound.Bus == "SFX" &&
+            sound.Stream?.ResourcePath == "res://STS2_Tomorin_Mod/sound/sfx/screen_break.wav",
+            "slash plays one screen break sound on the SFX bus");
         ScreenBreakFx.CancelCurrent();
         await Observe(run);
+        await Frame();
+        Check(!GodotObject.IsInstanceValid(sound) || !sound.Playing, "cancelling the slash stops its sound");
         Check(transition.Phase == TrueShadowTransitionPhase.WaitingForEnemyTurn && _additions == 0,
             "pre-replacement local cancel preserves waiting corpse");
         Check(_room!.Background.GetNode<Sprite2D>("ShadowTomorinRoom").Visible &&

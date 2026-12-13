@@ -79,6 +79,7 @@ internal static class ModelDbBootstrap
             typeof(MegaCrit.Sts2.Core.Models.Acts.Glory), typeof(STS2_Tomorin_Mod.Events.GiraffeAncient),
             typeof(DoomPower), typeof(BufferPower), typeof(WeakPower), typeof(IntangiblePower), typeof(StoryObserverPower),
             typeof(StrengthPower), typeof(DexterityPower), typeof(ConstrictPower), typeof(VulnerablePower), typeof(VigorPower),
+            typeof(MegaCrit.Sts2.Core.Models.Relics.ToastyMittens),
             typeof(STS2_Tomorin_Mod.Cards.Status.Isolated), typeof(STS2_Tomorin_Mod.Cards.Status.Bored),
             typeof(STS2_Tomorin_Mod.Afflictions.FocusAffliction), typeof(MegaCrit.Sts2.Core.Models.Afflictions.Bound)
         ];

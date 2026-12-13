@@ -1,6 +1,6 @@
 # STS2_Tomorin_Mod
 
-[简体中文](README.md) · [Deck and boss guide](%E7%81%AFmod.en.md) · [v1.0.3 release](https://github.com/Asriter/STS2_Tomorin_Mod/releases/tag/v1.0.3)
+[简体中文](README.md) · [Deck and boss guide](%E7%81%AFmod.en.md) · [v1.1.0 release](https://github.com/Asriter/STS2_Tomorin_Mod/releases/tag/v1.1.0)
 
 “Will you climb the Spire with me for the rest of our lives?”
 
@@ -19,7 +19,7 @@ This *Slay the Spire 2* mod adds Tomori Takamatsu (Tomorin) as a playable charac
 
 ## 2. Installation
 
-1. Close the game and download `STS2_Tomorin_Mod_v1.0.3.zip`. [GitHub release](https://github.com/Asriter/STS2_Tomorin_Mod/releases/tag/v1.0.3)
+1. Close the game and download `STS2_Tomorin_Mod_v1.1.0.zip`. [GitHub release](https://github.com/Asriter/STS2_Tomorin_Mod/releases/tag/v1.1.0)
 2. Extract `STS2_Tomorin_Mod`, `BaseLib`, and `BaseLibCompatibilityHelper` into the game's `mods` directory. The archive includes BaseLib 3.4.8 and its compatibility helper.
 3. Start the game and enable the mod on the Mods management screen.
 

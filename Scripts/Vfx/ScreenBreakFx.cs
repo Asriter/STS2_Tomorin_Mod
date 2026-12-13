@@ -6,6 +6,7 @@ namespace STS2_Tomorin_Mod.Vfx;
 public partial class ScreenBreakFx : CanvasLayer
 {
     public const string ShaderPath = "res://STS2_Tomorin_Mod/shaders/screen_break.gdshader";
+    private const string SoundPath = "res://STS2_Tomorin_Mod/sound/sfx/screen_break.wav";
     public const double BlackoutSeconds = 1.0;
     private const double SlashSeconds = 0.16;
     private const double ScarSeconds = 0.50;
@@ -32,6 +33,7 @@ public partial class ScreenBreakFx : CanvasLayer
     private Node? _host;
     private Viewport? _viewport;
     private Control? _previousFocus;
+    private AudioStreamPlayer? _sound;
     private Control _root = null!;
     private TextureRect _picture = null!;
     private Node2D _cracks = null!;
@@ -120,6 +122,13 @@ public partial class ScreenBreakFx : CanvasLayer
 
     private void BuildPresentation()
     {
+        // 独立播放器随破屏释放，避免截断角色语音。旧资源包缺少音效时仍可完成换敌。
+        if (ResourceLoader.Exists(SoundPath) && GD.Load<AudioStream>(SoundPath) is { } stream)
+        {
+            _sound = new AudioStreamPlayer { Stream = stream, Bus = "SFX" };
+            AddChild(_sound);
+        }
+
         _layout = new ScreenBreakLayout(_size);
         _split = _size.Y * 0.008f;
         _root = new Control { Name = "InputBlocker", Size = _size, MouseFilter = Control.MouseFilterEnum.Stop, FocusMode = Control.FocusModeEnum.All };
@@ -253,7 +262,11 @@ public partial class ScreenBreakFx : CanvasLayer
     {
         Phase = phase;
         _phaseStart = Time.GetTicksUsec();
-        if (phase == PlaybackPhase.Scar)
+        if (phase == PlaybackPhase.Slash)
+        {
+            _sound?.Play();
+        }
+        else if (phase == PlaybackPhase.Scar)
         {
             _pictureMaterial!.SetShaderParameter("progress", 1f);
             _cracks.Visible = true;
@@ -312,6 +325,7 @@ public partial class ScreenBreakFx : CanvasLayer
     {
         if (_finished) return;
         _finished = true;
+        _sound?.Stop();
         Visible = false;
         UnsubscribeCapture();
         if (_waitingForBlackFrame)

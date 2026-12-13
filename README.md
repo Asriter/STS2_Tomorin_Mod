@@ -9,7 +9,7 @@
 - Mod ID：`STS2_Tomorin_Mod`
 - 命名空间：`STS2_Tomorin_Mod`
 - 主要依赖：`Alchyr.Sts2.BaseLib`（见文末引用）
-- 当前版本：[v1.0.3](https://github.com/Asriter/STS2_Tomorin_Mod/releases/tag/v1.0.3)，适配《杀戮尖塔 2》`0.115.0`
+- 当前版本：[v1.1.0](https://github.com/Asriter/STS2_Tomorin_Mod/releases/tag/v1.1.0)，适配《杀戮尖塔 2》`0.115.0`
 
 
 ## 1. 项目简介
@@ -22,11 +22,11 @@
 
 ## 2. 安装流程
 
-1. 前往 [v1.0.3 发布页](https://github.com/Asriter/STS2_Tomorin_Mod/releases/tag/v1.0.3)下载 `STS2_Tomorin_Mod_v1.0.3.zip`。
+1. 前往 [v1.1.0 发布页](https://github.com/Asriter/STS2_Tomorin_Mod/releases/tag/v1.1.0)下载 `STS2_Tomorin_Mod_v1.1.0.zip`。
 2. 将压缩包内的 `STS2_Tomorin_Mod`、`BaseLib` 和 `BaseLibCompatibilityHelper` 文件夹复制到《杀戮尖塔 2》游戏安装目录的 `mods` 文件夹。
 3. 启动游戏后于 Mods 管理页启用本模组。
 
-v1.0.3 要求游戏版本至少为 `0.115.0`。安装包包含 BaseLib `3.4.8` 和对应的兼容性助手。更新时替换对应模组文件，避免同时保留多个高松灯 Mod 版本。已有更高且兼容的 BaseLib 时可保留现有版本。
+v1.1.0 要求游戏版本至少为 `0.115.0`。安装包包含 BaseLib `3.4.8` 和对应的兼容性助手。更新时替换对应模组文件，避免同时保留多个高松灯 Mod 版本。已有更高且兼容的 BaseLib 时可保留现有版本。
 
 
 ## 3. 配置流程
